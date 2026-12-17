@@ -14,9 +14,15 @@ import Profile from "./components/users/Profile";
 import Notifications from "./components/users/Notifications";
 import Settings from "./components/users/Settings";
 import IrisChat from "./components/ai/IrisChat";
+import AdminGuard from "./components/admin/AdminGuard";
 
 export default function App() {
   const [page, setPage] = useState("home");
+
+  // Kama link ni /admin, fungua Admin moja kwa moja bila bottom nav
+  if (window.location.pathname === "/admin") {
+    return <AdminGuard />;
+  }
 
   return (
     <div>
@@ -35,6 +41,7 @@ export default function App() {
       {page === "notifs" && <Notifications />}
       {page === "settings" && <Settings />}
       {page === "iris" && <IrisChat />}
+      {page === "admin" && <AdminGuard />}
 
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow flex justify-around py-3 max-w-md mx-auto">
         <button onClick={() => setPage("home")} className="font-bold text-blue-800">🏠 Nyumbani</button>
