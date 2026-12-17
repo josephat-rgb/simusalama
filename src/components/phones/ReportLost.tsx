@@ -4,22 +4,23 @@ export default function ReportLost() {
   const [imei, setImei] = useState("");
   const [place, setPlace] = useState("");
   const [reward, setReward] = useState("0");
-  const [tracking, setTracking] = useState("");
+  const [trackingId, setTrackingId] = useState("");
 
   const report = () => {
     const id = "TZ-2026-" + Math.floor(1000 + Math.random() * 9000);
-    setTracking(id);
+    setTrackingId(id);
   };
 
   return (
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto">
         <h1 className="text-2xl font-bold text-center text-blue-900 mt-8">Ripoti Simu</h1>
+        <p className="text-center text-gray-500 mt-1">Simu Imepotea? Ripoti Sasa</p>
 
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
-          <input value={imei} onChange={(e) => setImei(e.target.value)} placeholder="IMEI" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3" />
-          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Ilipotea wapi? Mf: Kariakoo" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3" />
-          <select value={reward} onChange={(e) => setReward(e.target.value)} className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3">
+          <input value={imei} onChange={(e) => setImei(e.target.value)} placeholder="IMEI - Mf: 8675..." className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
+          <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Ilipotea wapi? Mf: Kariakoo" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
+          <select value={reward} onChange={(e) => setReward(e.target.value)} className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white">
             <option value="0">Zawadi: 0</option>
             <option value="20000">Zawadi: 20,000</option>
             <option value="50000">Zawadi: 50,000</option>
@@ -28,9 +29,9 @@ export default function ReportLost() {
 
           <button onClick={report} className="w-full bg-red-600 text-white font-bold py-4 rounded-xl">Ripoti Sasa</button>
 
-          {tracking && (
+          {trackingId && (
             <div className="mt-4 p-4 rounded-xl bg-green-100 text-green-800 text-center font-bold border-2 border-green-500">
-              Tracking ID: {tracking}
+              Tracking ID: {trackingId}
             </div>
           )}
         </div>
