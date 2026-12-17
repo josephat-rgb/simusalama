@@ -10,6 +10,7 @@ export default function MyPhones() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto">
         <h1 className="text-2xl font-bold text-center text-blue-900 mt-8">Simu Zangu</h1>
+        <p className="text-center text-gray-500 mt-1">Orodha ya Simu Ulizosajili</p>
 
         <div className="mt-6 space-y-3">
           {phones.map((p) => (
