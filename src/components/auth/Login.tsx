@@ -8,8 +8,15 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
+    if (!email || !password) {
+      setError("Jaza Email na Password kwanza");
+      return;
+    }
+    setLoading(true);
+    setError("");
     try {
       const userCred = await signInWithEmailAndPassword(auth, email, password);
       // Kama ni Admin, mpeleke Admin Dashboard
@@ -20,6 +27,8 @@ export default function Login() {
       }
     } catch (err: any) {
       setError("Email au Password si sahihi");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -35,7 +44,9 @@ export default function Login() {
 
           {error && <p className="text-red-600 text-center text-sm font-bold mb-3">{error}</p>}
 
-          <button onClick={handleLogin} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">Ingia</button>
+          <button onClick={handleLogin} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">
+            {loading ? "Inaingia..." : "Ingia"}
+          </button>
           <p className="text-center text-sm text-gray-600 mt-4">Huna akaunti? <span className="text-blue-700 font-bold">Jisajili</span></p>
         </div>
 
