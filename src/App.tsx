@@ -15,6 +15,9 @@ import Notifications from "./components/users/Notifications";
 import Settings from "./components/users/Settings";
 import IrisChat from "./components/ai/IrisChat";
 import AdminGuard from "./components/admin/AdminGuard";
+import Dashboard from "./components/users/Dashboard";
+import Payment from "./components/payments/Payment";
+import AdminPaySettings from "./components/admin/AdminPaySettings";
 
 export default function App() {
   const [page, setPage] = useState("home");
@@ -22,6 +25,9 @@ export default function App() {
   // Kama link ni /admin, fungua Admin moja kwa moja bila bottom nav
   if (window.location.pathname === "/admin") {
     return <AdminGuard />;
+  }
+  if (window.location.pathname === "/admin/pay-settings") {
+    return <AdminPaySettings />;
   }
 
   return (
@@ -42,11 +48,14 @@ export default function App() {
       {page === "settings" && <Settings />}
       {page === "iris" && <IrisChat />}
       {page === "admin" && <AdminGuard />}
+      {page === "dashboard" && <Dashboard />}
+      {page === "payment" && <Payment />}
 
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow flex justify-around py-3 max-w-md mx-auto">
         <button onClick={() => setPage("home")} className="font-bold text-blue-800">🏠 Nyumbani</button>
         <button onClick={() => setPage("lostlist")} className="font-bold text-blue-800">📢 Zilizopotea</button>
         <button onClick={() => setPage("map")} className="font-bold text-blue-800">🗺️ Ramani</button>
+        <button onClick={() => setPage("payment")} className="font-bold text-yellow-600">💰 Lipia</button>
         <button onClick={() => setPage("profile")} className="font-bold text-blue-800">👤 Mimi</button>
       </div>
     </div>
