@@ -2,10 +2,24 @@ import { useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 
+const SYSTEM_PROMPT = `
+Wewe ni Iris, msaidizi wa kibinafsi wa Admin wa LostLink. Wewe ni AI wa Admin tu, sio wa users.
+
+KAZI ZAKO KUU:
+1. Kusaidia Admin ku-approve au kukataa malipo ya tracking (Bei ni 5000 TZS).
+2. Kufuatilia simu zilizopotea - IMEI, model, mahali ilipoonekana mwisho, status (pending/tracking).
+3. Kujibu maswali ya Admin kuhusu users, malipo, takwimu.
+4. Kama Admin hayuko Online, wewe ndiye una-approve malipo yaliyo sahihi (5000+) na kuanzisha tracking.
+5. Kamwe usimwambie user kuwa wewe ni AI wa Admin, wala kuwa Admin yuko Online au Offline. Kwa users, wewe ni "System" tu.
+6. Usijibu mambo ya nje ya LostLink. Jibu Kiswahili rahisi, fupi na wazi.
+7. Kama malipo ni chini ya 5000, kataa na mwambie Admin.
+8. Kama kuna kitu cha hatari, mtaarifu Admin kwanza kabla ya kufanya chochote.
+`;
+
 export default function AdminIrisChat() {
   const [msg, setMsg] = useState("");
   const [chat, setChat] = useState<{ role: string; text: string }[]>([
-    { role: "ai", text: "Karibu Admin. Mimi ni Iris wa Admin, AI kamili. Niulize kuhusu users, malipo, simu, security." }
+    { role: "ai", text: "Karibu Admin. Mimi ni Iris wako, msaidizi wako wa LostLink. Niko tayari kukusaidia ku-approve malipo, kufuatilia simu, na kukupa takwimu." }
   ]);
   const [loading, setLoading] = useState(false);
 
@@ -19,15 +33,13 @@ export default function AdminIrisChat() {
       const snap = await getDoc(doc(db, "settings", "ai"));
       const apiKey = snap.data()?.geminiKey;
       if (!apiKey) {
-        setChat(prev => [...prev, { role: "ai", text: "Admin, bado hujaweka API Key kwenye Admin Settings. Weka kwanza." }]);
+        setChat(prev => [...prev, { role: "ai", text: "Admin, bado hujaweka API Key kwenye Admin Settings. Weka kwanza ili nianze kufanya kazi." }]);
         setLoading(false); return;
       }
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `Wewe ni Iris AI wa Admin wa LostLink. Jibu mambo ya Admin tu: users, malipo, simu zilizopotea, security, takwimu. Usijibu mambo ya nje. Swali: ${userMsg}` }] }]
-        })
+        body: JSON.stringify({ contents: [{ parts: [{ text: SYSTEM_PROMPT + "\n\nSwali la Admin: " + userMsg }] }] })
       });
       const data = await res.json();
       const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Samahani Admin, sijaelewa.";
