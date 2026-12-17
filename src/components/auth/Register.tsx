@@ -1,10 +1,43 @@
 import React, { useState } from "react";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
+import { auth, db } from "../../firebase";
 
 export default function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleRegister = async () => {
+    if (!name || !email || !phone || !password) {
+      setError("Jaza sehemu zote kwanza");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const userCred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(userCred.user, { displayName: name });
+      await setDoc(doc(db, "users", userCred.user.uid), {
+        name,
+        email,
+        phone,
+        createdAt: new Date(),
+        role: "user",
+      });
+      alert("Akaunti imetengenezwa! Sasa ingia.");
+    } catch (e: any) {
+      if (e.code === "auth/email-already-in-use") setError("Hii email imeshatumika, jaribu kuingia");
+      else if (e.code === "auth/weak-password") setError("Password iwe angalau herufi 6");
+      else if (e.code === "auth/invalid-email") setError("Email sio sahihi");
+      else setError("Imeshindikana: " + e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white p-4">
@@ -18,7 +51,11 @@ export default function Register() {
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Namba ya Simu 07XX..." className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
 
-          <button className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">Jisajili</button>
+          {error && <p className="text-red-600 text-sm text-center mb-3">{error}</p>}
+
+          <button onClick={handleRegister} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">
+            {loading ? "Inasajili..." : "Jisajili"}
+          </button>
 
           <p className="text-center text-sm text-gray-600 mt-4">Una akaunti? <span className="text-blue-700 font-bold">Ingia</span></p>
         </div>
