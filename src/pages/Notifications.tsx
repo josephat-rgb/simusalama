@@ -1,0 +1,74 @@
+import { useEffect, useState } from "react";
+import { collection, query, where, orderBy, getDocs, updateDoc, doc } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth, db } from "../../firebase";
+
+export default function Notifications() {
+  const [notifs, setNotifs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user) { window.location.href = "/login"; return; }
+      const q = query(collection(db, "notifications"), where("userId", "==", user.uid), orderBy("createdAt", "desc"));
+      const snap = await getDocs(q);
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setNotifs(list);
+      setLoading(false);
+      // Zote zinazoletwa hapa ni zimesomwa
+      for (const n of list) {
+        if (!n.read) {
+          await updateDoc(doc(db, "notifications", n.id), { read: true });
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const getTime = (n: any) => {
+    if (!n.createdAt) return "";
+    const d = n.createdAt.toDate ? n.createdAt.toDate() : new Date(n.createdAt);
+    return d.toLocaleString("sw-TZ", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  };
+
+  const getColor = (type: string) => {
+    if (type === "found") return "bg-green-100";
+    if (type === "tracking") return "bg-blue-100";
+    if (type === "payment") return "bg-yellow-100";
+    return "bg-gray-100";
+  };
+
+  return (
+    <div className="min-h-screen bg-white p-4">
+      <div className="max-w-md mx-auto pb-24">
+        <div className="flex justify-between items-center mt-4">
+          <h1 className="text-2xl font-bold text-blue-900">Arifa</h1>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+        </div>
+        <p className="text-gray-500 mt-1">Taarifa Mpya Kuhusu Simu Zako</p>
+
+        {loading && <p className="text-center text-gray-500 mt-6">Inapakia arifa...</p>}
+        {!loading && notifs.length === 0 && (
+          <div className="text-center bg-blue-50 rounded-2xl p-6 mt-6">
+            <p className="text-4xl">🔔</p>
+            <p className="font-bold mt-2">Hakuna arifa bado</p>
+            <p className="text-sm text-gray-500 mt-1">Ukiripoti simu na Admin akifanya kazi, arifa zitakuja hapa.</p>
+          </div>
+        )}
+
+        <div className="mt-6 space-y-3">
+          {notifs.map((n) => (
+            <div key={n.id} className={`${getColor(n.type)} rounded-2xl p-4 shadow`}>
+              <p className="font-bold text-blue-900">{n.title}</p>
+              <p className="text-sm text-gray-700 mt-1">{n.message || n.desc}</p>
+              <p className="text-xs text-gray-500 mt-1">{getTime(n)}</p>
+              {n.phoneId && <button onClick={() => window.location.href = `/track/${n.phoneId}`} className="mt-2 bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl">Fuatilia Simu</button>}
+            </div>
+          ))}
+        </div>
+
+        <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
+      </div>
+    </div>
+  );
+}
