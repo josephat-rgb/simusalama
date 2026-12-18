@@ -24,7 +24,7 @@ const getGoogleError = (data: GeminiResponse, status: number) =>
   data.error?.message || `Ombi la Gemini limeshindwa (HTTP ${status}).`;
 
 async function requestGemini(apiKey: string, prompt: string): Promise<string> {
-  const models = ["gemini-2.0-flash", "gemini-1.5-flash"];
+  const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
   const errors: string[] = [];
 
   for (const model of models) {
@@ -118,12 +118,13 @@ async function loadAdminContext() {
   const unavailableCollections = results
     .filter(([, result]) => result.error)
     .map(([name, result]) => ({ name, error: result.error }));
-  const liveByUserId = new Map(liveLocations.map((location: any) => [location.id, location]));
+  const liveByOwnerId = new Map(liveLocations.map((location: any) => [location.id, location]));
   const latestCases = [...cases]
     .sort((a: any, b: any) => timestamp(b.updatedAt || b.lastSeen || b.createdAt) - timestamp(a.updatedAt || a.lastSeen || a.createdAt))
     .slice(0, 20)
     .map((phone: any) => {
-      const live: any = liveByUserId.get(phone.userId);
+      const ownerId = phone.userId || phone.ownerId;
+      const live: any = liveByOwnerId.get(ownerId);
       const locationText = phone.location || phone.lastLocation || live?.locationName || live?.lastLocation || null;
       return {
         brand: phone.brand || "",
@@ -142,7 +143,8 @@ async function loadAdminContext() {
     createdAt: isoIfTimestamp(user.createdAt),
   }));
   const safeLiveLocations = cases.map((phone: any) => {
-    const live: any = liveByUserId.get(phone.userId);
+    const ownerId = phone.userId || phone.ownerId;
+    const live: any = liveByOwnerId.get(ownerId);
     const locationText = phone.location || phone.lastLocation || live?.locationName || live?.lastLocation || null;
     return {
       status: phone.status || "lost",
@@ -316,8 +318,11 @@ export default function AdminIrisChat() {
       <div className="bg-red-600 p-3 font-bold">🔴 Iris Admin</div>
       {unavailableCollections.length > 0 && (
         <div className="bg-amber-950 border-b border-amber-800 p-3 text-xs text-amber-200">
-          Iris hawezi kusoma: {unavailableCollections.map((item) => item.name).join(", ")}.
-          <br />Chapisha rules za Firestore kutoka `firestore.rules` kwenye Firebase Console ili kumpa Admin ruhusa ya kuzisoma.
+          Baadhi ya data haikusomeka:
+          {unavailableCollections.map((item) => (
+            <p key={item.name} className="mt-1">{item.name}: {item.error}</p>
+          ))}
+          <p className="mt-2">Hakikisha rules za Admin zimeshapublishiwa Firebase Console na email ya Admin ni sahihi.</p>
         </div>
       )}
       <div className="flex flex-wrap gap-2 p-3 bg-zinc-950">
