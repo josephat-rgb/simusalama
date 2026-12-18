@@ -13,7 +13,7 @@ import MyPhones from "./components/users/MyPhones";
 import Profile from "./components/users/Profile";
 import Notifications from "./components/users/Notifications";
 import Settings from "./components/users/Settings";
-import IrisChat from "./components/ai/IrisChat";
+import IrisChat from "./components/UserIrisChat";
 import AdminGuard from "./components/admin/AdminGuard";
 import Dashboard from "./components/users/Dashboard";
 import Payment from "./components/payments/Payment";
