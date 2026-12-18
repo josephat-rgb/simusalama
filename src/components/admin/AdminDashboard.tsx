@@ -1,27 +1,40 @@
 import { useEffect, useState } from "react";
 import { collection, getDocs, deleteDoc, doc, updateDoc } from "firebase/firestore";
-import { signOut } from "firebase/auth";
+import { signOut, onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../../firebase";
+
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminDashboard() {
   const [users, setUsers] = useState<any[]>([]);
   const [phones, setPhones] = useState<any[]>([]);
   const [tab, setTab] = useState<"users" | "phones">("users");
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const loadData = async () => {
     const usersSnap = await getDocs(collection(db, "users"));
     setUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-    const phonesSnap = await getDocs(collection(db, "phones"));
+    const phonesSnap = await getDocs(collection(db, "lostPhones"));
     setPhones(phonesSnap.docs.map(d => ({ id: d.id, ...d.data() })));
     setLoading(false);
   };
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (!user || user.email !== ADMIN_EMAIL) {
+        window.location.href = "/login";
+        return;
+      }
+      setIsAdmin(true);
+      loadData();
+    });
+    return () => unsub();
+  }, []);
 
   const deletePhone = async (id: string) => {
     if (!confirm("Uhakika unataka kufuta hii simu?")) return;
-    await deleteDoc(doc(db, "phones", id));
+    await deleteDoc(doc(db, "lostPhones", id));
     loadData();
   };
 
@@ -36,6 +49,7 @@ export default function AdminDashboard() {
   };
 
   if (loading) return <div className="p-6 text-center">Inapakia Admin...</div>;
+  if (!isAdmin) return <div className="p-6 text-center text-red-600 font-bold">Huna ruhusa. Hii ni kwa Admin tu.</div>;
 
   return (
     <div className="min-h-screen bg-white p-4">
@@ -79,8 +93,10 @@ export default function AdminDashboard() {
           {tab === "phones" && phones.map((p) => (
             <div key={p.id} className="bg-blue-50 rounded-2xl p-4 shadow flex justify-between items-center">
               <div>
-                <p className="font-bold">{p.brand || p.model || "Simu"}</p>
-                <p className="text-sm text-gray-500">{p.description || p.imei || ""}</p>
+                <p className="font-bold">{p.brand || ""} {p.model || "Simu"}</p>
+                <p className="text-sm text-gray-500">IMEI: {p.imei || ""}</p>
+                <p className="text-sm text-gray-500">Mahali: {p.location || ""}</p>
+                <p className="text-sm text-gray-500">Mmiliki: {p.userEmail || ""}</p>
                 <p className="text-sm text-gray-500">Status: {p.status || "lost"}</p>
               </div>
               <button onClick={() => deletePhone(p.id)} className="bg-red-600 text-white px-3 py-2 rounded-xl text-sm font-bold">Futa</button>
