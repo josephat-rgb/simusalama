@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 
-const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminApiSettings() {
   const [key, setKey] = useState("");

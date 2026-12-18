@@ -3,7 +3,7 @@ import { collection, getDocs, deleteDoc, doc, updateDoc } from "firebase/firesto
 import { signOut, onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
 
-const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminDashboard() {
   const [users, setUsers] = useState<any[]>([]);

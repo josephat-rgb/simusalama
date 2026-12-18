@@ -3,7 +3,7 @@ import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
-const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 interface AuthContextType {
   user: User | null;

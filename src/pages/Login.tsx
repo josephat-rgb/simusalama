@@ -3,7 +3,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfi
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
-const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function Login() {
   const [name, setName] = useState("");

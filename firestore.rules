@@ -6,7 +6,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return signedIn() && request.auth.token.email == "josephatmakoye21@gmail.com";
+      return signedIn() && request.auth.token.email == "jacobsilondwa10@gmail.com";
     }
 
     match /lostPhones/{phoneId} {

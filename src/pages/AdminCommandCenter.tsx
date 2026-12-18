@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { collection, doc, onSnapshot, updateDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
+import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { auth, db } from "../firebase";
 import AdminIrisChat from "../components/ai/AdminIrisChat";
 
-const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 type Tab = "overview" | "live" | "cases" | "users" | "shops" | "iris";
 
@@ -12,7 +15,26 @@ const statusLabel = (status?: string) => {
   if (status === "tracking") return "tracking";
   if (status === "found" || status === "recovered") return "found";
   if (status === "pending" || status === "lost" || !status) return "lost";
-  return status || "lost";
+  if (status === "safe" || status === "registered") return "registered";
+  return status;
+};
+
+const isCoordinate = (value: unknown) =>
+  value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value));
+
+const hasGps = (latitude: unknown, longitude: unknown) =>
+  isCoordinate(latitude) && isCoordinate(longitude);
+
+const markerIcon = (status: string) => {
+  const color = status === "found" ? "#16a34a"
+    : status === "tracking" ? "#2563eb"
+      : status === "registered" ? "#7c3aed" : "#dc2626";
+  return L.divIcon({
+    className: "",
+    html: `<span style="display:block;width:18px;height:18px;border:3px solid white;border-radius:50%;background:${color};box-shadow:0 1px 5px #000"></span>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9],
+  });
 };
 
 export default function AdminCommandCenter() {
@@ -23,12 +45,15 @@ export default function AdminCommandCenter() {
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [locationFilter, setLocationFilter] = useState<"all" | "lost" | "tracking" | "found">("all");
+  const [locationFilter, setLocationFilter] = useState<"all" | "lost" | "tracking" | "found" | "registered">("all");
   const [locationSearch, setLocationSearch] = useState("");
   const [caseFilter, setCaseFilter] = useState<"all" | "lost" | "tracking" | "found" | "recovered">("all");
 
   useEffect(() => {
+    let unsubscribeData: (() => void) | undefined;
     const unsubAuth = onAuthStateChanged(auth, (user) => {
+      unsubscribeData?.();
+      unsubscribeData = undefined;
       if (!user || user.email !== ADMIN_EMAIL) {
         window.location.href = "/login";
         return;
@@ -47,14 +72,17 @@ export default function AdminCommandCenter() {
       const unsubLiveLocations = onSnapshot(collection(db, "live_locations"), (snap) =>
         setLiveLocationDocs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
-      return () => {
+      unsubscribeData = () => {
         unsubUsers();
         unsubPhones();
         unsubShops();
         unsubLiveLocations();
       };
     });
-    return () => unsubAuth();
+    return () => {
+      unsubscribeData?.();
+      unsubAuth();
+    };
   }, []);
 
   const recovered = phones.filter((p) => p.status === "found" || p.status === "recovered").length;
@@ -63,18 +91,19 @@ export default function AdminCommandCenter() {
 
   const phoneLocations = useMemo(() => phones.map((phone) => {
     const matchingUser = users.find((u) => u.id === phone.userId);
-    const latitude = phone.latitude ?? phone.lat;
-    const longitude = phone.longitude ?? phone.lng;
+    const liveLocation = liveLocationDocs.find((live) => live.id === phone.userId);
+    const latitude = phone.latitude ?? phone.lat ?? liveLocation?.latitude ?? liveLocation?.lat ?? matchingUser?.latitude ?? matchingUser?.lat;
+    const longitude = phone.longitude ?? phone.lng ?? liveLocation?.longitude ?? liveLocation?.lng ?? matchingUser?.longitude ?? matchingUser?.lng;
     return {
       ...phone,
       userName: phone.userName || matchingUser?.name || phone.userEmail || "Mtumiaji",
       latitude,
       longitude,
-      locationName: phone.location || phone.lastLocation || phone.lastSeen || "Location haijawekwa",
-      lastSeen: phone.lastSeen || phone.updatedAt || phone.createdAt,
+      locationName: phone.location || phone.lastLocation || liveLocation?.locationName || liveLocation?.lastLocation || matchingUser?.lastLocation || matchingUser?.location || phone.lastSeen || "Location haijawekwa",
+      lastSeen: phone.lastSeen || liveLocation?.updatedAt || matchingUser?.updatedAt || phone.updatedAt || phone.createdAt,
       normalizedStatus: statusLabel(phone.status),
     };
-  }), [phones, users]);
+  }), [phones, users, liveLocationDocs]);
   const liveLocations = useMemo(() => {
     const userLocations = users
       .filter((user) => user.lastLocation || user.location || user.latitude || user.longitude)
@@ -120,9 +149,8 @@ export default function AdminCommandCenter() {
       || String(phone.model || "").toLowerCase().includes(search);
   });
 
-  const filteredCases = phones.filter((phone) =>
-    caseFilter === "all" || statusLabel(phone.status) === caseFilter,
-  );
+  const filteredCases = phones.filter((phone) => caseFilter === "all"
+    || (caseFilter === "recovered" ? phone.status === "recovered" : statusLabel(phone.status) === caseFilter));
 
   const formatTime = (value: any) => {
     if (!value) return "-";
@@ -221,27 +249,37 @@ export default function AdminCommandCenter() {
             <div className="flex flex-col md:flex-row gap-3">
               <input value={locationSearch} onChange={(e) => setLocationSearch(e.target.value)} placeholder="Tafuta kwa IMEI, jina au modeli" className="flex-1 p-3 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
               <div className="flex gap-2 overflow-x-auto">
-                {(["all", "lost", "tracking", "found"] as const).map((filter) => (
+                {(["all", "lost", "tracking", "found", "registered"] as const).map((filter) => (
                   <button key={filter} onClick={() => setLocationFilter(filter)} className={`px-3 py-2 rounded-xl text-xs font-bold ${locationFilter === filter ? "bg-red-600" : "bg-zinc-900 border border-zinc-800"}`}>
-                    {filter === "all" ? "Show All" : filter === "lost" ? "Lost Only" : filter === "tracking" ? "Tracking Only" : "Found"}
+                    {filter === "all" ? "Show All" : filter === "lost" ? "Lost Only" : filter === "tracking" ? "Tracking Only" : filter === "found" ? "Found" : "Registered"}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="grid lg:grid-cols-2 gap-4 mt-4">
+            <div className="grid gap-4 mt-4">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-                <h2 className="font-bold">Ramani ya Google Maps</h2>
-                <p className="text-sm text-gray-400 mt-1">Bonyeza GPS yoyote kuona mahali halisi kwenye Google Maps.</p>
-                <div className="mt-3 grid grid-cols-2 md:grid-cols-3 gap-2 max-h-[480px] overflow-y-auto">
-                  {filteredLocations.map((phone) => phone.latitude && phone.longitude ? (
-                    <a key={phone.id} href={`https://www.google.com/maps/search/?api=1&query=${phone.latitude},${phone.longitude}`} target="_blank" rel="noreferrer" className="bg-zinc-950 border border-zinc-700 p-3 rounded-xl text-xs text-green-400">
-                      GPS: {Number(phone.latitude).toFixed(5)}, {Number(phone.longitude).toFixed(5)}
-                    </a>
-                  ) : null)}
-                  {filteredLocations.filter((phone) => phone.latitude && phone.longitude).length === 0 && <p className="text-sm text-gray-500 col-span-full">Hakuna GPS bado.</p>}
+                <h2 className="font-bold">Ramani ya maeneo ndani ya mfumo</h2>
+                <p className="text-sm text-gray-400 mt-1">Lost: nyekundu • Tracking: bluu • Found: kijani • Registered: zambarau</p>
+                <div className="h-[420px] mt-3 rounded-xl overflow-hidden">
+                  <MapContainer center={[-6.7924, 39.2083]} zoom={6} style={{ height: "100%", width: "100%" }}>
+                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
+                    {filteredLocations.filter((phone) => hasGps(phone.latitude, phone.longitude)).map((phone) => (
+                      <Marker key={phone.id} position={[Number(phone.latitude), Number(phone.longitude)]} icon={markerIcon(phone.normalizedStatus)}>
+                        <Popup>
+                          <strong>{phone.userName}</strong><br />
+                          {phone.brand || ""} {phone.model || phone.phoneModel || "Simu"}<br />
+                          IMEI: {phone.imei || "-"}<br />
+                          Mahali: {phone.locationName}<br />
+                          Hali: {phone.normalizedStatus}<br />
+                          Mwisho: {formatTime(phone.lastSeen)}
+                        </Popup>
+                      </Marker>
+                    ))}
+                  </MapContainer>
                 </div>
+                <p className="text-xs text-gray-400 mt-2">{filteredLocations.filter((phone) => hasGps(phone.latitude, phone.longitude)).length} kati ya {filteredLocations.length} rekodi zina GPS. Rekodi zisizo na GPS bado zinaonekana kwenye orodha hapa chini.</p>
               </div>
-              <div className="space-y-3 max-h-[520px] overflow-y-auto">
+              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
                 {filteredLocations.map((phone) => (
                   <div key={phone.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                     <div className="flex justify-between gap-3">
@@ -253,11 +291,8 @@ export default function AdminCommandCenter() {
                     </div>
                     <p className="text-xs text-gray-400 mt-2">IMEI: {phone.imei || "-"}</p>
                     <p className="text-xs text-gray-400">Last Location: {phone.locationName}</p>
-                    {phone.latitude && phone.longitude ? (
-                      <>
-                        <p className="text-xs text-gray-400">Lat/Lng: {phone.latitude}, {phone.longitude}</p>
-                        <a href={`https://www.google.com/maps/search/?api=1&query=${phone.latitude},${phone.longitude}`} target="_blank" rel="noreferrer" className="inline-block mt-2 text-xs text-green-400 underline">Fungua Google Maps</a>
-                      </>
+                    {hasGps(phone.latitude, phone.longitude) ? (
+                      <p className="text-xs text-gray-400">Lat/Lng: {phone.latitude}, {phone.longitude}</p>
                     ) : <p className="text-xs text-yellow-400 mt-1">Location text only - no GPS yet</p>}
                     <p className="text-xs text-gray-500 mt-1">Last Seen: {formatTime(phone.lastSeen)}</p>
                   </div>

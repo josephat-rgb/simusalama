@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { signOut, onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
+import LiveMap from "../components/LiveMap";
 
 export default function Dashboard() {
   const [myPhones, setMyPhones] = useState<any[]>([]);
@@ -12,7 +13,7 @@ export default function Dashboard() {
   const [irisInput, setIrisInput] = useState("");
   const [irisAnswer, setIrisAnswer] = useState("");
 
-  const isAdmin = userEmail === "josephatmakoye21@gmail.com";
+  const isAdmin = userEmail === "jacobsilondwa10@gmail.com";
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -78,6 +79,11 @@ export default function Dashboard() {
             <p className="text-xs text-gray-500">Zilizopatikana</p>
           </div>
         </div>
+
+        <section className="mt-5 bg-gray-50 rounded-2xl p-4">
+          <h2 className="font-bold text-blue-900 mb-2">Eneo langu la moja kwa moja</h2>
+          <LiveMap />
+        </section>
 
         <div className="mt-5 space-y-3">
           <button onClick={() => window.location.href = "/report"} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">📢 Ripoti Simu Imepotea</button>
