@@ -359,7 +359,7 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
-        {tab === "iris" && <AdminIrisChat phones={phones} users={users} shops={shops} />}
+        {tab === "iris" && <AdminIrisChat />}
       </div>
     </div>
   );
