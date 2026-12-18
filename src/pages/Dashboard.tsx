@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { signOut, onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../../firebase";
+import { auth, db } from "../firebase";
 
 export default function Dashboard() {
   const [myPhones, setMyPhones] = useState<any[]>([]);
@@ -75,7 +75,7 @@ export default function Dashboard() {
         </div>
 
         <div className="bg-gray-100 rounded-2xl p-4 mt-6 text-center">
-          <p  text-sm">🤖 System</p>
+          <p className="text-sm">🤖 System</p>
           <p className="text-sm text-gray-600 mt-1">Ukipoteza simu, ripoti hapa. Usitumie namba nyingine za malipo - tumia namba utakayoonyeshwa ukilipa.</p>
         </div>
       </div>

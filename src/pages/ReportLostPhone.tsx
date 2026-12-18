@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { addDoc, collection, serverTimestamp, doc, updateDoc, getDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { db, auth } from "../../firebase";
+import { db, auth } from "../firebase";
 
 export default function ReportLostPhone() {
   const [phoneModel, setPhoneModel] = useState("");

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { db } from "../../firebase";
+import { db } from "../firebase";
 
 export default function CheckIMEI() {
   const [imei, setImei] = useState("");

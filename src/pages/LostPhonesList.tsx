@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
-import { db } from "../../firebase";
+import { db } from "../firebase";
 
 export default function LostPhonesList() {
   const [lost, setLost] = useState<any[]>([]);

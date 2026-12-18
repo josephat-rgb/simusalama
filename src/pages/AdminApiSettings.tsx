@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { doc, setDoc, getDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { db, auth } from "../../firebase";
+import { db, auth } from "../firebase";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { collection, query, where, orderBy, getDocs, updateDoc, doc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../../firebase";
+import { auth, db } from "../firebase";
 
 export default function Notifications() {
   const [notifs, setNotifs] = useState<any[]>([]);

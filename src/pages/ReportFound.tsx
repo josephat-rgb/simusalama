@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { collection, addDoc, query, where, getDocs, updateDoc, doc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../../firebase";
+import { auth, db } from "../firebase";
 
 export default function ReportFound() {
   const [imei, setImei] = useState("");
