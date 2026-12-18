@@ -39,6 +39,7 @@ export default function ReportFound() {
         const phoneDoc = snap.docs[0];
         await updateDoc(doc(db, "lostPhones", phoneDoc.id), {
           status: "found",
+          foundAt: serverTimestamp(),
           foundLocation: place.trim(),
           finderPhone: phone.trim(),
           finderId: user.uid,

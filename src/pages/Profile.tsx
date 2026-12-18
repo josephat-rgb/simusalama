@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signOut, updateProfile } from "firebase/auth";
 import { auth, db } from "../firebase";
 
@@ -18,6 +18,12 @@ export default function Profile() {
       if (!user) { window.location.href = "/login"; return; }
       setName(user.displayName || "");
       setEmail(user.email || "");
+      const profileSnap = await getDoc(doc(db, "users", user.uid));
+      if (profileSnap.exists()) {
+        const profile = profileSnap.data();
+        setLocation(profile.lastLocation || profile.location || "Mwanza, Tanzania");
+        if (profile.name) setName(profile.name);
+      }
       const q = query(collection(db, "lostPhones"), where("userId", "==", user.uid));
       const snap = await getDocs(q);
       const phones = snap.docs.map(d => d.data());
@@ -32,6 +38,13 @@ export default function Profile() {
   const saveProfile = async () => {
     if (!auth.currentUser) return;
     await updateProfile(auth.currentUser, { displayName: name });
+    await setDoc(doc(db, "users", auth.currentUser.uid), {
+      name,
+      email: auth.currentUser.email,
+      lastLocation: location,
+      location,
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
     setEditing(false);
     alert("Wasifu umehifadhiwa!");
   };

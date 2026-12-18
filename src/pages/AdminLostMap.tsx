@@ -25,7 +25,7 @@ const greenIcon = new L.Icon({
   iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
 });
 
-const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
+const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
 
 export default function AdminLostMap() {
   const [phones, setPhones] = useState<any[]>([]);

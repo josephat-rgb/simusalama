@@ -9,8 +9,6 @@ export default function Dashboard() {
   const [userName, setUserName] = useState("");
   const [userEmail, setUserEmail] = useState("");
   const [irisOpen, setIrisOpen] = useState(false);
-  const [irisKey, setIrisKey] = useState(localStorage.getItem("IRIS_USER_KEY") || "");
-  const [tempKey, setTempKey] = useState("");
   const [irisInput, setIrisInput] = useState("");
   const [irisAnswer, setIrisAnswer] = useState("");
 
@@ -38,15 +36,7 @@ export default function Dashboard() {
     window.location.href = "/login";
   };
 
-  const unlockIris = () => {
-    if (!tempKey.trim()) return alert("Weka API Key kwanza");
-    localStorage.setItem("IRIS_USER_KEY", tempKey.trim());
-    setIrisKey(tempKey.trim());
-    alert("Iris amefunguliwa! Sasa unaweza kumtumia.");
-  };
-
   const askIris = () => {
-    if (!irisKey) return alert("Weka API Key kwanza ili Iris aanze kazi");
     if (!irisInput.trim()) return;
     setIrisAnswer(`Iris: Nimepokea "${irisInput}". Una simu ${myPhones.length}, zilizopotea ${lostCount}. Kama ni kesi ya kufuatilia, Admin ataitazama kwenye Command Center.`);
   };
@@ -70,7 +60,7 @@ export default function Dashboard() {
           </button>
         )}
 
-        <div className="grid grid-cols-3 gap-3 mt-5">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
           <div className="bg-blue-50 rounded-2xl p-4 text-center shadow">
             <p className="text-3xl font-bold text-blue-900">{myPhones.length}</p>
             <p className="text-xs text-gray-500">Simu Zangu</p>
@@ -82,6 +72,10 @@ export default function Dashboard() {
           <div className="bg-blue-50 rounded-2xl p-4 text-center shadow">
             <p className="text-3xl font-bold text-green-600">{trackingCount}</p>
             <p className="text-xs text-gray-500">Zinafuatiliwa</p>
+          </div>
+          <div className="bg-blue-50 rounded-2xl p-4 text-center shadow">
+            <p className="text-3xl font-bold text-emerald-700">{foundCount}</p>
+            <p className="text-xs text-gray-500">Zilizopatikana</p>
           </div>
         </div>
 
@@ -122,21 +116,12 @@ export default function Dashboard() {
             <p className="font-bold">Iris 🤖</p>
             <button onClick={() => setIrisOpen(false)} className="font-bold">✕</button>
           </div>
-          {!irisKey ? (
-            <div>
-              <p className="text-sm text-gray-600 mt-2">Weka Gemini API Key kwanza ili Iris aanze kukusaidia. Kama tulivyokubaliana, bila key hafanyi kazi.</p>
-              <input value={tempKey} onChange={(e) => setTempKey(e.target.value)} type="password" placeholder="Weka Gemini API Key..." className="w-full p-3 rounded-xl border mt-3" />
-              <button onClick={unlockIris} className="w-full bg-blue-700 text-white font-bold py-3 rounded-xl mt-2">Fungua Iris</button>
-            </div>
-          ) : (
-            <div>
-              <p className="text-xs text-green-600 font-bold mt-1">✅ Iris yuko ON</p>
-              <input value={irisInput} onChange={(e) => setIrisInput(e.target.value)} placeholder="Niulize chochote kuhusu simu yako..." className="w-full p-3 rounded-xl border mt-2" />
-              <button onClick={askIris} className="w-full bg-blue-700 text-white font-bold py-3 rounded-xl mt-2">Tuma</button>
-              {irisAnswer && <p className="bg-blue-50 p-3 rounded-xl mt-2 text-sm">{irisAnswer}</p>}
-              <button onClick={() => { localStorage.removeItem("IRIS_USER_KEY"); setIrisKey(""); setTempKey(""); }} className="text-red-500 text-xs mt-2 underline">Badilisha API Key</button>
-            </div>
-          )}
+          <div>
+            <p className="text-xs text-green-600 font-bold mt-1">✅ Iris yuko ON - hakuna API Key inayohitajika</p>
+            <input value={irisInput} onChange={(e) => setIrisInput(e.target.value)} placeholder="Niulize chochote kuhusu simu yako..." className="w-full p-3 rounded-xl border mt-2" />
+            <button onClick={askIris} className="w-full bg-blue-700 text-white font-bold py-3 rounded-xl mt-2">Tuma</button>
+            {irisAnswer && <p className="bg-blue-50 p-3 rounded-xl mt-2 text-sm">{irisAnswer}</p>}
+          </div>
         </div>
       )}
     </div>

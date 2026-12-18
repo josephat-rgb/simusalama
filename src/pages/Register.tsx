@@ -57,7 +57,7 @@ export default function Register() {
             {loading ? "Inasajili..." : "Jisajili"}
           </button>
 
-          <p className="text-center text-sm text-gray-600 mt-4">Una akaunti? <span className="text-blue-700 font-bold">Ingia</span></p>
+          <p className="text-center text-sm text-gray-600 mt-4">Una akaunti? <button onClick={() => window.location.href = "/login"} className="text-blue-700 font-bold">Ingia</button></p>
         </div>
 
         <button className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>

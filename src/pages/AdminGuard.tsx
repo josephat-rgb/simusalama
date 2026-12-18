@@ -3,7 +3,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import AdminCommandCenter from "./AdminCommandCenter";
 
-const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
+const ADMIN_EMAIL = "josephatmakoye21@gmail.com";
 
 export default function AdminGuard() {
   const [checking, setChecking] = useState(true);

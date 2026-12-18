@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == "josephatmakoye21@gmail.com";
+    }
+
+    match /lostPhones/{phoneId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if signedIn()
+        && (isAdmin() || resource.data.userId == request.auth.uid);
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() || (signedIn() && userId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    match /blockedShops/{shopId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /live_locations/{userId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && userId == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read, update: if signedIn()
+        && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if signedIn();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    match /foundPhones/{phoneId} {
+      allow read: if signedIn();
+      allow create, update, delete: if signedIn();
+    }
+
+    match /settings/{document=**} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
