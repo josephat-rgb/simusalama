@@ -8,6 +8,16 @@ type GeminiResponse = {
   promptFeedback?: { blockReason?: string };
   error?: { message?: string; status?: string };
 };
+type GeminiModelList = {
+  models?: { name?: string; supportedGenerationMethods?: string[] }[];
+  error?: { message?: string };
+};
+
+const FALLBACK_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash"];
+let cachedModels: string[] | null = null;
+let cachedModelsAt = 0;
+const ADMIN_CONTEXT_CACHE_MS = 30_000;
+let cachedAdminContext: { value: any; cachedAt: number } | null = null;
 
 const timestamp = (value: any): number => {
   if (!value) return 0;
@@ -23,8 +33,46 @@ const displayTime = (value: any): string | null => {
 const getGoogleError = (data: GeminiResponse, status: number) =>
   data.error?.message || `Ombi la Gemini limeshindwa (HTTP ${status}).`;
 
-async function requestGemini(apiKey: string, prompt: string): Promise<string> {
-  const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+async function getAvailableFlashModels(apiKey: string): Promise<string[]> {
+  if (cachedModels && Date.now() - cachedModelsAt < 5 * 60 * 1000) return cachedModels;
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    const data = await response.json() as GeminiModelList;
+    if (!response.ok || data.error) {
+      throw new Error(data.error?.message || `ListModels HTTP ${response.status}`);
+    }
+
+    const available = (data.models || [])
+      .filter((model) => model.name && model.supportedGenerationMethods?.includes("generateContent"))
+      .map((model) => model.name!.replace(/^models\//, ""))
+      .filter((name) => /flash/i.test(name) && !/image|tts|embedding/i.test(name));
+    const preferred = available.sort((a, b) => {
+      const priority = (name: string) => /flash-lite/i.test(name) ? 0
+        : /gemini-3\.8-flash/i.test(name) ? 1
+          : /flash/i.test(name) ? 2 : 3;
+      return priority(a) - priority(b);
+    }).slice(0, 5);
+
+    if (preferred.length) {
+      cachedModels = preferred;
+      cachedModelsAt = Date.now();
+      return preferred;
+    }
+    throw new Error("ListModels did not return a Flash model supporting generateContent.");
+  } catch (error) {
+    console.warn("Could not discover Gemini models; using current Flash fallbacks.", error);
+    cachedModels = FALLBACK_MODELS;
+    cachedModelsAt = Date.now();
+    return FALLBACK_MODELS;
+  }
+}
+
+async function requestGemini(apiKey: string, prompt: string, availableModels?: Promise<string[]>): Promise<string> {
+  const models = await (availableModels || getAvailableFlashModels(apiKey));
   const errors: string[] = [];
 
   for (const model of models) {
@@ -35,7 +83,11 @@ async function requestGemini(apiKey: string, prompt: string): Promise<string> {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 512 },
+          }),
+          signal: AbortSignal.timeout(8000),
         },
       );
     } catch (error) {
@@ -55,7 +107,11 @@ async function requestGemini(apiKey: string, prompt: string): Promise<string> {
 
     if (!response.ok || data.error) {
       console.error(`Gemini ${model} error response`, data);
-      errors.push(`${model}: ${getGoogleError(data, response.status)}`);
+      const message = getGoogleError(data, response.status);
+      errors.push(`${model}: ${message}`);
+      if (response.status === 429 || response.status === 503 || /high demand|overloaded|resource_exhausted/i.test(message)) {
+        console.warn(`Gemini model ${model} is busy; trying the next available Flash model.`);
+      }
       continue;
     }
 
@@ -79,7 +135,10 @@ function isoIfTimestamp(value: any) {
   return time ? new Date(time).toISOString() : value ?? null;
 }
 
-async function loadAdminContext() {
+async function loadAdminContext(forceRefresh = false) {
+  if (!forceRefresh && cachedAdminContext && Date.now() - cachedAdminContext.cachedAt < ADMIN_CONTEXT_CACHE_MS) {
+    return cachedAdminContext.value;
+  }
   const collectionNames = [
     "lostPhones",
     "users",
@@ -127,7 +186,7 @@ async function loadAdminContext() {
       const live: any = (phone.userId && liveByOwnerId.get(phone.userId))
         || (phone.ownerId && liveByOwnerId.get(phone.ownerId));
       const locationText = phone.location || phone.lastLocation || live?.locationName || live?.lastLocation || null;
-      return {
+      const context = {
         brand: phone.brand || "",
         model: phone.model || phone.phoneModel || "",
         locationAvailable: Boolean(locationText),
@@ -215,6 +274,8 @@ async function loadAdminContext() {
     },
     latest20Cases: latestCases,
   };
+  cachedAdminContext = { value: context, cachedAt: Date.now() };
+  return context;
 }
 
 export default function AdminIrisChat() {
@@ -230,6 +291,8 @@ export default function AdminIrisChat() {
   const saveKey = () => {
     if (!keyInput.trim()) return alert("Weka Gemini API Key kwanza");
     localStorage.setItem("IRIS_ADMIN_KEY", keyInput.trim());
+    cachedModels = null;
+    cachedModelsAt = 0;
     setApiKey(keyInput.trim());
     setKeyInput("");
   };
@@ -239,6 +302,7 @@ export default function AdminIrisChat() {
     setChat((previous) => [...previous, { role: "user", text: question }]);
     setLoading(true);
     try {
+      const availableModels = getAvailableFlashModels(apiKey);
       const { unavailableCollections: unavailable, ...context } = await loadAdminContext();
       setUnavailableCollections(unavailable);
       const recentConversation = chat.slice(-8).map((item) =>
@@ -257,7 +321,7 @@ export default function AdminIrisChat() {
         recentConversation ? `Mazungumzo ya hivi karibuni:\n${recentConversation}` : "",
         `Swali/ombi jipya la Admin: ${question.trim()}`,
       ].filter(Boolean).join("\n\n");
-      const answer = await requestGemini(apiKey, prompt);
+      const answer = await requestGemini(apiKey, prompt, availableModels);
       setChat((previous) => [...previous, { role: "ai", text: answer }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Hitilafu isiyojulikana imetokea.";
@@ -333,6 +397,7 @@ export default function AdminIrisChat() {
         <button disabled={loading} onClick={() => runAction("Changanua kesi 20 za hivi karibuni. Onyesha IMEI, hali, eneo na zinazohitaji ufuatiliaji.")} className="flex-1 bg-zinc-800 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-50">Show Cases</button>
         <button disabled={loading} onClick={() => void runDeepScan()} className="flex-1 bg-zinc-800 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-50">Run Deep Scan</button>
         <button disabled={loading} onClick={() => runAction("Pendekeza maduka yanayohitaji ukaguzi au kuzuiwa. Tumia tu ushahidi uliopo kwenye data na eleza sababu; usidai kuwa umeyazuia.")} className="flex-1 bg-zinc-800 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-50">Suggest Block Shops</button>
+        <button disabled={loading} onClick={() => { cachedAdminContext = null; setUnavailableCollections([]); setChat((previous) => [...previous, { role: "ai", text: "Taarifa zitasomwa upya kutoka Firestore kwenye swali lijalo." }]); }} className="flex-1 bg-zinc-800 px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-50">Refresh System Data</button>
       </div>
       <div className="p-3 min-h-48 max-h-96 overflow-y-auto space-y-2">
         {chat.map((item, index) => (

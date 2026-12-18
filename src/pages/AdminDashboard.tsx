@@ -12,6 +12,13 @@ type GeminiResponse = {
   candidates?: { content?: { parts?: { text?: string }[] } }[];
   error?: { message?: string; status?: string };
 };
+type GeminiModelList = {
+  models?: { name?: string; supportedGenerationMethods?: string[] }[];
+  error?: { message?: string };
+};
+const FALLBACK_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash"];
+let cachedModels: string[] | null = null;
+let cachedModelsAt = 0;
 
 const emptyRecords = (): RecordMap => ({
   lostPhones: [],
@@ -98,8 +105,38 @@ function dateValue(value: any): string | null {
   return time ? new Date(time).toISOString() : null;
 }
 
-async function callGemini(apiKey: string, prompt: string): Promise<string> {
-  const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+async function getAvailableFlashModels(apiKey: string): Promise<string[]> {
+  if (cachedModels && Date.now() - cachedModelsAt < 5 * 60 * 1000) return cachedModels;
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    const data = await response.json() as GeminiModelList;
+    if (!response.ok || data.error) throw new Error(data.error?.message || `ListModels HTTP ${response.status}`);
+    const available = (data.models || [])
+      .filter((model) => model.name && model.supportedGenerationMethods?.includes("generateContent"))
+      .map((model) => model.name!.replace(/^models\//, ""))
+      .filter((name) => /flash/i.test(name) && !/image|tts|embedding/i.test(name));
+    const preferred = available.sort((a, b) => {
+      const priority = (name: string) => /flash-lite/i.test(name) ? 0
+        : /gemini-3\.8-flash/i.test(name) ? 1 : 2;
+      return priority(a) - priority(b);
+    }).slice(0, 5);
+    if (!preferred.length) throw new Error("No Flash models supporting generateContent were listed.");
+    cachedModels = preferred;
+    cachedModelsAt = Date.now();
+    return preferred;
+  } catch (error) {
+    console.warn("Could not discover Gemini models; using current Flash fallbacks.", error);
+    cachedModels = FALLBACK_MODELS;
+    cachedModelsAt = Date.now();
+    return FALLBACK_MODELS;
+  }
+}
+
+async function callGemini(apiKey: string, prompt: string, availableModels?: Promise<string[]>): Promise<string> {
+  const models = await (availableModels || getAvailableFlashModels(apiKey));
   const errors: string[] = [];
 
   for (const model of models) {
@@ -110,7 +147,11 @@ async function callGemini(apiKey: string, prompt: string): Promise<string> {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 512 },
+          }),
+          signal: AbortSignal.timeout(8000),
         },
       );
     } catch (error) {
@@ -191,6 +232,8 @@ export default function AdminDashboard() {
     const key = apiKeyInput.trim();
     if (!key) return alert("Weka Gemini API Key kwanza");
     localStorage.setItem("IRIS_ADMIN_KEY", key);
+    cachedModels = null;
+    cachedModelsAt = 0;
     setApiKey(key);
     setApiKeyInput("");
   };
@@ -202,6 +245,7 @@ export default function AdminDashboard() {
     setChat((previous) => [...previous, { role: "user", text: request }]);
     setIrisLoading(true);
     try {
+      const availableModels = getAvailableFlashModels(apiKey);
       const { records, failures } = await fetchAdminRecords();
       setCollectionErrors(failures);
       const context = toGeminiContext(records, failures);
@@ -213,7 +257,7 @@ export default function AdminDashboard() {
         `Current system data (JSON): ${JSON.stringify(context)}`,
         `Admin question: ${request}`,
       ].join("\n\n");
-      const answer = await callGemini(apiKey, prompt);
+      const answer = await callGemini(apiKey, prompt, availableModels);
       setChat((previous) => [...previous, { role: "ai", text: answer }]);
     } catch (error) {
       console.error("Admin Iris failed", error);
