@@ -1,46 +1,99 @@
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
-import { db } from "../../firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { db, auth } from "../../firebase";
+
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminApprovePayments() {
   const [phones, setPhones] = useState<any[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [irisMsg, setIrisMsg] = useState("Boss, kesi za pending ziko tayari kwa ku-approve. Nikianza tracking, zitaonekana LIVE kwenye Global Map.");
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "lost_phones"), (snap) => {
-      setPhones(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      if (!user || user.email !== ADMIN_EMAIL) {
+        window.location.href = "/login";
+        return;
+      }
+      setIsAdmin(true);
+      const unsub = onSnapshot(collection(db, "lostPhones"), (snap) => {
+        setPhones(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        setLoading(false);
+      });
+      return () => unsub();
     });
-    return () => unsub();
+    return () => unsubAuth();
   }, []);
 
   const approve = async (id: string) => {
-    await updateDoc(doc(db, "lost_phones", id), { status: "tracking" });
-    alert("Umeapprove! Tracking imeanza sasa.");
+    await updateDoc(doc(db, "lostPhones", id), { status: "tracking" });
+    setIrisMsg("Boss, ume-approve! Tracking imeanza sasa - simu inaonekana LIVE kwenye Global Map.");
   };
 
   const reject = async (id: string) => {
-    await updateDoc(doc(db, "lost_phones", id), { status: "rejected" });
-    alert("Umekataa ripoti hii.");
+    await updateDoc(doc(db, "lostPhones", id), { status: "rejected" });
+    setIrisMsg("Boss, umekataa ripoti hii. Nimeisimamisha na nimeimark kama ya uongo.");
   };
 
+  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
+
+  const pending = phones.filter(p => p.status === "pending" || !p.status || p.status === "lost").length;
+  const tracking = phones.filter(p => p.status === "tracking").length;
+
   return (
-    <div className="max-w-md mx-auto bg-white min-h-screen p-4">
-      <h1 className="text-xl font-bold text-blue-900">✅ Approve Malipo + Tracking</h1>
-      <p className="text-sm text-gray-500 mt-1">Ukishapprove, simu inaanza kufuatiliwa live kwenye Map.</p>
-      <div className="space-y-3 mt-4">
-        {phones.length === 0 && <p className="text-center text-gray-400 mt-10">Hakuna ripoti bado.</p>}
-        {phones.map(p => (
-          <div key={p.id} className="border-2 rounded-2xl p-3">
-            <p className="font-bold">{p.phoneModel} - {p.imei}</p>
-            <p className="text-sm text-gray-500">{p.lastSeen} | {p.userEmail}</p>
-            <p className="text-sm font-bold mt-1">Status: <span className={p.status === "tracking" ? "text-green-600" : p.status === "pending" ? "text-yellow-600" : "text-red-600"}>{p.status}</span></p>
-            {p.status === "pending" && (
-              <div className="flex gap-2 mt-3">
-                <button onClick={() => approve(p.id)} className="flex-1 bg-green-600 text-white font-bold py-3 rounded-xl">Approve + Anza Tracking</button>
-                <button onClick={() => reject(p.id)} className="flex-1 bg-red-100 text-red-600 font-bold py-3 rounded-xl">Kataa</button>
-              </div>
-            )}
+    <div className="min-h-screen bg-black text-white p-4">
+      <div className="max-w-3xl mx-auto pb-32">
+        <div className="flex justify-between items-center">
+          <div>
+            <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
+            <p className="text-xs text-gray-400">Admin Level: OMEGA • Approve + Tracking • LIVE</p>
           </div>
-        ))}
+          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi Admin</button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 mt-5">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
+            <p className="text-3xl font-bold">{phones.length}</p>
+            <p className="text-xs text-gray-400">Total Cases</p>
+          </div>
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
+            <p className="text-3xl font-bold text-yellow-400">{pending}</p>
+            <p className="text-xs text-gray-400">Pending</p>
+          </div>
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
+            <p className="text-3xl font-bold text-green-400">{tracking}</p>
+            <p className="text-xs text-gray-400">Tracking LIVE</p>
+          </div>
+        </div>
+
+        <h2 className="font-bold mt-6">✅ Approve Malipo + Tracking</h2>
+        <p className="text-sm text-gray-400 mt-1">Ukishapprove, simu inaanza kufuatiliwa live kwenye Map.</p>
+
+        <div className="space-y-3 mt-4">
+          {phones.length === 0 && <p className="text-center text-gray-500 mt-10">Hakuna ripoti bado.</p>}
+          {phones.map(p => (
+            <div key={p.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+              <p className="font-bold">{p.brand} {p.model || p.phoneModel} - {p.imei}</p>
+              <p className="text-sm text-gray-400">{p.location || p.lastSeen} | {p.userEmail}</p>
+              <p className="text-sm font-bold mt-1">Status: <span className={p.status === "tracking" ? "text-green-400" : p.status === "rejected" ? "text-red-500" : "text-yellow-400"}>{p.status || "pending"}</span></p>
+              {(p.status === "pending" || p.status === "lost" || !p.status) && (
+                <div className="flex gap-2 mt-3">
+                  <button onClick={() => approve(p.id)} className="flex-1 bg-green-600 text-white font-bold py-3 rounded-xl">Approve + Anza Tracking</button>
+                  <button onClick={() => reject(p.id)} className="flex-1 bg-zinc-800 text-red-400 font-bold py-3 rounded-xl">Kataa</button>
+                </div>
+              )}
+              {p.status === "tracking" && <p className="text-xs text-green-400 mt-2">● Tracking LIVE kwenye Global Map</p>}
+            </div>
+          ))}
+        </div>
+
+        <div className="fixed bottom-4 right-4 w-[320px] max-w-[90vw] bg-zinc-900 border-2 border-red-600 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="bg-red-600 p-3 font-bold text-sm">🔴 Iris Admin</div>
+          <div className="p-3 text-sm bg-zinc-950">{irisMsg}</div>
+        </div>
       </div>
     </div>
   );
