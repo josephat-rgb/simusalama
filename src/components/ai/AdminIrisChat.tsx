@@ -118,18 +118,20 @@ async function loadAdminContext() {
   const unavailableCollections = results
     .filter(([, result]) => result.error)
     .map(([name, result]) => ({ name, error: result.error }));
+  const userIds = new Set(users.map((user: any) => user.id));
   const liveByOwnerId = new Map(liveLocations.map((location: any) => [location.id, location]));
   const latestCases = [...cases]
     .sort((a: any, b: any) => timestamp(b.updatedAt || b.lastSeen || b.createdAt) - timestamp(a.updatedAt || a.lastSeen || a.createdAt))
     .slice(0, 20)
     .map((phone: any) => {
-      const ownerId = phone.userId || phone.ownerId;
-      const live: any = liveByOwnerId.get(ownerId);
+      const live: any = (phone.userId && liveByOwnerId.get(phone.userId))
+        || (phone.ownerId && liveByOwnerId.get(phone.ownerId));
       const locationText = phone.location || phone.lastLocation || live?.locationName || live?.lastLocation || null;
       return {
         brand: phone.brand || "",
         model: phone.model || phone.phoneModel || "",
         locationAvailable: Boolean(locationText),
+        ownerRecordFound: Boolean((phone.userId && userIds.has(phone.userId)) || (phone.ownerId && userIds.has(phone.ownerId))),
         status: phone.status || "lost",
         lastSeen: displayTime(phone.lastSeen || live?.updatedAt || phone.updatedAt || phone.createdAt),
       };
@@ -143,12 +145,13 @@ async function loadAdminContext() {
     createdAt: isoIfTimestamp(user.createdAt),
   }));
   const safeLiveLocations = cases.map((phone: any) => {
-    const ownerId = phone.userId || phone.ownerId;
-    const live: any = liveByOwnerId.get(ownerId);
+    const live: any = (phone.userId && liveByOwnerId.get(phone.userId))
+      || (phone.ownerId && liveByOwnerId.get(phone.ownerId));
     const locationText = phone.location || phone.lastLocation || live?.locationName || live?.lastLocation || null;
     return {
       status: phone.status || "lost",
       hasLocation: Boolean(locationText),
+      ownerRecordFound: Boolean((phone.userId && userIds.has(phone.userId)) || (phone.ownerId && userIds.has(phone.ownerId))),
       hasGps: Boolean(
         (phone.latitude ?? phone.lat ?? live?.latitude ?? live?.lat) !== undefined
         && (phone.longitude ?? phone.lng ?? live?.longitude ?? live?.lng) !== undefined,

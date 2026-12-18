@@ -44,7 +44,7 @@ function toGeminiContext(records: RecordMap, failures: { collection: CollectionN
     .sort((a, b) => getTimestamp(b.updatedAt || b.lastSeen || b.createdAt) - getTimestamp(a.updatedAt || a.lastSeen || a.createdAt))
     .slice(0, 20)
     .map((phone) => ({
-      ownerStatus: records.users.some((user) => user.id === (phone.userId || phone.ownerId)) ? "user record found" : "user record not found",
+      ownerStatus: records.users.some((user) => user.id === phone.userId || user.id === phone.ownerId) ? "user record found" : "user record not found",
       brand: phone.brand || "",
       model: phone.model || phone.phoneModel || "",
       status: phone.status || "lost",
