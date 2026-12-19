@@ -55,6 +55,7 @@ export default function AdminCommandCenter() {
   const [locationFilter, setLocationFilter] = useState<"all" | "lost" | "tracking" | "found" | "registered">("all");
   const [locationSearch, setLocationSearch] = useState("");
   const [caseFilter, setCaseFilter] = useState<"all" | "lost" | "tracking" | "found" | "recovered">("all");
+  const [protectedList, setProtectedList] = useState<any[]>([]);
 
   useEffect(() => {
     let unsubscribeData: (() => void) | undefined;
@@ -85,6 +86,9 @@ export default function AdminCommandCenter() {
       const unsubPayments = onSnapshot(collection(db, "payments"), (snap) =>
         setPayments(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
+      const unsubProtected = onSnapshot(collection(db, "protectedAccounts"), (snap) =>
+        setProtectedList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      );
       unsubscribeData = () => {
         unsubUsers();
         unsubPhones();
@@ -92,6 +96,7 @@ export default function AdminCommandCenter() {
         unsubShops();
         unsubLiveLocations();
         unsubPayments();
+        unsubProtected();
       };
     });
     return () => {
@@ -201,9 +206,7 @@ export default function AdminCommandCenter() {
       blocked: !shop.blocked,
       updatedAt: serverTimestamp(),
     });
-  };
-
-  const notifyOwner = async (phone: any, title: string, message: string) => {
+  };  const notifyOwner = async (phone: any, title: string, message: string) => {
     const ownerId = phone.userId || phone.ownerId;
     if (!ownerId) return;
     await addDoc(collection(db, "notifications"), {
@@ -323,7 +326,10 @@ export default function AdminCommandCenter() {
             <h1 className="text-2xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
             <p className="text-xs text-gray-400">{ADMIN_EMAIL} • LIVE</p>
           </div>
-          <button onClick={async () => { await signOut(auth); window.location.href = "/login"; }} className="bg-red-600 px-4 py-2 rounded-xl font-bold text-sm">Toka</button>
+          <div className="flex gap-2">
+            <button onClick={() => (window.location.href = "/weka-ulinzi")} className="bg-green-600 px-4 py-2 rounded-xl font-bold text-sm">🛡️ Weka Ulinzi</button>
+            <button onClick={async () => { await signOut(auth); window.location.href = "/login"; }} className="bg-red-600 px-4 py-2 rounded-xl font-bold text-sm">Toka</button>
+          </div>
         </div>
 
         <div className="flex gap-2 mt-5 overflow-x-auto pb-2">
@@ -349,6 +355,20 @@ export default function AdminCommandCenter() {
                   <p className="text-xs text-gray-400 mt-1">{label}</p>
                 </div>
               ))}
+            </div>
+            <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
+              <h2 className="font-bold">🛡️ Weka Ulinzi - Active Securing</h2>
+              <p className="text-sm text-gray-400 mt-1">Linda Email na Namba yako. Alert inatumwa ndani ya App + Email nje. Ulinzi uliowashwa: {protectedList.length}</p>
+              <button onClick={() => (window.location.href = "/weka-ulinzi")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Weka Ulinzi</button>
+              <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
+                {protectedList.slice(0, 5).map((p) => (
+                  <div key={p.id} className="bg-zinc-950 p-3 rounded-xl text-sm">
+                    <p className="font-bold">{p.emailKulindwa || "-"} • {p.nambaKulindwa || "-"}</p>
+                    <p className="text-xs text-gray-400">Dharura: {p.emailDharura || "-"} • Status: {p.status || "active"}</p>
+                  </div>
+                ))}
+                {protectedList.length === 0 && <p className="text-sm text-gray-500">Hakuna ulinzi uliowashwa bado.</p>}
+              </div>
             </div>
             <div className="grid md:grid-cols-2 gap-4 mt-4">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
@@ -440,9 +460,7 @@ export default function AdminCommandCenter() {
               </div>
             </div>
           </div>
-        )}
-
-        {tab === "cases" && (
+        )}        {tab === "cases" && (
           <div className="mt-4">
             <div className="flex gap-2 overflow-x-auto">
               {(["all", "lost", "tracking", "found", "recovered"] as const).map((filter) => (
