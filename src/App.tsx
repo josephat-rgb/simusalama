@@ -25,6 +25,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Payment = lazy(() => import("./pages/Payment"));
 const AdminPaySettings = lazy(() => import("./pages/AdminPaySettings"));
 const RegisterPhone = lazy(() => import("./pages/RegisterPhone"));
+const WekaUlinzi = lazy(() => import("./pages/WekaUlinzi"));
 
 function PageLoading() {
   return <div className="min-h-screen flex items-center justify-center">Inapakia ukurasa...</div>;
@@ -71,6 +72,7 @@ export default function App() {
   if (path === "/notifications") return withHeartbeat(<Notifications />);
   if (path === "/my-phones") return withHeartbeat(<MyPhones />);
   if (path === "/register-phone") return withHeartbeat(<RegisterPhone />);
+  if (path === "/weka-ulinzi") return withHeartbeat(<WekaUlinzi />);
   if (path === "/report") return withHeartbeat(<ReportLostPhone />);
   if (path === "/found") return withHeartbeat(<ReportFound />);
   if (path === "/lost-list") return withHeartbeat(<LostPhonesList />);
