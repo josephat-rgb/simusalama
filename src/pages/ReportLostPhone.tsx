@@ -13,6 +13,7 @@ import {
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
 import { notifyAdmin } from "../lib/notifications";
+import { sendLostAlertEmail } from "../lib/email";
 
 export default function ReportLostPhone() {
   const [brand, setBrand] = useState("");
@@ -137,6 +138,20 @@ export default function ReportLostPhone() {
           ownerId: userId,
           userId,
         });
+        // EMAIL AUTOMATIC - IMEONGEZWA - haitazuia kwenda dashboard hata ikishindwa
+        try {
+          await sendLostAlertEmail({
+            to_name: user.displayName || user.email || "Mteja",
+            to_email: user.email || "",
+            phone_model: phoneModel,
+            imei: imei.trim(),
+            finder_name: user.displayName || "SimuSalama",
+            finder_contact: user.email || "",
+            location: lastSeen.trim(),
+          });
+        } catch (emailError) {
+          console.log("Email imeshindwa lakini ripoti imeshahifadhiwa", emailError);
+        }
         window.location.href = "/dashboard";
       } catch (saveError) {
         console.error("Lost phone report failed", saveError);
