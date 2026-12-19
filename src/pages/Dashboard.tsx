@@ -120,6 +120,7 @@ export default function Dashboard() {
   }, []);
 
   const isAdmin = user?.email === "jacobsilondwa10@gmail.com";
+  const firestoreIndexUrl = error.match(/https:\/\/console\.firebase\.google\.com\/[^\s)]+/)?.[0];
   const securityAlertsEnabled = profile.securityAlertsOn !== false;
   const trackingPhones = useMemo(() => [...phones, ...lostReports]
     .filter((phone) => phone.trackingStatus === "active" || phone.status === "tracking")
@@ -204,7 +205,16 @@ export default function Dashboard() {
           <button onClick={handleLogout} className="bg-red-600 text-white px-4 py-2 rounded-xl font-bold text-sm">Toka</button>
         </div>
         {isAdmin && <button onClick={() => { window.location.href = "/admin"; }} className="w-full bg-purple-700 text-white font-bold py-3 rounded-xl mt-3">Ingia Admin Command Center</button>}
-        {error && <p className="mt-3 p-3 bg-red-50 text-red-700 rounded-xl text-sm">{error}</p>}
+        {error && (
+          <div className="mt-3 p-3 bg-red-50 text-red-700 rounded-xl text-sm">
+            <p>{firestoreIndexUrl ? error.replace(firestoreIndexUrl, "").trim() : error}</p>
+            {firestoreIndexUrl && (
+              <a href={firestoreIndexUrl} target="_blank" rel="noreferrer" className="inline-block mt-2 underline font-bold">
+                Fungua Firebase Console ili kuunda index inayohitajika
+              </a>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
           <Stat label="Simu Zilizosajiliwa" count={phones.length} />
