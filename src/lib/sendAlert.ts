@@ -2,55 +2,43 @@ import emailjs from "@emailjs/browser";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 
-// Hizi ndizo ulizoishaweka - tunazitumia hapa
-const EMAILJS_SERVICE = "service_b9hqnt4";
-const EMAILJS_TEMPLATE = "ejs-test-mail-service";
-const EMAILJS_PUBLIC_KEY = "BaCQoze6b1hqXdAM1";
-
-export async function sendRealAlert(opts: {
-  userId: string;
-  type: string;
+export async function sendRealAlert(data: {
+  userId?: string;
+  type?: string;
   title: string;
   message: string;
-  toEmail?: string;
+  toEmail: string;
   toPhone?: string;
 }) {
-  // 1. NDANI - Andika kwenye Firestore ili ionekane kwenye app
-  const docRef = await addDoc(collection(db, "notifications"), {
-    userId: opts.userId,
-    type: opts.type,
-    title: opts.title,
-    message: opts.message,
-    toEmail: opts.toEmail || "",
-    toPhone: opts.toPhone || "",
-    emailSent: false,
-    smsSent: false,
-    read: false,
-    createdAt: serverTimestamp(),
-  });
-
-  // 2. NJE - Tuma Email halisi kupitia EmailJS (hizo credentials zako)
-  let emailResult = "skipped";
-  if (opts.toEmail) {
-    try {
-      await emailjs.send(
-        EMAILJS_SERVICE,
-        EMAILJS_TEMPLATE,
-        {
-          to_email: opts.toEmail,
-          subject: opts.title,
-          message: opts.message,
-          from_name: "SimuSalama - Active Securing",
-        },
-        EMAILJS_PUBLIC_KEY
-      );
-      emailResult = "sent";
-    } catch (e) {
-      console.error("EmailJS failed", e);
-      emailResult = "failed";
-    }
+  try {
+    await addDoc(collection(db, "alerts"), {
+      userId: data.userId || "unknown",
+      type: data.type || "protection",
+      title: data.title,
+      message: data.message,
+      toEmail: data.toEmail,
+      toPhone: data.toPhone || "",
+      createdAt: serverTimestamp(),
+      read: false,
+    });
+  } catch (e) {
+    console.log("Alert ndani imeshindikana", e);
   }
 
-  // 3. NJE - SMS bado inahitaji Africa's Talking, lakini Email sasa itafanya kazi
-  return { id: docRef.id, email: emailResult };
+  try {
+    await emailjs.send(
+      "service_b9hqnt4",
+      "template_e8j0c6g",
+      {
+        to_email: data.toEmail,
+        title: data.title,
+        message: data.message,
+      },
+      "BaCQoze6b1hqXdAM1"
+    );
+    return { email: "sent" };
+  } catch (e) {
+    console.log("EmailJS imeshindikana", e);
+    return { email: "failed" };
+  }
 }
