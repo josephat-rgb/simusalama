@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { collection, addDoc, query, where, getDocs, updateDoc, doc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
+import { sendFoundEmail } from "../lib/email";
 
 export default function ReportFound() {
   const [imei, setImei] = useState("");
@@ -37,6 +38,7 @@ export default function ReportFound() {
       if (!snap.empty) {
         // Simu ilisharipotiwa kupotea - ibadilishe kuwa Imepatikana
         const phoneDoc = snap.docs[0];
+        const ownerData = phoneDoc.data();
         await updateDoc(doc(db, "lostPhones", phoneDoc.id), {
           status: "found",
           foundAt: serverTimestamp(),
@@ -46,7 +48,7 @@ export default function ReportFound() {
         });
         // Mtaarifu mwenye simu
         await addDoc(collection(db, "notifications"), {
-          userId: phoneDoc.data().userId,
+          userId: ownerData.userId,
           title: "Simu Yako Imepatikana!",
           message: `Simu yako imepatikana ${place.trim()}. Mpigie aliyeikuta: ${phone.trim()}`,
           type: "found",
@@ -54,6 +56,22 @@ export default function ReportFound() {
           read: false,
           createdAt: serverTimestamp(),
         });
+        // EMAIL AUTOMATIC - IMEONGEZWA - kwa mwenye simu halisi tu
+        try {
+          if (ownerData.userEmail) {
+            await sendFoundEmail({
+              to_name: ownerData.ownerName || ownerData.userEmail,
+              to_email: ownerData.userEmail,
+              phone_model: ownerData.phoneModel || `${ownerData.brand || ""} ${ownerData.model || ""}`.trim() || "Simu yako",
+              imei: imei.trim(),
+              finder_name: user.displayName || "Mpataji",
+              finder_contact: phone.trim(),
+              location: place.trim(),
+            });
+          }
+        } catch (emailError) {
+          console.log("Email imeshindwa lakini ripoti imeshahifadhiwa", emailError);
+        }
       } else {
         // Simu haijaripotiwa kupotea - iingize kama iliyopatikana
         await addDoc(collection(db, "lostPhones"), {
