@@ -1,29 +1,34 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
 import { useAuth } from "./context/AuthContext";
 import LocationHeartbeat from "./components/LocationHeartbeat";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Home from "./pages/Home";
-import CheckIMEI from "./pages/CheckIMEI";
-import ReportLostPhone from "./pages/ReportLostPhone";
-import ReportFound from "./pages/ReportFound";
-import LostPhonesList from "./pages/LostPhonesList";
-import FoundPhonesList from "./pages/FoundPhonesList";
-import Tracking from "./pages/Tracking";
-import MapView from "./pages/MapView";
-import MyPhones from "./pages/MyPhones";
-import Profile from "./pages/Profile";
-import Notifications from "./pages/Notifications";
-import Settings from "./pages/Settings";
-import UserIrisChat from "./components/ai/UserIrisChat";
-import AdminGuard from "./pages/AdminGuard";
-import AdminLostMap from "./pages/AdminLostMap";
-import AdminApiSettings from "./pages/AdminApiSettings";
-import AdminApprovePayments from "./pages/AdminApprovePayments";
-import Dashboard from "./pages/Dashboard";
-import Payment from "./pages/Payment";
-import AdminPaySettings from "./pages/AdminPaySettings";
-import RegisterPhone from "./pages/RegisterPhone";
+
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Home = lazy(() => import("./pages/Home"));
+const CheckIMEI = lazy(() => import("./pages/CheckIMEI"));
+const ReportLostPhone = lazy(() => import("./pages/ReportLostPhone"));
+const ReportFound = lazy(() => import("./pages/ReportFound"));
+const LostPhonesList = lazy(() => import("./pages/LostPhonesList"));
+const FoundPhonesList = lazy(() => import("./pages/FoundPhonesList"));
+const Tracking = lazy(() => import("./pages/Tracking"));
+const MapView = lazy(() => import("./pages/MapView"));
+const MyPhones = lazy(() => import("./pages/MyPhones"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Settings = lazy(() => import("./pages/Settings"));
+const UserIrisChat = lazy(() => import("./components/ai/UserIrisChat"));
+const AdminGuard = lazy(() => import("./pages/AdminGuard"));
+const AdminLostMap = lazy(() => import("./pages/AdminLostMap"));
+const AdminApiSettings = lazy(() => import("./pages/AdminApiSettings"));
+const AdminApprovePayments = lazy(() => import("./pages/AdminApprovePayments"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Payment = lazy(() => import("./pages/Payment"));
+const AdminPaySettings = lazy(() => import("./pages/AdminPaySettings"));
+const RegisterPhone = lazy(() => import("./pages/RegisterPhone"));
+
+function PageLoading() {
+  return <div className="min-h-screen flex items-center justify-center">Inapakia ukurasa...</div>;
+}
 
 export default function App() {
   const [page, setPage] = useState("home");
@@ -44,17 +49,22 @@ export default function App() {
   }, []);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>;
-  const withHeartbeat = (element: ReactElement) => <>{user && <LocationHeartbeat />}{element}</>;
+  const withHeartbeat = (element: ReactElement) => (
+    <Suspense fallback={<PageLoading />}>
+      {user && <LocationHeartbeat />}
+      {element}
+    </Suspense>
+  );
 
   // Admin - fungua moja kwa moja bila bottom nav ya User
-  if (path === "/admin") return <AdminGuard />;
-  if (path === "/admin/map") return <AdminLostMap />;
-  if (path === "/admin/pay") return <AdminPaySettings />;
-  if (path === "/admin/api") return <AdminApiSettings />;
-  if (path === "/admin/payments") return <AdminApprovePayments />;
-  if (path === "/login") return user ? withHeartbeat(<Dashboard />) : <Login />;
-  if (path === "/register") return user ? withHeartbeat(<Dashboard />) : <Register />;
-  if (!user) return <Login />;
+  if (path === "/admin") return <Suspense fallback={<PageLoading />}><AdminGuard /></Suspense>;
+  if (path === "/admin/map") return <Suspense fallback={<PageLoading />}><AdminLostMap /></Suspense>;
+  if (path === "/admin/pay") return <Suspense fallback={<PageLoading />}><AdminPaySettings /></Suspense>;
+  if (path === "/admin/api") return <Suspense fallback={<PageLoading />}><AdminApiSettings /></Suspense>;
+  if (path === "/admin/payments") return <Suspense fallback={<PageLoading />}><AdminApprovePayments /></Suspense>;
+  if (path === "/login") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Login /></Suspense>;
+  if (path === "/register") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Register /></Suspense>;
+  if (!user) return <Suspense fallback={<PageLoading />}><Login /></Suspense>;
   if (path === "/dashboard") return withHeartbeat(<Dashboard />);
   if (path === "/profile") return withHeartbeat(<Profile />);
   if (path === "/settings") return withHeartbeat(<Settings />);

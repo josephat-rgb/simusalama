@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  or,
   orderBy,
   query,
   serverTimestamp,
@@ -20,14 +21,12 @@ import { getVerifiedUserPlan, isPaidPlan, type UserPlan } from "../lib/userPlan"
 const PAYMENT_NUMBER = "0758077649";
 const PAYMENT_AMOUNT = 5000;
 
-async function getOwnedRecords(collectionName: "phones" | "lostPhones", userId: string) {
-  const [userRecords, ownerRecords] = await Promise.all([
-    getDocs(query(collection(db, collectionName), where("userId", "==", userId))),
-    getDocs(query(collection(db, collectionName), where("ownerId", "==", userId))),
-  ]);
-  const unique = new Map<string, any>();
-  [...userRecords.docs, ...ownerRecords.docs].forEach((item) => unique.set(item.id, { id: item.id, ...item.data() }));
-  return [...unique.values()];
+async function getOwnedRecords(collectionName: "phones" | "lostPhones", userId: string): Promise<any[]> {
+  const records = await getDocs(query(
+    collection(db, collectionName),
+    or(where("userId", "==", userId), where("ownerId", "==", userId)),
+  ));
+  return records.docs.map((item) => ({ id: item.id, ...item.data() }));
 }
 
 function createdTime(value: any): number {
@@ -68,21 +67,29 @@ export default function Dashboard() {
           getDoc(doc(db, "users", currentUser.uid)),
           getOwnedRecords("phones", currentUser.uid),
           getOwnedRecords("lostPhones", currentUser.uid),
-          getDocs(query(collection(db, "notifications"), where("userId", "==", currentUser.uid))),
+          getDocs(query(
+            collection(db, "notifications"),
+            where("userId", "==", currentUser.uid),
+            orderBy("createdAt", "desc"),
+            limit(10),
+          )),
         ]);
         if (!active) return;
         const userProfile = profileSnapshot.data() || {};
-        const currentPlan = await getVerifiedUserPlan(currentUser.uid, userProfile);
         const sortedPhones = ownedPhones.sort((a, b) => createdTime(b.registeredAt || b.createdAt) - createdTime(a.registeredAt || a.createdAt));
         const sortedReports = reports.sort((a, b) => createdTime(b.createdAt || b.updatedAt) - createdTime(a.createdAt || a.updatedAt));
         const sortedNotifications = notificationSnapshot.docs
           .map((item) => ({ id: item.id, ...item.data() }))
           .sort((a: any, b: any) => createdTime(b.createdAt) - createdTime(a.createdAt));
         setProfile(userProfile);
-        setPlan(currentPlan);
         setPhones(sortedPhones);
         setLostReports(sortedReports);
         setNotifications(sortedNotifications);
+        setLoading(false);
+
+        const currentPlan = await getVerifiedUserPlan(currentUser.uid, userProfile);
+        if (!active) return;
+        setPlan(currentPlan);
 
         const histories = await Promise.all(sortedPhones.map(async (phone) => {
           try {
@@ -203,7 +210,7 @@ export default function Dashboard() {
           <Stat label="Simu Zilizosajiliwa" count={phones.length} />
           <Stat label="Ripoti Zilizopotea" count={lostReports.length} />
           <Stat label="Zinafuatiliwa (Admin)" count={trackingPhones.length} />
-          <Stat label="Arifa" count={notifications.length} />
+          <Stat label="Arifa za karibuni" count={notifications.length} />
         </div>
 
         <section className="mt-6">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, hasAppCheckToken } from "../firebase";
 import { isValidImei } from "../lib/imei";
@@ -127,7 +127,6 @@ export default function RegisterPhone() {
         console.warn("Could not persist PWA device ID; using a temporary ID.", deviceIdError);
         deviceId = crypto.randomUUID();
       }
-      const appCheckTokenAvailable = await hasAppCheckToken();
       const deviceInfo = getDeviceInfo(deviceId);
       const profileSnapshot = await getDoc(doc(db, "users", user.uid));
       const profile = profileSnapshot.data() || {};
@@ -164,9 +163,15 @@ export default function RegisterPhone() {
         attestationType: "pwa-fingerprint",
         attestationLevel: "weak",
         attestationVerified: false,
-        appCheckTokenAvailable,
         registeredAt: serverTimestamp(),
         createdAt: serverTimestamp(),
+      });
+      void hasAppCheckToken().then(async (available) => {
+        await updateDoc(doc(db, "phones", phoneRecord.id), {
+          appCheckTokenAvailable: available,
+        });
+      }).catch((appCheckError) => {
+        console.warn("Could not save App Check token status; registration remains successful.", appCheckError);
       });
       await notifyAdmin(
         "Simu mpya imesajiliwa",
