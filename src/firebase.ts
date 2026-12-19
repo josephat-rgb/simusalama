@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import { getToken, initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from "firebase/app-check";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
@@ -13,6 +14,42 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+
+let appCheck: AppCheck | null = null;
+const recaptchaSiteKey = import.meta.env.VITE_FIREBASE_RECAPTCHA_V3_SITE_KEY;
+
+if (typeof window !== "undefined" && recaptchaSiteKey) {
+  try {
+    appCheck = initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (error) {
+    console.warn("Firebase App Check could not be initialized; PWA attestation remains weak.", error);
+  }
+} else if (typeof window !== "undefined") {
+  console.warn("Firebase App Check is not configured. Set VITE_FIREBASE_RECAPTCHA_V3_SITE_KEY.");
+}
+
+export async function hasAppCheckToken(timeoutMs = 2500): Promise<boolean> {
+  if (!appCheck) return false;
+
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const token = await Promise.race([
+      getToken(appCheck, false).then((result) => Boolean(result.token)).catch((error) => {
+        console.warn("Firebase App Check token unavailable; continuing with weak PWA attestation.", error);
+        return false;
+      }),
+      new Promise<boolean>((resolve) => {
+        timeout = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+    return token;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);

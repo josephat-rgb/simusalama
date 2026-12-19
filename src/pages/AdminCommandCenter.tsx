@@ -363,6 +363,7 @@ export default function AdminCommandCenter() {
                     <div key={phone.id} className="bg-zinc-950 p-3 rounded-xl text-sm">
                       <p className="font-bold">{phone.brand || ""} {phone.model || phone.phoneModel || "Simu"}</p>
                       <p className="text-xs text-gray-400">IMEI: {phone.imei || "-"} • {phone.isRegistered ? "Registered - Real Format" : statusLabel(phone.status)}</p>
+                      <AttestationLabel phone={phone} />
                     </div>
                   ))}
                   {allPhones.length === 0 && <p className="text-sm text-gray-500">Hakuna kesi bado.</p>}
@@ -420,6 +421,7 @@ export default function AdminCommandCenter() {
                     <p className="text-xs text-gray-400 mt-2">IMEI: {phone.imei || "-"}</p>
                     <p className="text-xs text-gray-400">Last Location: {phone.locationName}</p>
                     {phone.isRegistered && <p className="text-xs text-purple-300 mt-1">Registered - Real Format • GSMA haijathibitishwa</p>}
+                    <AttestationLabel phone={phone} />
                     {hasGps(phone.latitude, phone.longitude) ? (
                       <p className="text-xs text-gray-400">Lat/Lng: {phone.latitude}, {phone.longitude}</p>
                     ) : <p className="text-xs text-yellow-400 mt-1">Location text only - no GPS yet</p>}
@@ -455,6 +457,7 @@ export default function AdminCommandCenter() {
                   <p className="text-sm text-gray-400">Mahali: {phone.location || phone.lastLocation || phone.lastSeen || "-"}</p>
                   <p className="text-sm text-gray-400">Status: {phone.isRegistered ? "Registered - Real Format" : statusLabel(phone.status)}</p>
                   <p className="text-sm text-gray-400">User ID: {phone.userId || "-"}</p>
+                  <AttestationLabel phone={phone} />
                   <PhoneLocationTimeline phoneId={phone.phoneDocId || phone.id} imei={phone.imei} />
                   <div className="flex flex-wrap gap-2 mt-3">
                     <button onClick={() => void startTracking(phone)} className="bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">Start Tracking</button>
@@ -522,6 +525,20 @@ export default function AdminCommandCenter() {
         {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} />}
       </div>
     </div>
+  );
+}
+
+function AttestationLabel({ phone }: { phone: any }) {
+  const hasPwaMetadata = phone.attestationType === "pwa-fingerprint"
+    || phone.attestationLevel === "weak"
+    || phone.deviceAttestation === "weak - PWA";
+
+  return (
+    <p className={`text-xs mt-1 ${hasPwaMetadata ? "text-amber-300" : "text-gray-500"}`}>
+      {hasPwaMetadata
+        ? "Attestation: PWA - Weak (Needs Native App for Strong)"
+        : "Attestation: Not recorded (legacy device)"}
+    </p>
   );
 }
 

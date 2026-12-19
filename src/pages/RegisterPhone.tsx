@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, db } from "../firebase";
+import { auth, db, hasAppCheckToken } from "../firebase";
 import { isValidImei } from "../lib/imei";
 import { notifyAdmin } from "../lib/notifications";
 import { getVerifiedUserPlan, isPaidPlan } from "../lib/userPlan";
@@ -11,6 +11,25 @@ type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 };
+
+function getDeviceInfo(deviceId: string) {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  let timezone = "unknown";
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown";
+  } catch (error) {
+    console.warn("Could not read device timezone for registration metadata.", error);
+  }
+
+  return {
+    userAgent: navigator.userAgent || "unknown",
+    platform: nav.userAgentData?.platform || navigator.platform || "unknown",
+    screenSize: typeof screen === "undefined" ? "unknown" : `${screen.width}x${screen.height}`,
+    language: navigator.language || "unknown",
+    timezone,
+    deviceId,
+  };
+}
 
 export default function RegisterPhone() {
   const [brand, setBrand] = useState("");
@@ -101,6 +120,15 @@ export default function RegisterPhone() {
     setLoading(true);
     setError("");
     try {
+      let deviceId: string;
+      try {
+        deviceId = getTrackingDeviceId();
+      } catch (deviceIdError) {
+        console.warn("Could not persist PWA device ID; using a temporary ID.", deviceIdError);
+        deviceId = crypto.randomUUID();
+      }
+      const appCheckTokenAvailable = await hasAppCheckToken();
+      const deviceInfo = getDeviceInfo(deviceId);
       const profileSnapshot = await getDoc(doc(db, "users", user.uid));
       const profile = profileSnapshot.data() || {};
       const plan = await getVerifiedUserPlan(user.uid, profile);
@@ -129,7 +157,14 @@ export default function RegisterPhone() {
         imeiVerifiedFormat: true,
         imeiVerifiedGSMA: false,
         trackingStatus: "pending",
-        trackingDeviceId: getTrackingDeviceId(),
+        trackingDeviceId: deviceId,
+        deviceId,
+        deviceInfo,
+        deviceAttestation: "weak - PWA",
+        attestationType: "pwa-fingerprint",
+        attestationLevel: "weak",
+        attestationVerified: false,
+        appCheckTokenAvailable,
         registeredAt: serverTimestamp(),
         createdAt: serverTimestamp(),
       });
@@ -178,6 +213,7 @@ export default function RegisterPhone() {
           <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
         </div>
         <p className="text-gray-500 mt-1">Hakuna uthibitisho wa GSMA unaofanywa na mfumo huu.</p>
+        <p className="text-xs text-gray-500 mt-2">Taarifa za kivinjari na kifaa huhifadhiwa kama fingerprint dhaifu tu; si uthibitisho wa utambulisho wa simu.</p>
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={brand} onChange={(event) => setBrand(event.target.value)} placeholder="Brand - Mfano Samsung" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
           <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model - Mfano A15" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
