@@ -11,14 +11,34 @@ service cloud.firestore {
 
     match /lostPhones/{phoneId} {
       allow read: if signedIn();
-      allow create: if signedIn();
-      allow update, delete: if signedIn()
-        && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        signedIn()
+        && (request.resource.data.userId == request.auth.uid || request.resource.data.ownerId == request.auth.uid)
+      );
+      allow update: if isAdmin() || (
+        signedIn()
+        && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
+        && (request.resource.data.get("trackingStatus", "") != "active" || resource.data.get("trackingStatus", "") == "active")
+        && (request.resource.data.get("status", "") != "tracking" || resource.data.get("status", "") == "tracking")
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
+      );
     }
 
     match /users/{userId} {
-      allow read: if signedIn();
-      allow create, update: if isAdmin() || (signedIn() && userId == request.auth.uid);
+      allow read: if isAdmin() || (signedIn() && userId == request.auth.uid);
+      allow create: if isAdmin() || (
+        signedIn()
+        && userId == request.auth.uid
+        && request.resource.data.plan == "free"
+        && request.resource.data.paymentStatus == "pending"
+      );
+      allow update: if isAdmin() || (
+        signedIn()
+        && userId == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["plan", "paymentStatus"])
+      );
       allow delete: if isAdmin();
     }
 
@@ -41,13 +61,51 @@ service cloud.firestore {
 
     match /payments/{paymentId} {
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
-      allow create: if signedIn();
+      allow create: if isAdmin() || (
+        signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == "pending"
+      );
       allow update, delete: if isAdmin();
     }
 
     match /foundPhones/{phoneId} {
       allow read: if signedIn();
       allow create, update, delete: if signedIn();
+    }
+
+    match /phones/{phoneId} {
+      allow read: if signedIn()
+        && (isAdmin() || resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid);
+      allow create: if signedIn()
+        && (isAdmin() || (
+          request.resource.data.userId == request.auth.uid
+          && request.resource.data.ownerId == request.auth.uid
+        ));
+      allow update: if isAdmin() || (
+        signedIn()
+        && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
+        && (request.resource.data.get("trackingStatus", "") != "active" || resource.data.get("trackingStatus", "") == "active")
+        && (request.resource.data.get("status", "") != "tracking" || resource.data.get("status", "") == "tracking")
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
+      );
+    }
+
+    match /locationHistory/{locationId} {
+      allow read: if signedIn()
+        && (isAdmin() || resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid);
+      allow create: if signedIn()
+        && (isAdmin() || (
+          request.resource.data.userId == request.auth.uid
+          && request.resource.data.ownerId == request.auth.uid
+        ));
+      allow update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if isAdmin();
     }
 
     match /settings/{document=**} {

@@ -1,111 +1,169 @@
 import { useState, useEffect } from "react";
-import { addDoc, collection, serverTimestamp, doc, updateDoc, getDoc } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+} from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
+import { notifyAdmin } from "../lib/notifications";
 
 export default function ReportLostPhone() {
-  const [phoneModel, setPhoneModel] = useState("");
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
   const [imei, setImei] = useState("");
   const [lastSeen, setLastSeen] = useState("");
   const [reward, setReward] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [user, setUser] = useState<any>(null);
-  const [editId, setEditId] = useState<string | null>(null);
+  const [phoneId, setPhoneId] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      if (!u) { window.location.href = "/login"; return; }
-      setUser(u);
-    });
-    // Kama umetoka kwenye MyPhones - Ripoti Imepotea - simu inajazwa yenyewe
-    const params = new URLSearchParams(window.location.search);
-    const id = params.get("id");
-    if (id) {
-      setEditId(id);
-      getDoc(doc(db, "lostPhones", id)).then(snap => {
-        if (snap.exists()) {
-          const d = snap.data();
-          setPhoneModel(`${d.brand || ""} ${d.model || ""}`.trim());
-          setImei(d.imei || "");
-          setLastSeen(d.location || "");
-          setReward(d.reward || "");
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (!currentUser) {
+        window.location.href = "/login";
+        return;
+      }
+      setUser(currentUser);
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id");
+      const source = params.get("source");
+      if (!id) return;
+      try {
+        const snapshot = await getDoc(doc(db, source === "phones" ? "phones" : "lostPhones", id));
+        if (!snapshot.exists()) return;
+        const record = snapshot.data();
+        if (record.userId !== currentUser.uid && record.ownerId !== currentUser.uid) {
+          setError("Huna ruhusa ya kuripoti simu hii.");
+          return;
         }
-      });
-    }
-    return () => unsub();
+        setPhoneId(source === "phones" ? id : record.phoneId || null);
+        setBrand(record.brand || "");
+        setModel(record.model || record.phoneModel || "");
+        setImei(record.imei || "");
+        setLastSeen(record.location || record.lastLocation || "");
+        setReward(record.reward || "");
+      } catch (loadError) {
+        setError(loadError instanceof Error ? loadError.message : "Imeshindikana kupakia taarifa za simu.");
+      }
+    });
+    return () => unsubscribe();
   }, []);
 
   const report = async () => {
-    if (!phoneModel.trim() || !imei.trim() || !lastSeen.trim()) return alert("Jaza zote kwanza");
-    if (!user) return alert("Ingia kwanza");
+    if (!brand.trim() || !model.trim() || !imei.trim() || !lastSeen.trim()) {
+      setError("Jaza brand, modeli, IMEI na mahali ilipoonekana mara ya mwisho.");
+      return;
+    }
+    if (!user) {
+      setError("Ingia kwanza.");
+      return;
+    }
     setLoading(true);
+    setError("");
 
-    const save = async (lat: number | null, lng: number | null) => {
+    const save = async (latitude: number | null, longitude: number | null, accuracy: number | null) => {
       try {
-        const parts = phoneModel.trim().split(" ");
-        const data = {
-          brand: parts[0] || "",
-          model: parts.slice(1).join(" ") || phoneModel.trim(),
-          phoneModel: phoneModel.trim(),
+        const userId = user.uid;
+        const phoneModel = `${brand.trim()} ${model.trim()}`;
+        const existingByImei = await getDocs(query(
+          collection(db, "lostPhones"),
+          where("imei", "==", imei.trim()),
+        ));
+        const existing = existingByImei.docs.find((item) => {
+          const record = item.data();
+          return record.userId === userId || record.ownerId === userId;
+        });
+        const reportData = {
+          brand: brand.trim(),
+          model: model.trim(),
+          phoneModel,
           imei: imei.trim(),
           lastSeen: lastSeen.trim(),
           location: lastSeen.trim(),
-          reward: reward.trim(),
-          lat,
-          lng,
-          latitude: lat,
-          longitude: lng,
           lastLocation: lastSeen.trim(),
-          updatedAt: serverTimestamp(),
-          userId: user.uid,
-          userEmail: user.email,
+          reward: reward.trim(),
+          latitude,
+          longitude,
+          accuracy,
+          userId,
+          ownerId: userId,
+          userEmail: user.email || "",
+          phoneId,
+          trackingStatus: "pending",
           status: "pending",
+          updatedAt: serverTimestamp(),
           createdAt: serverTimestamp(),
         };
-        if (editId) {
-          await updateDoc(doc(db, "lostPhones", editId), data);
+        let reportId: string;
+        if (existing) {
+          reportId = existing.id;
+          await updateDoc(doc(db, "lostPhones", reportId), { ...reportData, createdAt: existing.data().createdAt || serverTimestamp() });
         } else {
-          await addDoc(collection(db, "lostPhones"), data);
+          const createdReport = await addDoc(collection(db, "lostPhones"), reportData);
+          reportId = createdReport.id;
         }
-        alert("Simu imeripotiwa! Admin anaiona kwenye Map sasa.");
-        window.location.href = "/my-phones";
-      } catch {
-        alert("Imeshindikana kutuma. Jaribu tena.");
+        if (phoneId) {
+          await updateDoc(doc(db, "phones", phoneId), {
+            status: "lost",
+            trackingStatus: "pending",
+            lastLocation: lastSeen.trim(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await addDoc(collection(db, "locationHistory"), {
+          imei: imei.trim(),
+          phoneId: phoneId || reportId,
+          ownerId: userId,
+          userId,
+          latitude,
+          longitude,
+          locationText: lastSeen.trim(),
+          battery: null,
+          accuracy,
+          createdAt: serverTimestamp(),
+          source: "user-report",
+          status: "sent",
+        });
+        await notifyAdmin("Simu mpya imeripotiwa kupotea", `${phoneModel} imewekwa kwenye foleni ya idhini ya tracking.`, {
+          phoneId: reportId,
+          ownerId: userId,
+          userId,
+        });
+        window.location.href = "/dashboard";
+      } catch (saveError) {
+        console.error("Lost phone report failed", saveError);
+        setError(saveError instanceof Error ? saveError.message : "Imeshindikana kutuma. Jaribu tena.");
         setLoading(false);
       }
     };
 
-    // Location ni muhimu, lakini kama user amekataa, ripoti bado itumwe bila location
-    if (!navigator.geolocation) {
-      await save(null, null);
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      async (p) => { await save(p.coords.latitude, p.coords.longitude); },
-      async () => {
-        const ok = window.confirm("Umekataa Location. Nitume ripoti bila Location? Admin hataiona kwenye Map, lakini ataihakiki.");
-        if (ok) await save(null, null);
-        else setLoading(false);
-      }
-    );
+    await save(null, null, null);
   };
 
   return (
     <div className="max-w-md mx-auto bg-white p-4 min-h-screen pb-24">
       <div className="flex justify-between items-center mt-4">
-        <h1 className="text-xl font-bold text-red-600">📱 Ripoti Simu Iliopotea</h1>
-        <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+        <h1 className="text-xl font-bold text-red-600">Ripoti Simu Iliopotea</h1>
+        <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
       </div>
-      <input value={phoneModel} onChange={e => setPhoneModel(e.target.value)} placeholder="Mfano: Samsung A32" className="w-full p-4 rounded-xl border-2 mt-4 mb-3 outline-none" />
-      <input value={imei} onChange={e => setImei(e.target.value)} placeholder="IMEI ya simu" className="w-full p-4 rounded-xl border-2 mb-3 outline-none" />
-      <input value={lastSeen} onChange={e => setLastSeen(e.target.value)} placeholder="Umeiona wapi mwisho? Mfano: Mwanza, Ilemela" className="w-full p-4 rounded-xl border-2 mb-3 outline-none" />
-      <input value={reward} onChange={e => setReward(e.target.value)} placeholder="Zawadi (hiari) - Mf: 50000" className="w-full p-4 rounded-xl border-2 mb-3 outline-none" />
+      <p className="text-sm text-gray-600 mt-2">GPS hutumwa tu na app iliyo kwenye simu husika ikiwa online na ruhusa ya location ipo; hakuna tracking ya carrier.</p>
+      <input value={brand} onChange={(event) => setBrand(event.target.value)} placeholder="Brand - Mfano Samsung" className="w-full p-4 rounded-xl border-2 mt-4 mb-3" />
+      <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model - Mfano A32" className="w-full p-4 rounded-xl border-2 mb-3" />
+      <input value={imei} onChange={(event) => setImei(event.target.value)} placeholder="IMEI ya simu" className="w-full p-4 rounded-xl border-2 mb-3" />
+      <input value={lastSeen} onChange={(event) => setLastSeen(event.target.value)} placeholder="Mahali ilipoonekana mwisho" className="w-full p-4 rounded-xl border-2 mb-3" />
+      <input value={reward} onChange={(event) => setReward(event.target.value)} placeholder="Zawadi (hiari)" className="w-full p-4 rounded-xl border-2 mb-3" />
+      {error && <p className="text-red-600 text-sm text-center font-bold mb-3">{error}</p>}
       <button onClick={report} disabled={loading} className="w-full bg-red-600 text-white font-bold py-4 rounded-xl disabled:opacity-50">
-        {loading ? "Inatuma..." : "Tuma Ripoti + Location"}
+        {loading ? "Inatuma..." : "Tuma Ripoti"}
       </button>
-      <p className="text-xs text-gray-400 mt-3 text-center">Location yako itatumwa moja kwa moja kwa Admin kwenye Map. Ukikataa Location, ripoti bado itatumwa.</p>
-
-      <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { collection, doc, onSnapshot, updateDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
@@ -8,8 +8,9 @@ import { auth, db } from "../firebase";
 import AdminIrisChat from "../components/ai/AdminIrisChat";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
+const PAYMENT_NUMBER = "0758077649";
 
-type Tab = "overview" | "live" | "cases" | "users" | "shops" | "iris";
+type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "iris";
 
 const statusLabel = (status?: string) => {
   if (status === "tracking") return "tracking";
@@ -17,6 +18,10 @@ const statusLabel = (status?: string) => {
   if (status === "pending" || status === "lost" || !status) return "lost";
   if (status === "safe" || status === "registered") return "registered";
   return status;
+};
+const createdAtMillis = (value: any) => {
+  const date = value?.toDate ? value.toDate() : new Date(value || 0);
+  return Number.isNaN(date.getTime()) ? 0 : date.getTime();
 };
 
 const isCoordinate = (value: unknown) =>
@@ -40,8 +45,10 @@ const markerIcon = (status: string) => {
 export default function AdminCommandCenter() {
   const [users, setUsers] = useState<any[]>([]);
   const [phones, setPhones] = useState<any[]>([]);
+  const [registeredPhones, setRegisteredPhones] = useState<any[]>([]);
   const [shops, setShops] = useState<any[]>([]);
   const [liveLocationDocs, setLiveLocationDocs] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -66,17 +73,25 @@ export default function AdminCommandCenter() {
         setPhones(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
         setLoading(false);
       });
+      const unsubRegisteredPhones = onSnapshot(collection(db, "phones"), (snap) =>
+        setRegisteredPhones(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      );
       const unsubShops = onSnapshot(collection(db, "blockedShops"), (snap) =>
         setShops(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
       const unsubLiveLocations = onSnapshot(collection(db, "live_locations"), (snap) =>
         setLiveLocationDocs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
+      const unsubPayments = onSnapshot(collection(db, "payments"), (snap) =>
+        setPayments(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      );
       unsubscribeData = () => {
         unsubUsers();
         unsubPhones();
+        unsubRegisteredPhones();
         unsubShops();
         unsubLiveLocations();
+        unsubPayments();
       };
     });
     return () => {
@@ -85,13 +100,36 @@ export default function AdminCommandCenter() {
     };
   }, []);
 
-  const recovered = phones.filter((p) => p.status === "found" || p.status === "recovered").length;
-  const tracking = phones.filter((p) => p.status === "tracking").length;
+  const allPhones = useMemo(() => {
+    const records = new Map<string, any>();
+    for (const phone of registeredPhones) {
+      records.set(phone.imei || phone.id, { ...phone, phoneDocId: phone.id, isRegistered: true });
+    }
+    for (const phone of phones) {
+      const key = phone.imei || phone.id;
+      const registered = records.get(key);
+      records.set(key, {
+        ...registered,
+        ...phone,
+        id: phone.id,
+        phoneDocId: registered?.phoneDocId || phone.phoneId || (phone.isRegistered ? phone.id : null),
+        isRegistered: Boolean(registered || phone.status === "registered"),
+        userId: phone.userId || registered?.userId,
+        ownerId: phone.ownerId || registered?.ownerId,
+      });
+    }
+    return [...records.values()].sort((a, b) =>
+      createdAtMillis(b.registeredAt || b.createdAt || b.updatedAt)
+      - createdAtMillis(a.registeredAt || a.createdAt || a.updatedAt));
+  }, [phones, registeredPhones]);
+
+  const recovered = allPhones.filter((p) => p.status === "found" || p.status === "recovered").length;
+  const tracking = allPhones.filter((p) => p.status === "tracking" || p.trackingStatus === "active").length;
   const threats = shops.filter((p) => p.blocked !== false).length;
 
-  const phoneLocations = useMemo(() => phones.map((phone) => {
-    const matchingUser = users.find((u) => u.id === phone.userId);
-    const liveLocation = liveLocationDocs.find((live) => live.id === phone.userId);
+  const phoneLocations = useMemo(() => allPhones.map((phone) => {
+    const matchingUser = users.find((u) => u.id === (phone.userId || phone.ownerId));
+    const liveLocation = liveLocationDocs.find((live) => live.id === (phone.userId || phone.ownerId));
     const latitude = phone.latitude ?? phone.lat ?? liveLocation?.latitude ?? liveLocation?.lat ?? matchingUser?.latitude ?? matchingUser?.lat;
     const longitude = phone.longitude ?? phone.lng ?? liveLocation?.longitude ?? liveLocation?.lng ?? matchingUser?.longitude ?? matchingUser?.lng;
     return {
@@ -103,11 +141,11 @@ export default function AdminCommandCenter() {
       lastSeen: phone.lastSeen || liveLocation?.updatedAt || matchingUser?.updatedAt || phone.updatedAt || phone.createdAt,
       normalizedStatus: statusLabel(phone.status),
     };
-  }), [phones, users, liveLocationDocs]);
+  }), [allPhones, users, liveLocationDocs]);
   const liveLocations = useMemo(() => {
     const userLocations = users
       .filter((user) => user.lastLocation || user.location || user.latitude || user.longitude)
-      .filter((user) => !phones.some((phone) => phone.userId === user.id))
+      .filter((user) => !allPhones.some((phone) => phone.userId === user.id || phone.ownerId === user.id))
       .map((user) => ({
         id: `user-${user.id}`,
         userName: user.name || user.displayName || user.email || "Mtumiaji",
@@ -122,7 +160,7 @@ export default function AdminCommandCenter() {
         normalizedStatus: "tracking",
       }));
     const watchedLocations = liveLocationDocs
-      .filter((live) => !phoneLocations.some((phone) => phone.userId === live.id))
+      .filter((live) => !phoneLocations.some((phone) => phone.userId === live.id || phone.ownerId === live.id))
       .map((live) => ({
         id: `live-${live.id}`,
         userName: live.name || "Mtumiaji",
@@ -137,7 +175,7 @@ export default function AdminCommandCenter() {
         normalizedStatus: "tracking",
       }));
     return [...phoneLocations, ...userLocations, ...watchedLocations];
-  }, [phoneLocations, phones, users, liveLocationDocs]);
+  }, [phoneLocations, allPhones, users, liveLocationDocs]);
 
   const filteredLocations = liveLocations.filter((phone) => {
     if (locationFilter !== "all" && phone.normalizedStatus !== locationFilter) return false;
@@ -149,7 +187,7 @@ export default function AdminCommandCenter() {
       || String(phone.model || "").toLowerCase().includes(search);
   });
 
-  const filteredCases = phones.filter((phone) => caseFilter === "all"
+  const filteredCases = allPhones.filter((phone) => caseFilter === "all"
     || (caseFilter === "recovered" ? phone.status === "recovered" : statusLabel(phone.status) === caseFilter));
 
   const formatTime = (value: any) => {
@@ -163,6 +201,95 @@ export default function AdminCommandCenter() {
       blocked: !shop.blocked,
       updatedAt: serverTimestamp(),
     });
+  };
+
+  const notifyOwner = async (phone: any, title: string, message: string) => {
+    const ownerId = phone.userId || phone.ownerId;
+    if (!ownerId) return;
+    await addDoc(collection(db, "notifications"), {
+      userId: ownerId,
+      ownerId,
+      phoneId: phone.id,
+      title,
+      message,
+      type: "tracking",
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  };
+
+  const startTracking = async (phone: any) => {
+    const fields = { status: "tracking", trackingStatus: "active", trackingApprovedAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    const ownerId = phone.userId || phone.ownerId;
+    if (phone.phoneDocId) await updateDoc(doc(db, "phones", phone.phoneDocId), fields);
+    const reports = phones.filter((item) => item.imei === phone.imei && (item.userId === ownerId || item.ownerId === ownerId));
+    await Promise.all(reports.map((item) => updateDoc(doc(db, "lostPhones", item.id), fields)));
+    await notifyOwner(phone, "Tracking imeidhinishwa", "Admin ameidhinisha tracking. Location itatumwa na app iliyo kwenye simu husika ikiwa online na GPS imewashwa.");
+  };
+
+  const approveTrackingByImei = async (imei: string) => {
+    const phone = allPhones.find((item) => String(item.imei || "").trim() === imei);
+    if (!phone) throw new Error("IMEI hii haipo kwenye simu zilizosajiliwa au ripoti zilizopo.");
+    if (phone.status === "found" || phone.status === "recovered" || phone.status === "blocked") {
+      throw new Error("Simu hii imepatikana au imezuiwa; tracking haijaanzishwa.");
+    }
+    await startTracking(phone);
+  };
+
+  const blockPhone = async (phone: any) => {
+    const fields = { status: "blocked", trackingStatus: "rejected", updatedAt: serverTimestamp() };
+    if (phone.phoneDocId) await updateDoc(doc(db, "phones", phone.phoneDocId), fields);
+    const reports = phones.filter((item) => item.imei === phone.imei);
+    await Promise.all(reports.map((item) => updateDoc(doc(db, "lostPhones", item.id), fields)));
+    const existing = shops.some((shop) => shop.imei === phone.imei);
+    if (!existing) {
+      await addDoc(collection(db, "blockedShops"), {
+        imei: phone.imei,
+        phoneId: phone.phoneDocId || phone.id,
+        ownerId: phone.userId || phone.ownerId || "",
+        blocked: true,
+        reason: "Simu imezuiwa na Admin",
+        createdAt: serverTimestamp(),
+      });
+    }
+    await notifyOwner(phone, "Simu imezuiwa", "Admin amezuia simu hii kwenye mfumo.");
+  };
+
+  const markFound = async (phone: any) => {
+    const fields = { status: "found", trackingStatus: "rejected", foundAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    if (phone.phoneDocId) await updateDoc(doc(db, "phones", phone.phoneDocId), fields);
+    const reports = phones.filter((item) => item.imei === phone.imei);
+    await Promise.all(reports.map((item) => updateDoc(doc(db, "lostPhones", item.id), fields)));
+    await notifyOwner(phone, "Simu imepatikana", "Admin ameweka hali ya simu yako kuwa imepatikana.");
+  };
+
+  const grantFreePlan = async (user: any) => {
+    await updateDoc(doc(db, "users", user.id), { plan: "admin_granted", paymentStatus: "free_granted", updatedAt: serverTimestamp() });
+    await addDoc(collection(db, "notifications"), {
+      userId: user.id,
+      ownerId: user.id,
+      title: "Ruhusa ya bure imeidhinishwa",
+      message: "Admin amekupa ufikiaji wa huduma za mpango wa juu.",
+      type: "payment",
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  };
+
+  const confirmPayment = async (payment: any) => {
+    await updateDoc(doc(db, "payments", payment.id), { status: "paid", confirmedAt: serverTimestamp(), confirmedBy: ADMIN_EMAIL });
+    if (payment.userId) {
+      await updateDoc(doc(db, "users", payment.userId), { plan: "paid", paymentStatus: "paid", updatedAt: serverTimestamp() });
+      await addDoc(collection(db, "notifications"), {
+        userId: payment.userId,
+        ownerId: payment.userId,
+        title: "Malipo yamethibitishwa",
+        message: "Mpango wa PAID umefunguliwa kwenye akaunti yako.",
+        type: "payment",
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    }
   };
 
   const blockShop = async () => {
@@ -184,6 +311,7 @@ export default function AdminCommandCenter() {
     { id: "cases", label: "All Cases" },
     { id: "users", label: "Users" },
     { id: "shops", label: "Shops" },
+    { id: "payments", label: "Payments" },
     { id: "iris", label: "Iris Admin" },
   ];
 
@@ -210,7 +338,7 @@ export default function AdminCommandCenter() {
           <div>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
               {[
-                ["Total Cases", phones.length, "text-white"],
+                ["Total Cases", allPhones.length, "text-white"],
                 ["Watumiaji", users.length, "text-white"],
                 ["Recovered", recovered, "text-green-400"],
                 ["Tracking", tracking, "text-blue-400"],
@@ -231,13 +359,13 @@ export default function AdminCommandCenter() {
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                 <h2 className="font-bold">Kesi za hivi karibuni</h2>
                 <div className="mt-3 space-y-2 max-h-64 overflow-y-auto">
-                  {phones.slice(0, 8).map((phone) => (
+                  {allPhones.slice(0, 8).map((phone) => (
                     <div key={phone.id} className="bg-zinc-950 p-3 rounded-xl text-sm">
                       <p className="font-bold">{phone.brand || ""} {phone.model || phone.phoneModel || "Simu"}</p>
-                      <p className="text-xs text-gray-400">IMEI: {phone.imei || "-"} • {statusLabel(phone.status)}</p>
+                      <p className="text-xs text-gray-400">IMEI: {phone.imei || "-"} • {phone.isRegistered ? "Registered - Real Format" : statusLabel(phone.status)}</p>
                     </div>
                   ))}
-                  {phones.length === 0 && <p className="text-sm text-gray-500">Hakuna kesi bado.</p>}
+                  {allPhones.length === 0 && <p className="text-sm text-gray-500">Hakuna kesi bado.</p>}
                 </div>
               </div>
             </div>
@@ -291,10 +419,19 @@ export default function AdminCommandCenter() {
                     </div>
                     <p className="text-xs text-gray-400 mt-2">IMEI: {phone.imei || "-"}</p>
                     <p className="text-xs text-gray-400">Last Location: {phone.locationName}</p>
+                    {phone.isRegistered && <p className="text-xs text-purple-300 mt-1">Registered - Real Format • GSMA haijathibitishwa</p>}
                     {hasGps(phone.latitude, phone.longitude) ? (
                       <p className="text-xs text-gray-400">Lat/Lng: {phone.latitude}, {phone.longitude}</p>
                     ) : <p className="text-xs text-yellow-400 mt-1">Location text only - no GPS yet</p>}
                     <p className="text-xs text-gray-500 mt-1">Last Seen: {formatTime(phone.lastSeen)}</p>
+                    <PhoneLocationTimeline phoneId={phone.phoneDocId || phone.id} imei={phone.imei} />
+                    {phone.status === "pending" || phone.status === "lost" || phone.isRegistered ? (
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        <button onClick={() => void startTracking(phone)} className="bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">Start Tracking</button>
+                        <button onClick={() => void blockPhone(phone)} className="bg-red-700 px-3 py-2 rounded-lg text-xs font-bold">Block Phone</button>
+                        <button onClick={() => void markFound(phone)} className="bg-blue-700 px-3 py-2 rounded-lg text-xs font-bold">Mark Found</button>
+                      </div>
+                    ) : null}
                   </div>
                 ))}
                 {filteredLocations.length === 0 && <p className="text-sm text-gray-500 text-center py-8">Hakuna location zinazolingana na kichujio.</p>}
@@ -316,8 +453,14 @@ export default function AdminCommandCenter() {
                   <p className="font-bold">{phone.brand || ""} {phone.model || phone.phoneModel || "Simu"}</p>
                   <p className="text-sm text-gray-400">IMEI: {phone.imei || "-"}</p>
                   <p className="text-sm text-gray-400">Mahali: {phone.location || phone.lastLocation || phone.lastSeen || "-"}</p>
-                  <p className="text-sm text-gray-400">Status: {statusLabel(phone.status)}</p>
+                  <p className="text-sm text-gray-400">Status: {phone.isRegistered ? "Registered - Real Format" : statusLabel(phone.status)}</p>
                   <p className="text-sm text-gray-400">User ID: {phone.userId || "-"}</p>
+                  <PhoneLocationTimeline phoneId={phone.phoneDocId || phone.id} imei={phone.imei} />
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <button onClick={() => void startTracking(phone)} className="bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">Start Tracking</button>
+                    <button onClick={() => void blockPhone(phone)} className="bg-red-700 px-3 py-2 rounded-lg text-xs font-bold">Block Phone</button>
+                    <button onClick={() => void markFound(phone)} className="bg-blue-700 px-3 py-2 rounded-lg text-xs font-bold">Mark Found</button>
+                  </div>
                 </div>
               ))}
               {filteredCases.length === 0 && <p className="text-sm text-gray-500">Hakuna kesi.</p>}
@@ -335,6 +478,8 @@ export default function AdminCommandCenter() {
                 <p className="text-sm text-gray-400">Role: {user.role || (user.email === ADMIN_EMAIL ? "admin" : "user")}</p>
                 <p className="text-sm text-gray-400">Location: {user.lastLocation || user.location || "-"}</p>
                 {user.latitude && user.longitude && <p className="text-xs text-gray-500">Lat/Lng: {user.latitude}, {user.longitude}</p>}
+                <p className="text-xs text-gray-400 mt-1">Plan: {user.plan || "free"} • Malipo: {user.paymentStatus || "pending"}</p>
+                {user.plan !== "admin_granted" && <button onClick={() => void grantFreePlan(user)} className="mt-2 bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">Mpa BURE</button>}
               </div>
             ))}
             {users.length === 0 && <p className="text-sm text-gray-500">Hakuna watumiaji.</p>}
@@ -359,7 +504,99 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
-        {tab === "iris" && <AdminIrisChat />}
+        {tab === "payments" && (
+          <div className="grid md:grid-cols-2 gap-3 mt-4">
+            {payments.map((payment) => (
+              <article key={payment.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+                <p className="font-bold">Malipo: TSh {payment.amount || 5000}</p>
+                <p className="text-sm text-gray-400">Mteja: {payment.phone || payment.phoneUsed || payment.userEmail || payment.userId || "-"}</p>
+                <p className="text-sm text-gray-400">Namba ya malipo: {PAYMENT_NUMBER} • SIMU YANGU</p>
+                <p className="text-sm text-gray-400">Hali: {payment.status || "pending"}</p>
+                {payment.status === "pending" && <button onClick={() => void confirmPayment(payment)} className="mt-3 bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">Thibitisha Malipo</button>}
+              </article>
+            ))}
+            {!payments.length && <p className="text-sm text-gray-500">Hakuna malipo bado.</p>}
+          </div>
+        )}
+
+        {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} />}
+      </div>
+    </div>
+  );
+}
+
+function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: string }) {
+  const [points, setPoints] = useState<any[]>([]);
+  const [error, setError] = useState("");
+  const [, setMinute] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setMinute((value) => value + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!phoneId) return;
+    const historyQuery = query(
+      collection(db, "locationHistory"),
+      where("phoneId", "==", phoneId),
+      orderBy("createdAt", "desc"),
+      limit(20),
+    );
+    return onSnapshot(historyQuery, (snapshot) => {
+      setPoints(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      setError("");
+    }, (snapshotError) => {
+      console.error(`Could not load location history for ${imei || phoneId}`, snapshotError);
+      setError(snapshotError.message);
+    });
+  }, [phoneId, imei]);
+
+  const ageText = (value: any) => {
+    if (!value) return "Haijulikani";
+    const date = value.toDate ? value.toDate() : new Date(value);
+    const ageMinutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
+    if (ageMinutes < 60) return `${ageMinutes} dakika`;
+    const hours = Math.floor(ageMinutes / 60);
+    if (hours < 24) return `${hours} saa`;
+    return `${Math.floor(hours / 24)} siku`;
+  };
+
+  const latest = points[0];
+  const latestDate = latest?.createdAt?.toDate ? latest.createdAt.toDate() : latest?.createdAt ? new Date(latest.createdAt) : null;
+  const ageMinutes = latestDate && !Number.isNaN(latestDate.getTime())
+    ? (Date.now() - latestDate.getTime()) / 60_000
+    : Infinity;
+
+  return (
+    <div className="mt-3">
+      {latest && (
+        <p className={`text-xs font-bold ${ageMinutes > 24 * 60 ? "text-red-400" : ageMinutes > 60 ? "text-amber-400" : "text-green-400"}`}>
+          {ageMinutes > 24 * 60
+            ? `Imezimwa / App haipatikani • Last seen ${ageText(latest.capturedAt || latest.createdAt)} ago (sababu haijathibitishwa)`
+            : ageMinutes > 60
+              ? `Offline - Inasubiri irudi online • Last seen ${ageText(latest.capturedAt || latest.createdAt)} ago`
+              : "● Live"}
+        </p>
+      )}
+      {error && <p className="text-xs text-red-400 mt-1">Historia haikupatikana: {error}</p>}
+      {!points.length && !error && <p className="text-xs text-gray-500 mt-1">Hakuna location history.</p>}
+      <div className="mt-2 space-y-2">
+        {points.map((point) => (
+          <div key={point.id} className="bg-zinc-950 border border-zinc-800 rounded-lg p-2 text-xs">
+            <p className="font-bold">{(point.capturedAt || point.createdAt)?.toDate
+              ? (point.capturedAt || point.createdAt).toDate().toLocaleString("sw-TZ")
+              : point.createdAt ? new Date(point.createdAt).toLocaleString("sw-TZ") : "Muda haujulikani"}</p>
+            <p>{point.locationText || "Location text haipo"}</p>
+            {point.latitude !== null && point.latitude !== undefined && point.longitude !== null && point.longitude !== undefined
+              ? <>
+                <p>Lat/Lng: {point.latitude}, {point.longitude}</p>
+                <a className="text-blue-400 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`}>Fungua Google Maps</a>
+              </>
+              : <p className="text-amber-400">GPS haipo kwenye point hii.</p>}
+            <p>Betri: {point.battery ?? "-"}% • Usahihi: {point.accuracy ?? "-"}m • {point.status || "sent"} • {point.source || "-"}</p>
+          </div>
+        ))}
       </div>
     </div>
   );

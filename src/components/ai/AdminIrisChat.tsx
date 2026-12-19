@@ -3,6 +3,9 @@ import { collection, getDocs } from "firebase/firestore";
 import { db } from "../../firebase";
 
 type ChatMessage = { role: "user" | "ai"; text: string };
+type AdminIrisChatProps = {
+  onApproveTracking?: (imei: string) => Promise<void>;
+};
 type GeminiResponse = {
   candidates?: { content?: { parts?: { text?: string }[] } }[];
   promptFeedback?: { blockReason?: string };
@@ -186,7 +189,7 @@ async function loadAdminContext(forceRefresh = false) {
       const live: any = (phone.userId && liveByOwnerId.get(phone.userId))
         || (phone.ownerId && liveByOwnerId.get(phone.ownerId));
       const locationText = phone.location || phone.lastLocation || live?.locationName || live?.lastLocation || null;
-      const context = {
+      return {
         brand: phone.brand || "",
         model: phone.model || phone.phoneModel || "",
         locationAvailable: Boolean(locationText),
@@ -242,7 +245,7 @@ async function loadAdminContext(forceRefresh = false) {
     paymentConfigured: setting.id === "payment" ? Boolean(setting.payNumber && setting.payName) : undefined,
   }));
 
-  return {
+  const context = {
     privacyNote: "Imetolewa kutoka collections za mfumo wa sasa. Taarifa binafsi, namba za simu, barua pepe, IMEI, user IDs, coordinates halisi na transaction IDs hazitumwi kwa Gemini.",
     unavailableCollections,
     totals: {
@@ -278,7 +281,7 @@ async function loadAdminContext(forceRefresh = false) {
   return context;
 }
 
-export default function AdminIrisChat() {
+export default function AdminIrisChat({ onApproveTracking }: AdminIrisChatProps) {
   const [keyInput, setKeyInput] = useState("");
   const [apiKey, setApiKey] = useState(() => localStorage.getItem("IRIS_ADMIN_KEY") || "");
   const [msg, setMsg] = useState("");
@@ -298,10 +301,25 @@ export default function AdminIrisChat() {
   };
 
   const askIris = async (question: string) => {
-    if (!apiKey || !question.trim() || loading) return;
+    if (!question.trim() || loading) return;
     setChat((previous) => [...previous, { role: "user", text: question }]);
     setLoading(true);
     try {
+      const approvalCommand = question.trim().match(
+        /^(?:iris[\s,]+)?(?:approve|idhinisha|anza)\s+tracking(?:\s+(?:for|kwa))?\s+(?:imei[\s:#-]*)?(\d{15})[.!?]*$/i,
+      );
+      if (approvalCommand) {
+        const imei = approvalCommand[1];
+        if (!onApproveTracking) throw new Error("Kitendo cha kuidhinisha tracking hakipatikani.");
+        if (!window.confirm(`Iris Admin: Unathibitisha kuanza tracking kwa IMEI ${imei}?`)) {
+          setChat((previous) => [...previous, { role: "ai", text: "Ombi limeghairiwa; tracking haikubadilishwa." }]);
+          return;
+        }
+        await onApproveTracking(imei);
+        setChat((previous) => [...previous, { role: "ai", text: `Tracking ya IMEI ${imei} imeidhinishwa na kuanzishwa. GPS itatumwa tu kutoka kwenye app ya simu husika ikiwa online na location imewashwa.` }]);
+        return;
+      }
+      if (!apiKey) return;
       const availableModels = getAvailableFlashModels(apiKey);
       const { unavailableCollections: unavailable, ...context } = await loadAdminContext();
       setUnavailableCollections(unavailable);

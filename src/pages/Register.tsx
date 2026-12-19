@@ -27,8 +27,11 @@ export default function Register() {
         phone,
         createdAt: new Date(),
         role: "user",
+        plan: "free",
+        paymentStatus: "pending",
+        securityAlertsOn: true,
       });
-      alert("Akaunti imetengenezwa! Sasa ingia.");
+      window.location.href = "/dashboard";
     } catch (e: any) {
       if (e.code === "auth/email-already-in-use") setError("Hii email imeshatumika, jaribu kuingia");
       else if (e.code === "auth/weak-password") setError("Password iwe angalau herufi 6");

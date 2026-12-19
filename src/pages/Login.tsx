@@ -2,8 +2,103 @@ import { useState } from "react";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { notifySecurityEvent } from "../lib/notifications";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
+const FAILED_LOGIN_KEY = "SIMU_YANGU_FAILED_LOGINS_";
+const DEVICE_KEY = "SIMU_YANGU_LOGIN_DEVICE_ID";
+
+function getDeviceId() {
+  let deviceId = localStorage.getItem(DEVICE_KEY);
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+    localStorage.setItem(DEVICE_KEY, deviceId);
+  }
+  return deviceId;
+}
+
+function recordFailedLogin(email: string) {
+  const key = `${FAILED_LOGIN_KEY}${email.trim().toLowerCase()}`;
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  const previous: number[] = JSON.parse(localStorage.getItem(key) || "[]");
+  const attempts = [...previous.filter((time) => time >= cutoff), Date.now()];
+  localStorage.setItem(key, JSON.stringify(attempts));
+}
+
+async function recordLoginSecurityEvents(user: any) {
+  const profileRef = doc(db, "users", user.uid);
+  const profileSnapshot = await getDoc(profileRef);
+  const profile = profileSnapshot.data() || {};
+  const deviceId = getDeviceId();
+  const knownDevices: string[] = Array.isArray(profile.knownLoginDevices) ? profile.knownLoginDevices : [];
+  const events: Array<() => Promise<void>> = [];
+
+  if (knownDevices.length > 0 && !knownDevices.includes(deviceId)) {
+    events.push(() => notifySecurityEvent(
+      user.uid,
+      profile,
+      "Kuingia kutoka kifaa kipya",
+      "Akaunti yako imeingia kutoka kifaa ambacho hakijawahi kutumika kwenye akaunti hii.",
+    ));
+  }
+
+  const failuresKey = `${FAILED_LOGIN_KEY}${(user.email || "").toLowerCase()}`;
+  const attempts: number[] = JSON.parse(localStorage.getItem(failuresKey) || "[]");
+  const recentAttempts = attempts.filter((time) => time >= Date.now() - 10 * 60 * 1000);
+  if (recentAttempts.length >= 5) {
+    events.push(() => notifySecurityEvent(
+      user.uid,
+      profile,
+      "Majaribio mengi ya kuingia",
+      `Majaribio ${recentAttempts.length} yasiyofanikiwa yalionekana ndani ya dakika 10.`,
+    ));
+  }
+  localStorage.removeItem(failuresKey);
+
+  let loginCoordinates: { latitude: number; longitude: number } | null = null;
+  if (navigator.geolocation && navigator.permissions) {
+    try {
+      const permission = await navigator.permissions.query({ name: "geolocation" });
+      if (permission.state === "granted") {
+        loginCoordinates = await new Promise((resolve) => navigator.geolocation.getCurrentPosition(
+          (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+          () => resolve(null),
+          { maximumAge: 60_000, timeout: 5000 },
+        ));
+      }
+    } catch (error) {
+      console.warn("Could not check login location", error);
+    }
+  }
+  const isNewLocation = loginCoordinates && profile.lastLoginLatitude !== undefined
+    && (Math.abs(loginCoordinates.latitude - profile.lastLoginLatitude) > 0.1
+      || Math.abs(loginCoordinates.longitude - profile.lastLoginLongitude) > 0.1);
+  if (isNewLocation) {
+    events.push(() => notifySecurityEvent(
+      user.uid,
+      profile,
+      "Kuingia kutoka eneo jipya",
+      "Akaunti yako imeingia kutoka eneo tofauti na login ya awali. Eneo halisi halijaambatanishwa na tahadhari.",
+    ));
+  }
+
+  await setDoc(profileRef, {
+    knownLoginDevices: [...new Set([...knownDevices, deviceId])],
+    lastLoginAt: serverTimestamp(),
+    ...(loginCoordinates ? {
+      lastLoginLatitude: loginCoordinates.latitude,
+      lastLoginLongitude: loginCoordinates.longitude,
+    } : {}),
+  }, { merge: true });
+
+  for (const createEvent of events) {
+    try {
+      await createEvent();
+    } catch (securityError) {
+      console.error("Could not create security alert", securityError);
+    }
+  }
+}
 
 export default function Login() {
   const [name, setName] = useState("");
@@ -33,6 +128,9 @@ export default function Login() {
         await setDoc(doc(db, "users", cred.user.uid), {
           name: name.trim(), email: email.trim(), phone,
           blocked: false,
+          plan: "free",
+          paymentStatus: "pending",
+          securityAlertsOn: true,
           createdAt: serverTimestamp()
         });
         if (email.trim() === ADMIN_EMAIL) window.location.href = "/admin";
@@ -47,6 +145,9 @@ export default function Login() {
           setLoading(false);
           return;
         }
+        await recordLoginSecurityEvents(userCred.user).catch((securityError) => {
+          console.error("Security event recording failed", securityError);
+        });
         // Kama ni Admin, mpeleke Admin Dashboard
         if (userCred.user.email === ADMIN_EMAIL) {
           window.location.href = "/admin";
@@ -55,6 +156,7 @@ export default function Login() {
         }
       }
     } catch (err: any) {
+      recordFailedLogin(email);
       if (err.code === "auth/email-already-in-use") setError("Hii Email imeshajisajili. Bonyeza Ingia badala yake.");
       else if (err.code === "auth/weak-password") setError("Password ni fupi. Weka angalau herufi 6.");
       else if (err.code === "auth/invalid-credential") setError("Email au Password si sahihi");

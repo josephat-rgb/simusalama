@@ -3,12 +3,15 @@ import { collection, addDoc, doc, getDoc, serverTimestamp } from "firebase/fires
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 
+const PAYMENT_NUMBER = "0758077649";
+const PAYMENT_NAME = "SIMU YANGU - Lipa kwa namba hii";
+
 export default function Payment() {
   const [phoneUsed, setPhoneUsed] = useState("");
   const [transId, setTransId] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-  const [pay, setPay] = useState<any>({ payNumber: "Inapakia...", payName: "", amount: 5000 });
+  const [pay, setPay] = useState<any>({ amount: 5000 });
   const [user, setUser] = useState<any>(null);
 
   useEffect(() => {
@@ -33,6 +36,7 @@ export default function Payment() {
         userId: user.uid,
         userEmail: user.email,
         phoneUsed: phoneUsed.trim(), transId: transId.trim(), amount: pay.amount,
+        paymentNumber: PAYMENT_NUMBER,
         status: "pending", createdAt: serverTimestamp(),
       });
       setSent(true);
@@ -62,9 +66,9 @@ export default function Payment() {
         <div className="bg-yellow-50 rounded-2xl p-5 mt-6 shadow border-2 border-yellow-200 text-center">
           <p className="font-bold">HATUA 1: Tuma Pesa</p>
           <p className="mt-3">Tuma <b>TSh {pay.amount}</b> kwa:</p>
-          <p className="text-xl font-bold text-blue-900 mt-2">{pay.payNumber}</p>
-          <p className="text-sm text-gray-500">Jina: {pay.payName}</p>
-          <p className="text-xs text-gray-400 mt-2">Namba hii umepewa na Admin - usitumie namba nyingine</p>
+          <p className="text-xl font-bold text-blue-900 mt-2">{PAYMENT_NUMBER}</p>
+          <p className="text-sm text-gray-500">{PAYMENT_NAME}</p>
+          <p className="text-xs text-gray-400 mt-2">Malipo yatafunguliwa baada ya Admin kuyathibitisha.</p>
         </div>
         <div className="bg-blue-50 rounded-2xl p-6 mt-4 shadow">
           <p className="font-bold text-center mb-4">HATUA 2: Thibitisha Malipo</p>

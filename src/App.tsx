@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import { useAuth } from "./context/AuthContext";
+import LocationHeartbeat from "./components/LocationHeartbeat";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Home from "./pages/Home";
@@ -25,8 +27,24 @@ import RegisterPhone from "./pages/RegisterPhone";
 
 export default function App() {
   const [page, setPage] = useState("home");
+  const { user, loading } = useAuth();
 
   const path = window.location.pathname;
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      const register = () => {
+      void navigator.serviceWorker.register("/sw.js").catch((error) => {
+        console.error("Service worker registration failed", error);
+      });
+      };
+      if (document.readyState === "complete") register();
+      else window.addEventListener("load", register, { once: true });
+      return () => window.removeEventListener("load", register);
+    }
+  }, []);
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>;
+  const withHeartbeat = (element: ReactElement) => <>{user && <LocationHeartbeat />}{element}</>;
 
   // Admin - fungua moja kwa moja bila bottom nav ya User
   if (path === "/admin") return <AdminGuard />;
@@ -34,24 +52,25 @@ export default function App() {
   if (path === "/admin/pay") return <AdminPaySettings />;
   if (path === "/admin/api") return <AdminApiSettings />;
   if (path === "/admin/payments") return <AdminApprovePayments />;
-  if (path === "/login") return <Login />;
-  if (path === "/register") return <Register />;
-  if (path === "/dashboard") return <Dashboard />;
-  if (path === "/profile") return <Profile />;
-  if (path === "/settings") return <Settings />;
-  if (path === "/notifications") return <Notifications />;
-  if (path === "/my-phones") return <MyPhones />;
-  if (path === "/register-phone") return <RegisterPhone />;
-  if (path === "/report") return <ReportLostPhone />;
-  if (path === "/found") return <ReportFound />;
-  if (path === "/lost-list") return <LostPhonesList />;
-  if (path === "/found-list") return <FoundPhonesList />;
-  if (path === "/search" || path === "/check-imei") return <CheckIMEI />;
-  if (path.startsWith("/track")) return <Tracking />;
-  if (path === "/map") return <MapView />;
-  if (path === "/payment") return <Payment />;
-  if (path === "/iris") return <UserIrisChat />;
-  if (path === "/") return <Home />;
+  if (path === "/login") return user ? withHeartbeat(<Dashboard />) : <Login />;
+  if (path === "/register") return user ? withHeartbeat(<Dashboard />) : <Register />;
+  if (!user) return <Login />;
+  if (path === "/dashboard") return withHeartbeat(<Dashboard />);
+  if (path === "/profile") return withHeartbeat(<Profile />);
+  if (path === "/settings") return withHeartbeat(<Settings />);
+  if (path === "/notifications") return withHeartbeat(<Notifications />);
+  if (path === "/my-phones") return withHeartbeat(<MyPhones />);
+  if (path === "/register-phone") return withHeartbeat(<RegisterPhone />);
+  if (path === "/report") return withHeartbeat(<ReportLostPhone />);
+  if (path === "/found") return withHeartbeat(<ReportFound />);
+  if (path === "/lost-list") return withHeartbeat(<LostPhonesList />);
+  if (path === "/found-list") return withHeartbeat(<FoundPhonesList />);
+  if (path === "/search" || path === "/check-imei") return withHeartbeat(<CheckIMEI />);
+  if (path.startsWith("/track")) return withHeartbeat(<Tracking />);
+  if (path === "/map") return withHeartbeat(<MapView />);
+  if (path === "/payment") return withHeartbeat(<Payment />);
+  if (path === "/iris") return withHeartbeat(<UserIrisChat />);
+  if (path === "/") return withHeartbeat(<Dashboard />);
 
   return (
     <div>

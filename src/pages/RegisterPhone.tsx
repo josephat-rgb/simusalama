@@ -1,75 +1,191 @@
-import { useState, useEffect } from "react";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
+import { isValidImei } from "../lib/imei";
+import { notifyAdmin } from "../lib/notifications";
+import { getVerifiedUserPlan, isPaidPlan } from "../lib/userPlan";
+import { getTrackingDeviceId } from "../lib/trackingDevice";
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
 
 export default function RegisterPhone() {
-  const [phoneName, setPhoneName] = useState("");
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
   const [imei, setImei] = useState("");
-  const [color, setColor] = useState("");
+  const [contact, setContact] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [user, setUser] = useState<any>(null);
+  const [registered, setRegistered] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [permissionAsked, setPermissionAsked] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      if (!u) { window.location.href = "/login"; return; }
-      setUser(u);
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser) {
+        window.location.href = "/login";
+        return;
+      }
+      setUser(currentUser);
     });
-    return () => unsub();
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", captureInstallPrompt);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("beforeinstallprompt", captureInstallPrompt);
+    };
   }, []);
 
+  const askLocationPermission = () => {
+    if (!navigator.geolocation) {
+      setLocationMessage("Kifaa hiki hakiungi mkono GPS.");
+      return;
+    }
+    if (localStorage.getItem("SIMU_YANGU_LOCATION_PERMISSION_ASKED")) {
+      setPermissionAsked(true);
+      setLocationMessage("Ruhusa ya location ilishaombwa. Badilisha ruhusa kupitia mipangilio ya kivinjari ikiwa inahitajika.");
+      return;
+    }
+    localStorage.setItem("SIMU_YANGU_LOCATION_PERMISSION_ASKED", "true");
+    setPermissionAsked(true);
+    navigator.geolocation.getCurrentPosition(
+      () => setLocationMessage("Location imewashwa. Location itatumwa tu kutoka kwenye app iliyosakinishwa ikiwa simu iko online."),
+      () => setLocationMessage("Ruhusa haijatolewa. Unaweza kuendelea kutumia tovuti, lakini location haitasasishwa moja kwa moja."),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  };
+
+  const installApp = async () => {
+    if (!installPrompt) {
+      setError("Fungua menyu ya kivinjari kisha chagua “Install app” au “Add to Home screen”.");
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+      setError("");
+    } else {
+      setError("Bila ku-install App, location haita-update yenyewe.");
+    }
+  };
+
   const save = async () => {
-    if (!phoneName.trim() || !imei.trim()) {
-      setError("Weka Jina la Simu na IMEI kwanza");
+    const cleanImei = imei.trim();
+    const cleanContact = contact.trim();
+    if (!brand.trim() || !model.trim() || !cleanImei || !cleanContact) {
+      setError("Jaza brand, modeli, IMEI na barua pepe au namba ya simu.");
       return;
     }
-    if (imei.trim().length < 10) {
-      setError("IMEI sahihi ni tarakimu 15");
+    if (!isValidImei(cleanImei)) {
+      setError("IMEI si sahihi");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanContact) && !/^\+?[\d\s()-]{9,18}$/.test(cleanContact)) {
+      setError("Weka barua pepe au namba ya simu iliyo sahihi.");
+      return;
+    }
+    if (!user) {
+      setError("Ingia kwanza.");
+      return;
+    }
+
     setLoading(true);
     setError("");
     try {
-      const parts = phoneName.trim().split(" ");
-      await addDoc(collection(db, "lostPhones"), {
+      const profileSnapshot = await getDoc(doc(db, "users", user.uid));
+      const profile = profileSnapshot.data() || {};
+      const plan = await getVerifiedUserPlan(user.uid, profile);
+      const [registeredByUser, registeredByOwner] = await Promise.all([
+        getDocs(query(collection(db, "phones"), where("userId", "==", user.uid))),
+        getDocs(query(collection(db, "phones"), where("ownerId", "==", user.uid))),
+      ]);
+      const ownedPhones = new Set([...registeredByUser.docs, ...registeredByOwner.docs].map((item) => item.id));
+      if (!isPaidPlan(plan) && ownedPhones.size >= 1) {
+        setError("Mpango wa BURE unaruhusu kusajili simu moja tu. Lipa ili kufungua simu zaidi.");
+        return;
+      }
+
+      const phoneRecord = await addDoc(collection(db, "phones"), {
         userId: user.uid,
-        userEmail: user.email,
-        brand: parts[0] || "",
-        model: parts.slice(1).join(" ") || phoneName.trim(),
-        imei: imei.trim(),
-        color: color.trim(),
-        status: "safe",
-        location: "",
+        ownerId: user.uid,
+        userEmail: user.email || "",
+        brand: brand.trim(),
+        model: model.trim(),
+        phoneModel: `${brand.trim()} ${model.trim()}`,
+        imei: cleanImei,
+        notificationContact: cleanContact,
+        notificationEmail: cleanContact.includes("@") ? cleanContact : "",
+        notificationPhone: cleanContact.includes("@") ? "" : cleanContact,
+        status: "registered",
+        imeiVerifiedFormat: true,
+        imeiVerifiedGSMA: false,
+        trackingStatus: "pending",
+        trackingDeviceId: getTrackingDeviceId(),
+        registeredAt: serverTimestamp(),
         createdAt: serverTimestamp(),
       });
-      window.location.href = "/my-phones";
-    } catch {
-      setError("Imeshindikana kuhifadhi. Jaribu tena.");
-    } finally { setLoading(false); }
+      await notifyAdmin(
+        "Simu mpya imesajiliwa",
+        `${brand.trim()} ${model.trim()} imesajiliwa. Hali: Registered - Real Format. GSMA haijathibitishwa.`,
+        { phoneId: phoneRecord.id, ownerId: user.uid, userId: user.uid },
+      );
+      setRegistered(true);
+    } catch (saveError) {
+      console.error("Phone registration failed", saveError);
+      setError(saveError instanceof Error ? saveError.message : "Imeshindikana kuhifadhi. Jaribu tena.");
+    } finally {
+      setLoading(false);
+    }
   };
+
+  if (registered) {
+    return (
+      <main className="min-h-screen bg-white p-4">
+        <div className="max-w-md mx-auto pt-8 space-y-4">
+          <h1 className="text-2xl font-bold text-green-700">Simu imesajiliwa</h1>
+          <p className="bg-green-50 p-4 rounded-xl">IMEI imethibitishwa kwa muundo wa tarakimu 15 na Luhn. Hii si uthibitisho wa GSMA.</p>
+          <button onClick={installApp} className="w-full bg-blue-800 text-white font-bold text-lg py-5 rounded-2xl">Install SIMU YANGU App - BURE</button>
+          <p className="text-sm text-gray-700">Kwenye menyu ya kivinjari chagua “Install app” au “Add to Home screen”. App hii hutumia akaunti na Firebase ileile ya tovuti.</p>
+          <div className="bg-amber-50 p-4 rounded-xl">
+            <p className="font-bold">Ruhusu location ili tukulinde simu yako ikipotea</p>
+            <button disabled={permissionAsked} onClick={askLocationPermission} className="w-full mt-3 bg-amber-600 text-white font-bold py-3 rounded-xl disabled:opacity-60">
+              {permissionAsked ? "Ruhusa imeombwa" : "Ruhusu Location"}
+            </button>
+            {locationMessage && <p className="text-sm mt-2">{locationMessage}</p>}
+          </div>
+          {error && <p className="text-sm text-amber-800">{error}</p>}
+          <p className="text-sm text-gray-600">Bila ku-install App, location haita-update yenyewe. Account + App iliyosakinishwa + Location Permission + Internet vinahitajika.</p>
+          <button onClick={() => { window.location.href = "/dashboard"; }} className="w-full bg-gray-100 font-bold py-3 rounded-xl">Rudi Dashboard</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
           <h1 className="text-2xl font-bold text-blue-900">Sajili Simu</h1>
-          <button onClick={() => window.location.href = "/my-phones"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Simu Zangu</button>
+          <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
         </div>
-        <p className="text-gray-500 mt-1">Weka Taarifa za Simu Yako</p>
-
+        <p className="text-gray-500 mt-1">Hakuna uthibitisho wa GSMA unaofanywa na mfumo huu.</p>
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
-          <input value={phoneName} onChange={(e) => setPhoneName(e.target.value)} placeholder="Jina la Simu - Mf: Samsung A15" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-          <input value={imei} onChange={(e) => setImei(e.target.value)} placeholder="IMEI - Mf: 8675..." className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-          <input value={color} onChange={(e) => setColor(e.target.value)} placeholder="Rangi ya Simu - Mf: Nyeusi" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-
+          <input value={brand} onChange={(event) => setBrand(event.target.value)} placeholder="Brand - Mfano Samsung" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
+          <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model - Mfano A15" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
+          <input value={imei} onChange={(event) => setImei(event.target.value.replace(/\D/g, "").slice(0, 15))} inputMode="numeric" maxLength={15} placeholder="IMEI (tarakimu 15)" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
+          <input value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Email au namba ya simu ya arifa" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
           {error && <p className="text-red-600 text-sm text-center font-bold mb-3">{error}</p>}
-
           <button onClick={save} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">{loading ? "Inahifadhi..." : "Sajili Simu"}</button>
-          <p className="text-center text-xs text-gray-500 mt-3">IMEI unapata kwa kupiga *#06# • Simu ikipotea baadaye, utairipoti kutoka Simu Zangu</p>
         </div>
-
-        <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
       </div>
     </div>
   );

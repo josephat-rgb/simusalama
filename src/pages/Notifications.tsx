@@ -12,7 +12,7 @@ export default function Notifications() {
       if (!user) { window.location.href = "/login"; return; }
       const q = query(collection(db, "notifications"), where("userId", "==", user.uid), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const list: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setNotifs(list);
       setLoading(false);
       // Zote zinazoletwa hapa ni zimesomwa
