@@ -99,12 +99,6 @@ export default function ProtectedContacts() {
 
   const emailCount = contacts.filter((c) => c.type === "email").length;
   const phoneCount = contacts.filter((c) => c.type === "phone").length;
-  // Payment haijawezeshwa kwa sasa: usajili wa protected contacts uko wazi.
-  // Hifadhi subscription data kwa matumizi ya baadaye bila kuweka kizuizi sasa.
-  const maxEmail = Number.POSITIVE_INFINITY;
-  const maxPhone = Number.POSITIVE_INFINITY;
-  const limitReached = false;
-
   async function saveContact() {
     setMsg("");
     if (!user) {
@@ -117,12 +111,6 @@ export default function ProtectedContacts() {
 
     if (!cleanValue || !cleanLabel) {
       setMsg("Jaza label na value kwanza");
-      return;
-    }
-    if (!editId && limitReached) {
-      setMsg(
-        `Limit imefika. ${isPaid ? "Futa moja ya zamani." : "Upgrade to Paid kupata 5 emails + 5 phones."}`
-      );
       return;
     }
     if (type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanValue)) {
@@ -241,14 +229,8 @@ export default function ProtectedContacts() {
 
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mt-4">
         <p className="text-sm text-zinc-300">
-          Emails {emailCount}/{maxEmail} • Phones {phoneCount}/{maxPhone}
+          Emails {emailCount} • Phones {phoneCount} — access iko wazi kwa sasa
         </p>
-        {limitReached && (
-          <p className="text-red-400 text-sm mt-1">
-            Limit imefika kwa {type}.
-          </p>
-        )}
-
         <div className="flex gap-2 mt-3">
           <button
             type="button"
@@ -285,7 +267,6 @@ export default function ProtectedContacts() {
         <button
           type="button"
           onClick={saveContact}
-          disabled={!editId && limitReached}
           className="w-full bg-red-600 py-3 rounded-xl mt-3 font-bold disabled:bg-zinc-700"
         >
           {editId ? "Save Edit" : "Ongeza Contact"}
