@@ -10,7 +10,8 @@ import AdminIrisChat from "../components/ai/AdminIrisChat";
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
 
-type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "iris";
+// ONGEZO 1: Tabs 2 mpya tu - mengine yote kama yalivyo
+type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris";
 
 const statusLabel = (status?: string) => {
   if (status === "tracking") return "tracking";
@@ -56,6 +57,11 @@ export default function AdminCommandCenter() {
   const [locationSearch, setLocationSearch] = useState("");
   const [caseFilter, setCaseFilter] = useState<"all" | "lost" | "tracking" | "found" | "recovered">("all");
   const [protectedList, setProtectedList] = useState<any[]>([]);
+  // ONGEZO 2: State mpya tu - Alerts + Maombi ya Ulinzi wa Email
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [protectionRequests, setProtectionRequests] = useState<any[]>([]);
+  const [alertTitle, setAlertTitle] = useState("");
+  const [alertMessage, setAlertMessage] = useState("");
 
   useEffect(() => {
     let unsubscribeData: (() => void) | undefined;
@@ -89,6 +95,15 @@ export default function AdminCommandCenter() {
       const unsubProtected = onSnapshot(collection(db, "protectedAccounts"), (snap) =>
         setProtectedList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
+      // ONGEZO 3: Kusoma Alerts + Maombi ya Ulinzi - bila kugusa zilizopo
+      const unsubAlerts = onSnapshot(query(collection(db, "alerts"), orderBy("createdAt", "desc"), limit(100)), (snap) =>
+        setAlerts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+        () => {}
+      );
+      const unsubProtectionRequests = onSnapshot(query(collection(db, "protectionRequests"), orderBy("createdAt", "desc"), limit(100)), (snap) =>
+        setProtectionRequests(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+        () => {}
+      );
       unsubscribeData = () => {
         unsubUsers();
         unsubPhones();
@@ -97,6 +112,8 @@ export default function AdminCommandCenter() {
         unsubLiveLocations();
         unsubPayments();
         unsubProtected();
+        unsubAlerts();
+        unsubProtectionRequests();
       };
     });
     return () => {
@@ -131,6 +148,8 @@ export default function AdminCommandCenter() {
   const recovered = allPhones.filter((p) => p.status === "found" || p.status === "recovered").length;
   const tracking = allPhones.filter((p) => p.status === "tracking" || p.trackingStatus === "active").length;
   const threats = shops.filter((p) => p.blocked !== false).length;
+  // ONGEZO 4: Hesabu za Maombi ya Ulinzi - kwa Overview tu
+  const pendingProtection = protectionRequests.filter((r) => r.status === "pending").length;
 
   const phoneLocations = useMemo(() => allPhones.map((phone) => {
     const matchingUser = users.find((u) => u.id === (phone.userId || phone.ownerId));
@@ -197,8 +216,7 @@ export default function AdminCommandCenter() {
 
   const formatTime = (value: any) => {
     if (!value) return "-";
-    const date = value.toDate ? value.toDate() : new Date(value);
-    return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("sw-TZ");
+    const date = value.toDate ? value.toDate() : new Date(value);    return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("sw-TZ");
   };
 
   const toggleShop = async (shop: any) => {
@@ -305,6 +323,57 @@ export default function AdminCommandCenter() {
     });
   };
 
+  // ONGEZO 5: Functions mpya tu - Ruhusu / Kataa Ulinzi wa Email + Tuma Alert - Payment haijaguswa
+  const approveProtectionRequest = async (req: any) => {
+    await updateDoc(doc(db, "protectionRequests", req.id), { status: "approved", approvedAt: serverTimestamp(), approvedBy: ADMIN_EMAIL, updatedAt: serverTimestamp() });
+    await addDoc(collection(db, "protectedAccounts"), {
+      userId: req.userId,
+      emailKulindwa: req.emailKulindwa || req.email || req.emailsToProtect?.join(", ") || "",
+      emailsToProtect: req.emailsToProtect || (req.emailKulindwa ? [req.emailKulindwa] : []),
+      nambaKulindwa: req.nambaKulindwa || "",
+      emailDharura: req.emailDharura || req.emergencyEmail || "",
+      status: "active",
+      sourceRequestId: req.id,
+      createdAt: serverTimestamp(),
+    });
+    await addDoc(collection(db, "notifications"), {
+      userId: req.userId,
+      ownerId: req.userId,
+      title: "Ombi la Ulinzi wa Email limekubaliwa",
+      message: `Admin amekubali kulinda email: ${req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || ""}. Ulinzi sasa ni active.`,
+      type: "protection",
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  };
+
+  const rejectProtectionRequest = async (req: any) => {
+    await updateDoc(doc(db, "protectionRequests", req.id), { status: "rejected", updatedAt: serverTimestamp() });
+    await addDoc(collection(db, "notifications"), {
+      userId: req.userId,
+      ownerId: req.userId,
+      title: "Ombi la Ulinzi wa Email limekataliwa",
+      message: `Ombi lako la kulinda email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || ""} limekataliwa na Admin.`,
+      type: "protection",
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  };
+
+  const sendAdminAlert = async () => {
+    if (!alertTitle.trim() || !alertMessage.trim()) { alert("Jaza kichwa na ujumbe wa Alert"); return; }
+    await addDoc(collection(db, "alerts"), {
+      title: alertTitle.trim(),
+      message: alertMessage.trim(),
+      type: "admin",
+      userId: "admin",
+      createdAt: serverTimestamp(),
+      read: false,
+    });
+    setAlertTitle(""); setAlertMessage("");
+    alert("Alert imetumwa");
+  };
+
   if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
 
@@ -315,6 +384,8 @@ export default function AdminCommandCenter() {
     { id: "users", label: "Users" },
     { id: "shops", label: "Shops" },
     { id: "payments", label: "Payments" },
+    { id: "protection", label: `Ulinzi wa Email${pendingProtection ? ` (${pendingProtection})` : ""}` },
+    { id: "alerts", label: `Alerts (${alerts.length})` },
     { id: "iris", label: "Iris Admin" },
   ];
 
@@ -355,6 +426,19 @@ export default function AdminCommandCenter() {
                   <p className="text-xs text-gray-400 mt-1">{label}</p>
                 </div>
               ))}
+            </div>
+            {/* ONGEZO 6: Kadi 2 mpya tu kwenye Overview - zilizopo hazijaguswa */}
+            <div className="grid md:grid-cols-2 gap-3 mt-3">
+              <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
+                <p className="text-3xl font-bold text-amber-400">{pendingProtection}</p>
+                <p className="text-xs text-gray-400 mt-1">Maombi ya Ulinzi wa Email - Pending</p>
+                <button onClick={() => setTab("protection")} className="mt-3 bg-amber-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Maombi</button>
+              </div>
+              <div className="bg-zinc-900 border border-red-800 rounded-2xl p-4">
+                <p className="text-3xl font-bold text-red-400">{alerts.length}</p>
+                <p className="text-xs text-gray-400 mt-1">Alerts</p>
+                <button onClick={() => setTab("alerts")} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Alerts</button>
+              </div>
             </div>
             <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
               <h2 className="font-bold">🛡️ Weka Ulinzi - Active Securing</h2>
@@ -427,8 +511,7 @@ export default function AdminCommandCenter() {
                   </MapContainer>
                 </div>
                 <p className="text-xs text-gray-400 mt-2">{filteredLocations.filter((phone) => hasGps(phone.latitude, phone.longitude)).length} kati ya {filteredLocations.length} rekodi zina GPS. Rekodi zisizo na GPS bado zinaonekana kwenye orodha hapa chini.</p>
-              </div>
-              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+              </div>              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
                 {filteredLocations.map((phone) => (
                   <div key={phone.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                     <div className="flex justify-between gap-3">
@@ -460,7 +543,8 @@ export default function AdminCommandCenter() {
               </div>
             </div>
           </div>
-        )}        {tab === "cases" && (
+        )}
+        {tab === "cases" && (
           <div className="mt-4">
             <div className="flex gap-2 overflow-x-auto">
               {(["all", "lost", "tracking", "found", "recovered"] as const).map((filter) => (
@@ -540,6 +624,55 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
+        {/* ONGEZO 7: Tab mpya - Ulinzi wa Email - Mteja anajituma ombi, Admin anaruhusu */}
+        {tab === "protection" && (
+          <div className="mt-4 space-y-3">
+            <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
+              <h2 className="font-bold">🛡️ Maombi ya Ulinzi wa Email</h2>
+              <p className="text-sm text-gray-400 mt-1">Mteja anajituma ombi mwenyewe kutoka App - anachagua emails anazotaka zilindwe. Wewe unaruhusu / unakataa hapa. Payment haijaguswa.</p>
+              <p className="text-sm text-amber-300 mt-2">Pending: {pendingProtection} • Jumla: {protectionRequests.length} • Active: {protectedList.length}</p>
+            </div>
+            {protectionRequests.length === 0 && <p className="text-sm text-gray-500">Hakuna maombi bado. Mteja akituma ombi, litaonekana hapa.</p>}
+            {protectionRequests.map((req) => (
+              <div key={req.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+                <p className="font-bold">{req.userName || req.userEmail || req.userId || "Mteja"}</p>
+                <p className="text-sm text-gray-400">Email za kulindwa: {req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || "-"}</p>
+                <p className="text-sm text-gray-400">Namba: {req.nambaKulindwa || "-"} • Dharura: {req.emailDharura || req.emergencyEmail || "-"}</p>
+                <p className="text-sm text-gray-400">Status: {req.status || "pending"} • Muda: {formatTime(req.createdAt)}</p>
+                {req.status === "pending" && (
+                  <div className="flex gap-2 mt-3">
+                    <button onClick={() => void approveProtectionRequest(req)} className="bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">✅ Kubali - Ruhusu Ulinzi</button>
+                    <button onClick={() => void rejectProtectionRequest(req)} className="bg-red-700 px-4 py-2 rounded-xl text-sm font-bold">❌ Kataa</button>
+                  </div>
+                )}
+                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">✅ Imekubaliwa - Ulinzi ni Active</p>}
+                {req.status === "rejected" && <p className="text-sm text-red-400 font-bold mt-2">❌ Imekataliwa</p>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ONGEZO 8: Tab mpya - Alerts + Button ya kutuma Alert */}
+        {tab === "alerts" && (
+          <div className="mt-4 space-y-3">
+            <div className="bg-zinc-900 border border-red-800 rounded-2xl p-4">
+              <h2 className="font-bold">🔔 Tuma Alert Mpya</h2>
+              <input value={alertTitle} onChange={(e) => setAlertTitle(e.target.value)} placeholder="Kichwa cha Alert - mfano: Simu imepatikana" className="w-full p-3 mt-3 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
+              <textarea value={alertMessage} onChange={(e) => setAlertMessage(e.target.value)} placeholder="Ujumbe wa Alert..." rows={3} className="w-full p-3 mt-2 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
+              <button onClick={() => void sendAdminAlert()} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">📢 Tuma Alert</button>
+            </div>
+            {alerts.length === 0 && <p className="text-sm text-gray-500">Hakuna alerts bado.</p>}
+            {alerts.map((a) => (
+              <div key={a.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+                <p className="font-bold text-red-400">{a.title || "Alert"}</p>
+                <p className="text-sm text-gray-300 whitespace-pre-wrap mt-1">{a.message || ""}</p>
+                <p className="text-xs text-gray-500 mt-2">User: {a.userName || a.userId || "admin"} • Email: {a.toEmail || "-"} • Aina: {a.dangerType || a.type || "-"} • Mahali: {a.location || "-"} • Kifaa: {a.device || "-"}</p>
+                <p className="text-xs text-gray-500">Muda: {formatTime(a.createdAt)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
         {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} />}
       </div>
     </div>
@@ -550,7 +683,6 @@ function AttestationLabel({ phone }: { phone: any }) {
   const hasPwaMetadata = phone.attestationType === "pwa-fingerprint"
     || phone.attestationLevel === "weak"
     || phone.deviceAttestation === "weak - PWA";
-
   return (
     <p className={`text-xs mt-1 ${hasPwaMetadata ? "text-amber-300" : "text-gray-500"}`}>
       {hasPwaMetadata
@@ -564,12 +696,10 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
   const [points, setPoints] = useState<any[]>([]);
   const [error, setError] = useState("");
   const [, setMinute] = useState(0);
-
   useEffect(() => {
     const timer = window.setInterval(() => setMinute((value) => value + 1), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-
   useEffect(() => {
     if (!phoneId) return;
     const historyQuery = query(
@@ -586,7 +716,6 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
       setError(snapshotError.message);
     });
   }, [phoneId, imei]);
-
   const ageText = (value: any) => {
     if (!value) return "Haijulikani";
     const date = value.toDate ? value.toDate() : new Date(value);
@@ -596,13 +725,11 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
     if (hours < 24) return `${hours} saa`;
     return `${Math.floor(hours / 24)} siku`;
   };
-
   const latest = points[0];
   const latestDate = latest?.createdAt?.toDate ? latest.createdAt.toDate() : latest?.createdAt ? new Date(latest.createdAt) : null;
   const ageMinutes = latestDate && !Number.isNaN(latestDate.getTime())
     ? (Date.now() - latestDate.getTime()) / 60_000
     : Infinity;
-
   return (
     <div className="mt-3">
       {latest && (
