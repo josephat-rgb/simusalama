@@ -71,7 +71,16 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         signedIn()
         && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "isRead", "emailDeliveryStatus", "emailDeliveryCheckedAt"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "isRead"])
+      ) || (
+        signedIn()
+        && resource.data.get("type", "") == "found"
+        && resource.data.get("phoneId", "") is string
+        && exists(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId))
+        && get(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId)).data.get("finderId", "") == request.auth.uid
+        && get(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId)).data.get("status", "") == "found"
+        && request.resource.data.get("userId", "") == resource.data.get("userId", "")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["emailDeliveryStatus", "emailDeliveryCheckedAt"])
       );
       allow create: if isAdmin() || (
         signedIn()
