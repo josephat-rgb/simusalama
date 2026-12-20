@@ -3,6 +3,12 @@ import { useEffect } from "react";
 
 const GOOGLE_CLIENT_ID = "500664965598-cu0gkob3a6f152bcprskfcppbv0ssomd.apps.googleusercontent.com";
 
+// Keep short-lived OAuth access tokens in memory only; never persist them in browser storage.
+let gmailAccessToken: string | null = null;
+export function getGmailAccessToken() {
+  return gmailAccessToken;
+}
+
 declare global {
   interface Window {
     google?: any;
@@ -28,8 +34,8 @@ export default function ConnectGmail() {
       scope: "https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email",
       callback: (response: any) => {
         if (response.access_token) {
-          localStorage.setItem("gmail_token", response.access_token);
-          alert("Gmail imeunganishwa! ✅");
+          gmailAccessToken = response.access_token;
+          alert("Ruhusa ya Gmail ya kutuma email imetolewa kwa session hii. Hii haiwezeshi ufuatiliaji wa Inbox.");
         } else {
           alert("Imeshindikana kuunganisha Gmail");
         }
