@@ -10,7 +10,6 @@ import AdminIrisChat from "../components/ai/AdminIrisChat";
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
 
-// ONGEZO 1: Tabs 2 mpya tu - mengine yote kama yalivyo
 type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris";
 
 const statusLabel = (status?: string) => {
@@ -57,11 +56,9 @@ export default function AdminCommandCenter() {
   const [locationSearch, setLocationSearch] = useState("");
   const [caseFilter, setCaseFilter] = useState<"all" | "lost" | "tracking" | "found" | "recovered">("all");
   const [protectedList, setProtectedList] = useState<any[]>([]);
-  // ONGEZO 2: State mpya tu - Alerts + Maombi ya Ulinzi wa Email
+  // UKWELI: State ya kuangalia tu - hakuna state ya kuandika Alert
   const [alerts, setAlerts] = useState<any[]>([]);
   const [protectionRequests, setProtectionRequests] = useState<any[]>([]);
-  const [alertTitle, setAlertTitle] = useState("");
-  const [alertMessage, setAlertMessage] = useState("");
 
   useEffect(() => {
     let unsubscribeData: (() => void) | undefined;
@@ -95,7 +92,7 @@ export default function AdminCommandCenter() {
       const unsubProtected = onSnapshot(collection(db, "protectedAccounts"), (snap) =>
         setProtectedList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
-      // ONGEZO 3: Kusoma Alerts + Maombi ya Ulinzi - bila kugusa zilizopo
+      // UKWELI: Admin anasikiliza tu Alerts zinazotengenezwa na Mfumo - hatengenezi
       const unsubAlerts = onSnapshot(query(collection(db, "alerts"), orderBy("createdAt", "desc"), limit(100)), (snap) =>
         setAlerts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
         () => {}
@@ -148,8 +145,9 @@ export default function AdminCommandCenter() {
   const recovered = allPhones.filter((p) => p.status === "found" || p.status === "recovered").length;
   const tracking = allPhones.filter((p) => p.status === "tracking" || p.trackingStatus === "active").length;
   const threats = shops.filter((p) => p.blocked !== false).length;
-  // ONGEZO 4: Hesabu za Maombi ya Ulinzi - kwa Overview tu
   const pendingProtection = protectionRequests.filter((r) => r.status === "pending").length;
+  // UKWELI: Hesabu ya Alerts za Mfumo tu - sio za Admin
+  const systemAlerts = alerts.filter((a) => a.source === "system").length;
 
   const phoneLocations = useMemo(() => allPhones.map((phone) => {
     const matchingUser = users.find((u) => u.id === (phone.userId || phone.ownerId));
@@ -323,7 +321,9 @@ export default function AdminCommandCenter() {
     });
   };
 
-  // ONGEZO 5: Functions mpya tu - Ruhusu / Kataa Ulinzi wa Email + Tuma Alert - Payment haijaguswa
+  // UKWELI: Kazi pekee ya Admin hapa - KUBALI / KATAA ombi la Ulinzi. Baada ya hapo Mfumo unafanya kazi AUTO.
+  // UKWELI: Baada ya Kubali, tunaandika protectedAccounts status=active - ndiyo injini ya auto (autoProtection.ts) inayoicheki kwenye Login.
+  // Kama hakuna hii, auto haitafanya kazi - ndiyo maana hii ni muhimu, sio mapambo.
   const approveProtectionRequest = async (req: any) => {
     await updateDoc(doc(db, "protectionRequests", req.id), { status: "approved", approvedAt: serverTimestamp(), approvedBy: ADMIN_EMAIL, updatedAt: serverTimestamp() });
     await addDoc(collection(db, "protectedAccounts"), {
@@ -336,12 +336,15 @@ export default function AdminCommandCenter() {
       sourceRequestId: req.id,
       createdAt: serverTimestamp(),
     });
+    // Notification hii tu ndiyo Admin anaituma - ya kumwambia user "Umekubaliwa, sasa Mfumo unafanya kazi". Sio Alert ya usalama.
     await addDoc(collection(db, "notifications"), {
       userId: req.userId,
       ownerId: req.userId,
       title: "Ombi la Ulinzi wa Email limekubaliwa",
-      message: `Admin amekubali kulinda email: ${req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || ""}. Ulinzi sasa ni active.`,
+      message: `Admin amekubali ombi lako. Ulinzi wa email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || ""} sasa umewashwa na Mfumo utakutumia Alert otomatiki tukio likitokea.`,
       type: "protection",
+      source: "system",
+      sender: "SimuSalama System",
       read: false,
       createdAt: serverTimestamp(),
     });
@@ -355,24 +358,14 @@ export default function AdminCommandCenter() {
       title: "Ombi la Ulinzi wa Email limekataliwa",
       message: `Ombi lako la kulinda email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || ""} limekataliwa na Admin.`,
       type: "protection",
+      source: "system",
+      sender: "SimuSalama System",
       read: false,
       createdAt: serverTimestamp(),
     });
   };
 
-  const sendAdminAlert = async () => {
-    if (!alertTitle.trim() || !alertMessage.trim()) { alert("Jaza kichwa na ujumbe wa Alert"); return; }
-    await addDoc(collection(db, "alerts"), {
-      title: alertTitle.trim(),
-      message: alertMessage.trim(),
-      type: "admin",
-      userId: "admin",
-      createdAt: serverTimestamp(),
-      read: false,
-    });
-    setAlertTitle(""); setAlertMessage("");
-    alert("Alert imetumwa");
-  };
+  // UKWELI: HAKUNA sendAdminAlert tena - imefutwa kabisa. Alert zinatengenezwa na autoProtection.ts kwenye Login, sio na Admin.
 
   if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
@@ -395,7 +388,7 @@ export default function AdminCommandCenter() {
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-2xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
-            <p className="text-xs text-gray-400">{ADMIN_EMAIL} • LIVE</p>
+            <p className="text-xs text-gray-400">{ADMIN_EMAIL} • LIVE - Admin anaangalia tu, Mfumo unafanya kazi</p>
           </div>
           <div className="flex gap-2">
             <button onClick={() => (window.location.href = "/weka-ulinzi")} className="bg-green-600 px-4 py-2 rounded-xl font-bold text-sm">🛡️ Weka Ulinzi</button>
@@ -427,22 +420,21 @@ export default function AdminCommandCenter() {
                 </div>
               ))}
             </div>
-            {/* ONGEZO 6: Kadi 2 mpya tu kwenye Overview - zilizopo hazijaguswa */}
             <div className="grid md:grid-cols-2 gap-3 mt-3">
               <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
                 <p className="text-3xl font-bold text-amber-400">{pendingProtection}</p>
-                <p className="text-xs text-gray-400 mt-1">Maombi ya Ulinzi wa Email - Pending</p>
+                <p className="text-xs text-gray-400 mt-1">Maombi ya Ulinzi wa Email - Pending (Admin anaruhusu)</p>
                 <button onClick={() => setTab("protection")} className="mt-3 bg-amber-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Maombi</button>
               </div>
-              <div className="bg-zinc-900 border border-red-800 rounded-2xl p-4">
-                <p className="text-3xl font-bold text-red-400">{alerts.length}</p>
-                <p className="text-xs text-gray-400 mt-1">Alerts</p>
-                <button onClick={() => setTab("alerts")} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Alerts</button>
+              <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4">
+                <p className="text-3xl font-bold text-green-400">{systemAlerts}</p>
+                <p className="text-xs text-gray-400 mt-1">Alerts za Mfumo (source = system) - Admin anaangalia tu</p>
+                <button onClick={() => setTab("alerts")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Alerts za Mfumo</button>
               </div>
             </div>
             <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
               <h2 className="font-bold">🛡️ Weka Ulinzi - Active Securing</h2>
-              <p className="text-sm text-gray-400 mt-1">Linda Email na Namba yako. Alert inatumwa ndani ya App + Email nje. Ulinzi uliowashwa: {protectedList.length}</p>
+              <p className="text-sm text-gray-400 mt-1">Linda Email na Namba yako. Alert inatumwa na Mfumo wenyewe ndani ya App + Email ya Dharura nje. Ulinzi uliowashwa: {protectedList.length}</p>
               <button onClick={() => (window.location.href = "/weka-ulinzi")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Weka Ulinzi</button>
               <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
                 {protectedList.slice(0, 5).map((p) => (
@@ -624,12 +616,12 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
-        {/* ONGEZO 7: Tab mpya - Ulinzi wa Email - Mteja anajituma ombi, Admin anaruhusu */}
+        {/* UKWELI: Tab ya Ulinzi - Admin anaruhusu TU, baada ya hapo Mfumo unafanya kazi AUTO */}
         {tab === "protection" && (
           <div className="mt-4 space-y-3">
             <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
               <h2 className="font-bold">🛡️ Maombi ya Ulinzi wa Email</h2>
-              <p className="text-sm text-gray-400 mt-1">Mteja anajituma ombi mwenyewe kutoka App - anachagua emails anazotaka zilindwe. Wewe unaruhusu / unakataa hapa. Payment haijaguswa.</p>
+              <p className="text-sm text-gray-400 mt-1">Mteja anajituma ombi mwenyewe. Wewe unaruhusu tu. Baada ya kukubali, Mfumo unafanya kazi AUTO - wewe unaangalia tu.</p>
               <p className="text-sm text-amber-300 mt-2">Pending: {pendingProtection} • Jumla: {protectionRequests.length} • Active: {protectedList.length}</p>
             </div>
             {protectionRequests.length === 0 && <p className="text-sm text-gray-500">Hakuna maombi bado. Mteja akituma ombi, litaonekana hapa.</p>}
@@ -641,32 +633,31 @@ export default function AdminCommandCenter() {
                 <p className="text-sm text-gray-400">Status: {req.status || "pending"} • Muda: {formatTime(req.createdAt)}</p>
                 {req.status === "pending" && (
                   <div className="flex gap-2 mt-3">
-                    <button onClick={() => void approveProtectionRequest(req)} className="bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">✅ Kubali - Ruhusu Ulinzi</button>
+                    <button onClick={() => void approveProtectionRequest(req)} className="bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">✅ Kubali - Washa Auto Protection</button>
                     <button onClick={() => void rejectProtectionRequest(req)} className="bg-red-700 px-4 py-2 rounded-xl text-sm font-bold">❌ Kataa</button>
                   </div>
                 )}
-                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">✅ Imekubaliwa - Ulinzi ni Active</p>}
+                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">✅ Imekubaliwa - Sasa Mfumo unafanya kazi AUTO, Admin anaangalia tu</p>}
                 {req.status === "rejected" && <p className="text-sm text-red-400 font-bold mt-2">❌ Imekataliwa</p>}
               </div>
             ))}
           </div>
         )}
 
-        {/* ONGEZO 8: Tab mpya - Alerts + Button ya kutuma Alert */}
+        {/* UKWELI: Tab ya Alerts - Admin anaangalia TU. Hakuna fomu ya kutuma. Alerts zinatengenezwa na Mfumo (autoProtection.ts) kwenye Login. */}
         {tab === "alerts" && (
           <div className="mt-4 space-y-3">
-            <div className="bg-zinc-900 border border-red-800 rounded-2xl p-4">
-              <h2 className="font-bold">🔔 Tuma Alert Mpya</h2>
-              <input value={alertTitle} onChange={(e) => setAlertTitle(e.target.value)} placeholder="Kichwa cha Alert - mfano: Simu imepatikana" className="w-full p-3 mt-3 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
-              <textarea value={alertMessage} onChange={(e) => setAlertMessage(e.target.value)} placeholder="Ujumbe wa Alert..." rows={3} className="w-full p-3 mt-2 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
-              <button onClick={() => void sendAdminAlert()} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">📢 Tuma Alert</button>
+            <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4">
+              <h2 className="font-bold">🤖 Auto Alerts - Mfumo unafanya kazi</h2>
+              <p className="text-sm text-gray-400 mt-1">Admin hatumi Alert hapa. Alerts hizi zinatengenezwa na Mfumo wenyewe kila tukio la usalama linapotokea (kifaa kipya / eneo jipya / majaribio mengi) baada ya wewe kukubali ombi la Ulinzi. Wewe unaangalia tu.</p>
+              <p className="text-sm text-green-400 mt-2">Alerts za Mfumo: {systemAlerts} • Zote: {alerts.length}</p>
             </div>
-            {alerts.length === 0 && <p className="text-sm text-gray-500">Hakuna alerts bado.</p>}
+            {alerts.length === 0 && <p className="text-sm text-gray-500">Hakuna alerts bado. Tukio likitokea kwa user mwenye Ulinzi ACTIVE, Alert ya Mfumo itaonekana hapa LIVE.</p>}
             {alerts.map((a) => (
               <div key={a.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                 <p className="font-bold text-red-400">{a.title || "Alert"}</p>
                 <p className="text-sm text-gray-300 whitespace-pre-wrap mt-1">{a.message || ""}</p>
-                <p className="text-xs text-gray-500 mt-2">User: {a.userName || a.userId || "admin"} • Email: {a.toEmail || "-"} • Aina: {a.dangerType || a.type || "-"} • Mahali: {a.location || "-"} • Kifaa: {a.device || "-"}</p>
+                <p className="text-xs text-gray-500 mt-2">Imetumwa na: {a.sender || a.source === "system" ? "SimuSalama System" : "Mfumo"} • User: {a.userName || a.userId || "-"} • Kwa Email ya Dharura: {a.toEmail || "-"} • Aina: {a.dangerType || a.type || "-"} • Mahali: {a.location || "-"}</p>
                 <p className="text-xs text-gray-500">Muda: {formatTime(a.createdAt)}</p>
               </div>
             ))}
