@@ -46,20 +46,20 @@ export default function ReportFound() {
           finderPhone: phone.trim(),
           finderId: user.uid,
         });
-        // Mtaarifu mwenye simu
-        await addDoc(collection(db, "notifications"), {
+        // Mmiliki apokee arifa ya ndani na status ya email iliyo sahihi.
+        const notificationRef = await addDoc(collection(db, "notifications"), {
           userId: ownerData.userId,
           title: "Simu Yako Imepatikana!",
           message: `Simu yako imepatikana ${place.trim()}. Mpigie aliyeikuta: ${phone.trim()}`,
           type: "found",
           phoneId: phoneDoc.id,
           read: false,
+          emailDeliveryStatus: ownerData.userEmail ? "pending" : "not_configured",
           createdAt: serverTimestamp(),
         });
-        // EMAIL AUTOMATIC - IMEONGEZWA - kwa mwenye simu halisi tu
-        try {
-          if (ownerData.userEmail) {
-            await sendFoundEmail({
+        if (ownerData.userEmail) {
+          try {
+            const emailResult = await sendFoundEmail({
               to_name: ownerData.ownerName || ownerData.userEmail,
               to_email: ownerData.userEmail,
               phone_model: ownerData.phoneModel || `${ownerData.brand || ""} ${ownerData.model || ""}`.trim() || "Simu yako",
@@ -68,9 +68,17 @@ export default function ReportFound() {
               finder_contact: phone.trim(),
               location: place.trim(),
             });
+            await updateDoc(notificationRef, {
+              emailDeliveryStatus: emailResult.success ? "sent" : "failed",
+              emailDeliveryCheckedAt: serverTimestamp(),
+            });
+          } catch (emailError) {
+            console.log("Email imeshindwa lakini ripoti imeshahifadhiwa", emailError);
+            await updateDoc(notificationRef, {
+              emailDeliveryStatus: "failed",
+              emailDeliveryCheckedAt: serverTimestamp(),
+            }).catch(() => undefined);
           }
-        } catch (emailError) {
-          console.log("Email imeshindwa lakini ripoti imeshahifadhiwa", emailError);
         }
       } else {
         // Simu haijaripotiwa kupotea - iingize kama iliyopatikana
