@@ -1,1 +1,110 @@
 @import "tailwindcss";
+
+/* SIMU YANGU — responsive product styling (presentation only; app logic untouched) */
+:root {
+  color-scheme: light;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+html { min-width: 320px; background: #f4f7fb; }
+body { margin: 0; min-width: 320px; }
+button, input, select, textarea { font: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(56, 189, 248, .7);
+  outline-offset: 2px;
+}
+.simu-admin-shell {
+  min-height: 100vh;
+  padding: clamp(14px, 2.4vw, 30px);
+  color: #e8eefb;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(37, 99, 235, .19), transparent 34rem),
+    radial-gradient(ellipse at 95% 8%, rgba(14, 165, 233, .12), transparent 30rem),
+    #080f1d;
+}
+.simu-admin-shell > div { max-width: 1480px; }
+.simu-admin-shell h1 { letter-spacing: -.035em; line-height: 1.15; }
+.simu-admin-shell h2, .simu-admin-shell h3 { letter-spacing: -.02em; }
+.simu-admin-shell button {
+  min-height: 38px;
+  transition: transform .16s ease, filter .16s ease, border-color .16s ease, background-color .16s ease;
+}
+.simu-admin-shell button:hover { filter: brightness(1.12); }
+.simu-admin-shell button:active { transform: translateY(1px); }
+.simu-admin-shell > div > .flex:first-child {
+  gap: 16px;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(20, 34, 58, .96), rgba(12, 22, 40, .96));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .2);
+}
+.simu-admin-shell > div > .flex:first-child h1 { font-size: clamp(1.25rem, 2.4vw, 2rem); }
+.simu-admin-shell > div > .flex:first-child p { line-height: 1.5; overflow-wrap: anywhere; }
+.simu-admin-shell > div > .flex:first-child > .flex { flex-wrap: wrap; }
+.simu-admin-shell > div > .flex:nth-child(2) {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, .15);
+  border-radius: 16px;
+  background: rgba(10, 19, 34, .92);
+  backdrop-filter: blur(16px);
+  scrollbar-width: thin;
+}
+.simu-admin-shell > div > .flex:nth-child(2) button {
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 11px;
+  padding: 9px 14px;
+}
+.simu-admin-shell .bg-zinc-900 {
+  background: linear-gradient(145deg, #142239, #101b2d);
+  border-color: rgba(148, 163, 184, .17);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .13);
+}
+.simu-admin-shell .bg-zinc-950 { background: #0a1424; }
+.simu-admin-shell .border-zinc-800 { border-color: rgba(148, 163, 184, .17); }
+.simu-admin-shell input, .simu-admin-shell select, .simu-admin-shell textarea {
+  color: #f1f5f9;
+  background: #0a1424;
+  border-color: rgba(148, 163, 184, .28);
+  border-radius: 11px;
+}
+.simu-admin-shell input::placeholder, .simu-admin-shell textarea::placeholder { color: #8291a8; }
+.simu-admin-shell .rounded-2xl { border-radius: 18px; }
+.simu-admin-shell .rounded-xl { border-radius: 12px; }
+.simu-admin-shell .leaflet-container { z-index: 0; border-radius: 14px; }
+.simu-admin-shell a { overflow-wrap: anywhere; }
+.simu-user-dashboard {
+  min-height: 100vh;
+  color: #17243b;
+  background:
+    radial-gradient(ellipse at 5% 0%, rgba(37, 99, 235, .10), transparent 28rem),
+    #f4f7fb;
+}
+.simu-user-dashboard > div { max-width: 1080px; }
+.simu-user-dashboard article, .simu-user-dashboard section, .simu-user-dashboard .grid > div {
+  border: 1px solid #e3eaf4;
+  box-shadow: 0 8px 24px rgba(15, 35, 70, .055);
+}
+.simu-user-dashboard button { min-height: 40px; transition: filter .16s ease, transform .16s ease; }
+.simu-user-dashboard button:hover { filter: brightness(.97); }
+.simu-user-dashboard button:active { transform: translateY(1px); }
+.simu-user-dashboard h1 { letter-spacing: -.035em; }
+@media (max-width: 640px) {
+  .simu-admin-shell { padding: 12px; }
+  .simu-admin-shell > div > .flex:first-child { align-items: flex-start; flex-direction: column; }
+  .simu-admin-shell > div > .flex:first-child > .flex { width: 100%; }
+  .simu-admin-shell > div > .flex:first-child > .flex button { flex: 1 1 auto; }
+  .simu-admin-shell > div > .flex:nth-child(2) { top: 4px; margin-inline: -2px; }
+  .simu-admin-shell .grid { min-width: 0; }
+  .simu-admin-shell .grid > * { min-width: 0; }
+  .simu-user-dashboard { padding: 12px; }
+  .simu-user-dashboard .grid { gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .simu-admin-shell *, .simu-user-dashboard * { transition: none !important; scroll-behavior: auto !important; }
+}
