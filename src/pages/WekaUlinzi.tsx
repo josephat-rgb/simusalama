@@ -73,7 +73,7 @@ export default function WekaUlinzi() {
         <h2>Weka Ulinzi - Active Securing</h2>
         <div style={{ background: "#dcfce7", padding: 12, borderRadius: 8, marginBottom: 12, border: "1px solid #16a34a" }}>
           <b>✅ Ulinzi ACTIVE - Mfumo unafanya kazi AUTO</b>
-          <p style={{ fontSize: 13, margin: "6px 0" }}>Mfumo umekubali ombi lako. Kuanzia sasa, Mfumo wenyewe utakutumia Alert ndani ya App + Email kwa {activeInfo?.emailDharura || activeInfo?.emergencyEmail || emailDharura || "Email ya Dharura"} tukio la usalama likitokea (kifaa kipya / eneo jipya / majaribio mengi). Huna haja ya kubonyeza chochote tena.</p>
+          <p style={{ fontSize: 13, margin: "6px 0" }}>Mfumo umekubali ombi lako. Kuanzia sasa, Mfumo utarekodi tahadhari ndani ya App na kujaribu kutuma Email kwa {activeInfo?.emailDharura || activeInfo?.emergencyEmail || emailDharura || "Email ya Dharura"} tukio la usalama likitokea (kifaa kipya / eneo jipya / majaribio mengi). Huna haja ya kubonyeza chochote tena.</p>
         </div>
         <p><b>Email inayolindwa:</b> {activeInfo?.emailKulindwa || activeInfo?.emailsToProtect?.join(", ") || "-"}</p>
         <p><b>Namba inayolindwa:</b> {activeInfo?.nambaKulindwa || "-"}</p>
@@ -89,7 +89,7 @@ export default function WekaUlinzi() {
   return (
     <div style={{ padding: 16, maxWidth: 500, margin: "0 auto", paddingBottom: 80 }}>
       <h2>Weka Ulinzi - Active Securing</h2>
-      <p>Linda Email na Namba yako dhidi ya Hackers. Ukiona hatari, utapata Alert ndani ya App NA Email nje ya mfumo - kutoka kwa Mfumo wenyewe.</p>
+      <p>Linda Email na Namba yako dhidi ya vitisho. Mfumo unaweza kurekodi tahadhari ndani ya App na kujaribu kutuma Email kulingana na usanidi uliopo. SMS bado haijawashwa; itaunganishwa baada ya kuweka API key salama ya mtoa huduma.</p>
 
       <div style={{ background: "#fef3c7", padding: 12, borderRadius: 8, marginBottom: 12, border: "1px solid #f59e0b" }}>
         <b>🔒 Mfumo Unahakiki Ulinzi Wako</b>
@@ -117,7 +117,7 @@ export default function WekaUlinzi() {
       </button>
 
       <p>{msg}</p>
-      <p style={{ fontSize: 12, opacity: 0.7 }}>Free: Email 1 + Namba 1, Alert za ndani + Email nje. Premium: Email 3 + Namba 3, Alert za SMS + Email nje ya mfumo.</p>
+      <p style={{ fontSize: 12, opacity: 0.7 }}>Free: Email 1 + Namba 1. Premium: Email 3 + Namba 3. Uwasilishaji wa SMS haujawezeshwa bado; hautatumwa hadi huduma ya SMS iunganishwe na kuthibitishwa.</p>
       <button onClick={() => (window.location.href = "/dashboard")} style={{ padding: 10, width: "100%", background: "#eee", border: 0, borderRadius: 8, marginTop: 10 }}>
         Rudi Dashboard
       </button>
