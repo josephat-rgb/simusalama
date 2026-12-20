@@ -98,5 +98,5 @@ export async function notifySecurityEvent(
   // 7. NJE - Kama user kaunganisha Gmail (ConnectGmail), tuna token tayari - itatumika baadaye
   // Kwa sasa EmailJS ndiyo inayotuma, Gmail token inabaki kwenye localStorage kwa hatua inayofuata
 
-  return { sent: true, email: emailStatus, plan: "access_open" };
+  return { sent: true, email: emailStatus };
 }
