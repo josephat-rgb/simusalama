@@ -1,7 +1,6 @@
 // src/lib/notify.ts - MFUMO MMOJA: Ndani + Nje + Admin Copy
-import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
-import { getVerifiedUserPlan } from "./userPlan";
 import emailjs from "@emailjs/browser";
 
 const EMAILJS_SERVICE = "service_b9hqnt4";
@@ -30,22 +29,7 @@ export async function notifySecurityEvent(
   // 1. Kama user amezima alerts - stop kabisa, hata ndani hatutumi
   if (profile.securityAlertsOn === false) return { sent: false, reason: "alerts_off" };
 
-  // 2. Kama ni FREE na leo tayari ametumiwa 3 - stop
-  const plan = await getVerifiedUserPlan(userId, profile);
-  const notifications = await getDocs(query(collection(db, "notifications"), where("userId", "==", userId)));
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const todaySecurityCount = notifications.docs.filter((n) => {
-    const data = n.data();
-    const createdAt = data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || 0);
-    return data.type === "security"
-      && data.recipientRole !== "admin"
-      && !Number.isNaN(createdAt.getTime())
-      && createdAt >= todayStart;
-  }).length;
-
-  if (plan === "free" && todaySecurityCount >= 3) return { sent: false, reason: "free_limit" };
-
+  // Payment imezimwa kwa sasa: arifa za usalama hazizuiwi kwa quota ya Free.
   // 3. NDANI - Andika notification ya User
   const event = {
     type: "security",
@@ -114,5 +98,5 @@ export async function notifySecurityEvent(
   // 7. NJE - Kama user kaunganisha Gmail (ConnectGmail), tuna token tayari - itatumika baadaye
   // Kwa sasa EmailJS ndiyo inayotuma, Gmail token inabaki kwenye localStorage kwa hatua inayofuata
 
-  return { sent: true, email: emailStatus, plan };
+  return { sent: true, email: emailStatus, plan: "access_open" };
 }
