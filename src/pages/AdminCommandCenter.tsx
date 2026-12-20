@@ -740,7 +740,8 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
     // Subscribe only when the admin opens this history panel.
     const historyQuery = query(collection(db, "locationHistory"), where("phoneId", "==", phoneId));
     return onSnapshot(historyQuery, (snapshot) => {
-      const rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      const rows: Array<{ id: string; createdAt?: unknown; capturedAt?: unknown }> =
+        snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
       rows.sort((a, b) => createdAtMillis(b.createdAt || b.capturedAt) - createdAtMillis(a.createdAt || a.capturedAt));
       setPoints(rows.slice(0, 20));
       setError("");
