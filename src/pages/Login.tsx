@@ -34,24 +34,26 @@ async function recordLoginSecurityEvents(user: any) {
   const events: Array<() => Promise<void>> = [];
 
   if (knownDevices.length > 0 && !knownDevices.includes(deviceId)) {
-    events.push(() => notifySecurityEvent(
+    // REKEBISHO 1: Line 37 - tumia async wrapper ili irudishe void, sio {sent}
+    events.push(async () => { await notifySecurityEvent(
       user.uid,
       profile,
       "Kuingia kutoka kifaa kipya",
       "Akaunti yako imeingia kutoka kifaa ambacho hakijawahi kutumika kwenye akaunti hii.",
-    ));
+    ); });
   }
 
   const failuresKey = `${FAILED_LOGIN_KEY}${(user.email || "").toLowerCase()}`;
   const attempts: number[] = JSON.parse(localStorage.getItem(failuresKey) || "[]");
   const recentAttempts = attempts.filter((time) => time >= Date.now() - 10 * 60 * 1000);
   if (recentAttempts.length >= 5) {
-    events.push(() => notifySecurityEvent(
+    // REKEBISHO 2: Line 49 - hapa pia
+    events.push(async () => { await notifySecurityEvent(
       user.uid,
       profile,
       "Majaribio mengi ya kuingia",
       `Majaribio ${recentAttempts.length} yasiyofanikiwa yalionekana ndani ya dakika 10.`,
-    ));
+    ); });
   }
   localStorage.removeItem(failuresKey);
 
@@ -74,12 +76,13 @@ async function recordLoginSecurityEvents(user: any) {
     && (Math.abs(loginCoordinates.latitude - profile.lastLoginLatitude) > 0.1
       || Math.abs(loginCoordinates.longitude - profile.lastLoginLongitude) > 0.1);
   if (isNewLocation) {
-    events.push(() => notifySecurityEvent(
+    // REKEBISHO 3: Line 77 - hapa pia
+    events.push(async () => { await notifySecurityEvent(
       user.uid,
       profile,
       "Kuingia kutoka eneo jipya",
       "Akaunti yako imeingia kutoka eneo tofauti na login ya awali. Eneo halisi halijaambatanishwa na tahadhari.",
-    ));
+    ); });
   }
 
   await setDoc(profileRef, {
@@ -123,7 +126,6 @@ export default function Login() {
     try {
       if (isNew) {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        // Jina lihifadhiwe kwenye Auth pia - zamani lilikuwa kwenye Firestore tu, Profile ilikuwa tupu
         await updateProfile(cred.user, { displayName: name.trim() });
         await setDoc(doc(db, "users", cred.user.uid), {
           name: name.trim(), email: email.trim(), phone,
@@ -137,7 +139,6 @@ export default function Login() {
         else window.location.href = "/dashboard";
       } else {
         const userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
-        // Angalia kama amefungiwa
         const snap = await getDoc(doc(db, "users", userCred.user.uid));
         if (snap.exists() && snap.data().blocked) {
           await auth.signOut();
@@ -148,7 +149,6 @@ export default function Login() {
         await recordLoginSecurityEvents(userCred.user).catch((securityError) => {
           console.error("Security event recording failed", securityError);
         });
-        // Kama ni Admin, mpeleke Admin Dashboard
         if (userCred.user.email === ADMIN_EMAIL) {
           window.location.href = "/admin";
         } else {
