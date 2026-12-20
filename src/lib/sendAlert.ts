@@ -1,9 +1,17 @@
+// src/lib/sendAlert.ts - MFUMO MMOJA KAMILI: Ndani + Nje + Admin + Kikomo
 import emailjs from "@emailjs/browser";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { db } from "../firebase";
+import { getVerifiedUserPlan } from "./userPlan";
 
+const EMAILJS_SERVICE = "service_b9hqnt4";
+const EMAILJS_TEMPLATE = "template_jqn8uhe";
+const EMAILJS_PUBLIC_KEY = "BaCQoze6b1hqXdAM1";
+
+// Hii ndiyo kuu - itumie kila mahali badala ya notifySecurityEvent ya zamani
 export async function sendRealAlert(data: {
   userId?: string;
+  profile?: Record<string, any>;
   type?: string;
   title: string;
   message: string;
@@ -14,59 +22,112 @@ export async function sendRealAlert(data: {
   location?: string;
   device?: string;
 }) {
-  // 1. Alert ndani ya App - inahifadhiwa kwa user husika
-  try {
-    await addDoc(collection(db, "alerts"), {
-      userId: data.userId || "unknown",
-      type: data.type || "protection",
-      title: data.title,
-      message: data.message,
-      toEmail: data.toEmail,
-      toPhone: data.toPhone || "",
-      userName: data.userName || "",
-      dangerType: data.dangerType || "",
-      location: data.location || "",
-      device: data.device || "",
-      createdAt: serverTimestamp(),
-      read: false,
-    });
-  } catch (e) {
-    console.log("Alert ndani imeshindikana", e);
+  const userId = data.userId || "unknown";
+  const profile = data.profile || {};
+  const userName = data.userName || profile.name || "";
+  const toEmail = data.toEmail || profile.email || profile.emergencyEmail || "";
+  const toPhone = data.toPhone || profile.phone || profile.emergencyPhone || "";
+
+  // 1. KAMA USER AMEZIMA ALERTS - STOP KABISA
+  if (profile.securityAlertsOn === false) {
+    return { sent: false, reason: "alerts_off", email: "skipped" };
   }
 
-  // 2. Email nje - ujumbe unabadilika kwa kila user / kila hatari
-  // Template ni ganda tu, {{message}} ndiyo inabadilika
-  const personalizedMessage = data.userName
-    ? `Habari ${data.userName},\n\n${data.message}\n\nMahali: ${data.location || "Haijulikani"}\nKifaa: ${data.device || "Haijulikani"}\nMuda: ${new Date().toLocaleString("sw-TZ")}\n\nKama sio wewe, fungua App na zuia mara moja.`
+  // 2. KAMA NI FREE NA LEO TAYARI AMETUMIWA 3 - STOP
+  if (userId !== "unknown") {
+    const plan = await getVerifiedUserPlan(userId, profile);
+    const snap = await getDocs(query(collection(db, "notifications"), where("userId", "==", userId)));
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayCount = snap.docs.filter((d) => {
+      const v = d.data();
+      const createdAt = v.createdAt?.toDate ? v.createdAt.toDate() : new Date(v.createdAt || 0);
+      return v.type === "security" && v.recipientRole !== "admin" && !Number.isNaN(createdAt.getTime()) && createdAt >= todayStart;
+    }).length;
+    if (plan === "free" && todayCount >= 3) {
+      return { sent: false, reason: "free_limit", email: "skipped" };
+    }
+  }
+
+  // 3. MESSAGE YA KILA USER - PERSONALIZED, SIO ULE ULE
+  const personalizedMessage = userName
+    ? `Habari ${userName},\n\n${data.message}\n\nMahali: ${data.location || "Haijulikani"}\nKifaa: ${data.device || "Haijulikani"}\nMuda: ${new Date().toLocaleString("sw-TZ")}\n\nKama sio wewe, fungua App na zuia mara moja.`
     : data.message;
 
+  const base = {
+    userId,
+    type: data.type || "danger",
+    title: data.title,
+    message: personalizedMessage,
+    toEmail,
+    toPhone,
+    userName,
+    dangerType: data.dangerType || "",
+    location: data.location || "",
+    device: data.device || "",
+    createdAt: serverTimestamp(),
+    read: false,
+  };
+
+  // 4. NDANI - Andika kwenye alerts (historia ya user)
   try {
-    await emailjs.send(
-      "service_b9hqnt4",
-      "template_jqn8uhe",
-      {
-        to_email: data.toEmail,
-        title: data.title,
-        message: personalizedMessage,
-        name: data.userName || "Mtumiaji",
-      },
-      "BaCQoze6b1hqXdAM1"
-    );
-    return { email: "sent" };
-  } catch (e) {
-    console.log("EmailJS imeshindikana", e);
-    return { email: "failed" };
+    await addDoc(collection(db, "alerts"), { ...base, type: data.type || "protection" });
+  } catch (e) { console.log("Alerts ndani imeshindikana", e); }
+
+  // 5. NDANI - Andika kwenye notifications ya user
+  try {
+    await addDoc(collection(db, "notifications"), { ...base, type: "security" });
+  } catch (e) { console.log("Notifications ndani imeshindikana", e); }
+
+  // 6. NDANI - Copy kwa Admin ili ajue
+  try {
+    await addDoc(collection(db, "notifications"), {
+      ...base,
+      type: "security",
+      recipientRole: "admin",
+      ownerId: userId,
+      title: `Tahadhari ya usalama: ${userName || toEmail || "Mtumiaji"}`,
+    });
+  } catch (e) { console.log("Admin copy imeshindikana", e); }
+
+  // 7. NJE - Tuma Email HALISI kupitia EmailJS
+  let emailStatus = "skipped";
+  if (toEmail) {
+    try {
+      await emailjs.send(
+        EMAILJS_SERVICE,
+        EMAILJS_TEMPLATE,
+        { to_email: toEmail, title: data.title, message: personalizedMessage, name: userName || "Mtumiaji" },
+        EMAILJS_PUBLIC_KEY
+      );
+      emailStatus = "sent";
+    } catch (e) {
+      console.log("EmailJS imeshindikana", e);
+      emailStatus = "failed";
+    }
   }
+
+  // 8. NJE - Gmail Token (ConnectGmail) - iko tayari kwa hatua inayofuata
+  // Kama user kaunganisha Gmail, token iko kwenye localStorage: gmail_token
+  // Kwa sasa EmailJS ndiyo inayotuma, Gmail itatumika kutuma kutoka Gmail ya user mwenyewe baadaye
+  const gmailConnected = typeof localStorage !== "undefined" && !!localStorage.getItem("gmail_token");
+
+  // 9. NJE - SMS - bado haijaunganishwa, inarudi skipped ili ujue
+  // Ili SMS ifanye kazi, tunahitaji Africa's Talking API Key kwenye Vercel Env
+
+  return { sent: true, email: emailStatus, gmailConnected, sms: "skipped - bado haijaunganishwa" };
 }
 
-// Hii ndiyo ya Detector - mfumo ukishadetect hatari, inamtumia user husika automatic
+// Hii ndiyo ya Detector - detector ikishadetect hatari, inaita hii automatic
 export async function sendDangerAlert(data: {
   userId: string;
+  profile?: Record<string, any>;
   toEmail: string;
   userName: string;
   dangerType: string;
   location?: string;
   device?: string;
+  toPhone?: string;
 }) {
   let title = "";
   let message = "";
@@ -87,10 +148,12 @@ export async function sendDangerAlert(data: {
 
   return sendRealAlert({
     userId: data.userId,
+    profile: data.profile,
     type: "danger",
     title,
     message,
     toEmail: data.toEmail,
+    toPhone: data.toPhone,
     userName: data.userName,
     dangerType: data.dangerType,
     location: data.location,
