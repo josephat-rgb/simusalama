@@ -5,23 +5,74 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    function isSystem() {
       return signedIn() && request.auth.token.email == "jacobsilondwa10@gmail.com";
     }
 
-    match /lostPhones/{phoneId} {
-      allow read: if signedIn();
-      allow create: if isAdmin() || (
-        signedIn()
-        && (request.resource.data.userId == request.auth.uid || request.resource.data.ownerId == request.auth.uid)
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function ownsDocument() {
+      return signedIn()
+        && (
+          resource.data.get("userId", "") == request.auth.uid
+          || resource.data.get("ownerId", "") == request.auth.uid
+        );
+    }
+
+    function ownsNewDocument() {
+      return signedIn()
+        && (
+          request.resource.data.get("userId", "") == request.auth.uid
+          || request.resource.data.get("ownerId", "") == request.auth.uid
+        );
+    }
+
+    match /users/{userId} {
+      allow read: if isSystem() || isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.get("plan", "free") == "free"
+        && request.resource.data.get("paymentStatus", "pending") == "pending";
+      allow update: if isSystem() || (
+        isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(["plan", "paymentStatus"])
       );
-      allow update: if isAdmin() || (
+      allow delete: if isSystem();
+    }
+
+    match /phones/{phoneId} {
+      allow read: if isSystem() || ownsDocument();
+      allow create: if isSystem() || (
         signedIn()
-        && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+      );
+      allow update: if isSystem() || (
+        ownsDocument()
         && request.resource.data.get("userId", "") == resource.data.get("userId", "")
         && request.resource.data.get("ownerId", "") == resource.data.get("ownerId", "")
-        && (request.resource.data.get("trackingStatus", "") != "active" || resource.data.get("trackingStatus", "") == "active")
-        && (request.resource.data.get("status", "") != "tracking" || resource.data.get("status", "") == "tracking")
+        && (request.resource.data.get("trackingStatus", "") != "active"
+          || resource.data.get("trackingStatus", "") == "active")
+        && (request.resource.data.get("status", "") != "tracking"
+          || resource.data.get("status", "") == "tracking")
+      );
+      allow delete: if isSystem() || ownsDocument();
+    }
+
+    match /lostPhones/{phoneId} {
+      // Authenticated users can read lost-phone reports to support the find/report flow.
+      allow read: if signedIn();
+      allow create: if isSystem() || ownsNewDocument();
+      allow update: if isSystem() || (
+        ownsDocument()
+        && request.resource.data.get("userId", "") == resource.data.get("userId", "")
+        && request.resource.data.get("ownerId", "") == resource.data.get("ownerId", "")
+        && (request.resource.data.get("trackingStatus", "") != "active"
+          || resource.data.get("trackingStatus", "") == "active")
+        && (request.resource.data.get("status", "") != "tracking"
+          || resource.data.get("status", "") == "tracking")
       ) || (
         signedIn()
         && resource.data.get("status", "") != "found"
@@ -33,56 +84,55 @@ service cloud.firestore {
           "status", "foundAt", "foundLocation", "finderPhone", "finderId"
         ])
       );
-      allow delete: if isAdmin() || (
-        signedIn() && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
-      );
+      allow delete: if isSystem() || ownsDocument();
     }
 
-    match /users/{userId} {
-      allow read: if isAdmin() || (signedIn() && userId == request.auth.uid);
-      allow create: if isAdmin() || (
-        signedIn()
-        && userId == request.auth.uid
-        && request.resource.data.plan == "free"
-        && request.resource.data.paymentStatus == "pending"
-      );
-      allow update: if isAdmin() || (
-        signedIn()
-        && userId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["plan", "paymentStatus"])
-      );
-      allow delete: if isAdmin();
+    match /foundPhones/{phoneId} {
+      allow read: if signedIn();
+      // Keep writes admin-only until a trusted found-phone reporting flow is implemented.
+      allow create, update, delete: if isSystem();
     }
 
     match /blockedShops/{shopId} {
       allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isSystem();
     }
 
-    match /live_locations/{userId} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && userId == request.auth.uid;
-      allow delete: if isAdmin();
+    match /protectionRequests/{requestId} {
+      allow read: if isSystem() || ownsDocument();
+      allow create: if ownsNewDocument();
+      allow update, delete: if isSystem();
+    }
+
+    match /protectedAccounts/{accountId} {
+      allow read: if isSystem() || ownsDocument();
+      // Official protection activation remains an admin-controlled action.
+      allow create, update, delete: if isSystem();
+    }
+
+    match /protectedContacts/{contactId} {
+      allow read: if isSystem() || ownsDocument();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if isSystem() || (
+        ownsDocument()
+        && request.resource.data.userId == resource.data.userId
+      );
+      allow delete: if isSystem() || ownsDocument();
+    }
+
+    match /alerts/{alertId} {
+      allow read: if isSystem() || ownsDocument();
+      allow create: if isSystem() || ownsNewDocument();
+      allow update: if isSystem() || ownsDocument();
+      allow delete: if isSystem();
     }
 
     match /notifications/{notificationId} {
-      allow read: if signedIn()
-        && (isAdmin() || resource.data.userId == request.auth.uid);
-      allow update: if isAdmin() || (
-        signedIn()
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "isRead"])
-      ) || (
-        signedIn()
-        && resource.data.get("type", "") == "found"
-        && resource.data.get("phoneId", "") is string
-        && exists(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId))
-        && get(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId)).data.get("finderId", "") == request.auth.uid
-        && get(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId)).data.get("status", "") == "found"
-        && request.resource.data.get("userId", "") == resource.data.get("userId", "")
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["emailDeliveryStatus", "emailDeliveryCheckedAt"])
+      allow read: if isSystem() || (
+        signedIn() && resource.data.get("userId", "") == request.auth.uid
       );
-      allow create: if isAdmin() || (
+      allow create: if isSystem() || (
         signedIn()
         && (
           request.resource.data.get("userId", "") == request.auth.uid
@@ -96,88 +146,63 @@ service cloud.firestore {
           )
         )
       );
+      allow update: if isSystem() || (
+        signedIn()
+        && resource.data.get("userId", "") == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "isRead"])
+      ) || (
+        signedIn()
+        && resource.data.get("type", "") == "found"
+        && resource.data.get("phoneId", "") is string
+        && exists(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId))
+        && get(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId)).data.get("finderId", "") == request.auth.uid
+        && get(/databases/$(database)/documents/lostPhones/$(resource.data.phoneId)).data.get("status", "") == "found"
+        && request.resource.data.get("userId", "") == resource.data.get("userId", "")
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "emailDeliveryStatus", "emailDeliveryCheckedAt"
+        ])
+      );
+      allow delete: if isSystem();
+    }
+
+    match /live_locations/{userId} {
+      allow read: if isSystem() || isOwner(userId);
+      allow create, update: if isSystem() || (
+        isOwner(userId)
+        && request.resource.data.get("userId", "") == request.auth.uid
+      );
+      allow delete: if isSystem();
+    }
+
+    match /locationHistory/{locationId} {
+      allow read: if isSystem() || ownsDocument();
+      allow create: if isSystem() || ownsNewDocument();
+      allow update, delete: if isSystem();
     }
 
     match /payments/{paymentId} {
-      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isAdmin() || (
+      allow read: if isSystem() || ownsDocument();
+      allow create: if isSystem() || (
         signedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == "pending"
       );
-      allow update, delete: if isAdmin();
+      allow update, delete: if isSystem();
     }
 
-    match /protectedContacts/{contactId} {
-      allow read: if isAdmin()
-        || (signedIn() && resource.data.userId == request.auth.uid);
-      allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid;
-      allow update: if isAdmin()
-        || (signedIn() && resource.data.userId == request.auth.uid
-          && request.resource.data.userId == resource.data.userId);
-      allow delete: if isAdmin()
-        || (signedIn() && resource.data.userId == request.auth.uid);
+    match /trackingRequests/{requestId} {
+      allow read: if isSystem() || ownsDocument();
+      allow create: if ownsNewDocument();
+      allow update, delete: if isSystem();
     }
 
-    match /alerts/{alertId} {
-      allow read: if isAdmin()
-        || (signedIn() && (resource.data.userId == request.auth.uid
-          || resource.data.ownerId == request.auth.uid));
-      allow create: if isAdmin()
-        || (signedIn() && (request.resource.data.userId == request.auth.uid
-          || request.resource.data.ownerId == request.auth.uid));
-      allow update: if isAdmin()
-        || (signedIn() && (resource.data.userId == request.auth.uid
-          || resource.data.ownerId == request.auth.uid));
-      allow delete: if isAdmin();
-    }
-
-    match /foundPhones/{phoneId} {
+    match /settings/{settingId} {
       allow read: if signedIn();
-      // Reserve writes for admin until a trusted found-phone reporting flow is implemented.
-      allow create, update, delete: if isAdmin();
-    }
-
-    match /phones/{phoneId} {
-      allow read: if signedIn()
-        && (isAdmin() || resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid);
-      allow create: if signedIn()
-        && (isAdmin() || (
-          request.resource.data.userId == request.auth.uid
-          && request.resource.data.ownerId == request.auth.uid
-        ));
-      allow update: if isAdmin() || (
-        signedIn()
-        && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
-        && request.resource.data.get("userId", "") == resource.data.get("userId", "")
-        && request.resource.data.get("ownerId", "") == resource.data.get("ownerId", "")
-        && (request.resource.data.get("trackingStatus", "") != "active" || resource.data.get("trackingStatus", "") == "active")
-        && (request.resource.data.get("status", "") != "tracking" || resource.data.get("status", "") == "tracking")
-      );
-      allow delete: if isAdmin() || (
-        signedIn() && (resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid)
-      );
-    }
-
-    match /locationHistory/{locationId} {
-      allow read: if signedIn()
-        && (isAdmin() || resource.data.get("userId", "") == request.auth.uid || resource.data.get("ownerId", "") == request.auth.uid);
-      allow create: if signedIn()
-        && (isAdmin() || (
-          request.resource.data.userId == request.auth.uid
-          && request.resource.data.ownerId == request.auth.uid
-        ));
-      allow update, delete: if isAdmin();
+      allow write: if isSystem();
     }
 
     match /{document=**} {
-      allow read, write: if isAdmin();
-    }
-
-    match /settings/{document=**} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
+      allow read, write: if isSystem();
     }
   }
 }
