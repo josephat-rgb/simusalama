@@ -117,12 +117,11 @@ export default function ProtectedContacts() {
 
   const emailCount = contacts.filter((c) => c.type === "email").length;
   const phoneCount = contacts.filter((c) => c.type === "phone").length;
-  const maxEmail = isPaid ? 5 : 1;
-  const maxPhone = isPaid ? 5 : 1;
-  const limitReached =
-    type === "email" ? emailCount >= maxEmail : phoneCount >= maxPhone;
-  // Sheria ya mwisho: Free = live check 3, Paid = live check 10 kila siku - Nje + Ndani kwa wote
-  const maxLiveChecks = isPaid ? 10 : 3;
+  // Payment haijawezeshwa kwa sasa: usajili wa protected contacts uko wazi.
+  // Hifadhi subscription data kwa matumizi ya baadaye bila kuweka kizuizi sasa.
+  const maxEmail = Number.POSITIVE_INFINITY;
+  const maxPhone = Number.POSITIVE_INFINITY;
+  const limitReached = false;
 
   async function saveContact() {
     setMsg("");
@@ -178,14 +177,13 @@ export default function ProtectedContacts() {
           updatedAt: serverTimestamp(),
         } as any);
 
-        // Notification ya kweli - NDANI + NJE
-        // Cloud Function itaisoma hii na kutuma Email halisi + SMS halisi automatic
-        // kwa contacts zote active, kulingana na live check
+        // Hifadhi tukio la kuongeza contact. Hili halithibitishi provider monitoring
+        // wala kutumwa kwa SMS/email; integrations rasmi zinahitajika.
         await addDoc(collection(db, "notifications"), {
           userId: user.uid,
           type: "protected_contact_added",
           title: "Protected Contact Mpya Imeongezwa",
-          message: `Umeongeza ${cleanLabel} (${cleanValue}) kama Protected Contact. Mfumo uta-access email na namba yako live, ukipata hatari utapata notification NDANI ya App na NJE kwenye Email / Namba halisi. Free: live check 3, Paid: live check 10 kila siku.`,
+          message: `Umeongeza ${cleanLabel} (${cleanValue}) kama Protected Contact. Contact imehifadhiwa kwa ajili ya ulinzi. Ufuatiliaji wa provider au telecom na utumaji wa SMS/email vitahitaji integration rasmi inayopatikana na kuidhinishwa.`,
           contactId: ref.id,
           contactType: type,
           contactValue: cleanValue,
@@ -195,7 +193,7 @@ export default function ProtectedContacts() {
           createdAt: serverTimestamp(),
         } as any);
 
-        setMsg("✅ Imeongezwa + Alert imetumwa NDANI na NJE");
+        setMsg("✅ Contact imehifadhiwa. Ufuatiliaji wa provider na alerts za nje hutegemea integrations rasmi.");
       }
       setValue("");
       setLabel("");
@@ -246,20 +244,16 @@ export default function ProtectedContacts() {
     <div className="min-h-screen bg-zinc-950 text-white p-4 max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold">Protected Contacts</h1>
       <p className="text-zinc-400 text-sm mt-1">
-        Mfumo una-access email na namba yako live, unahakikisha hakuna hatari.
-        Ukipata hatari, unapata notification NDANI ya App na NJE kwenye Email /
-        Namba halisi.
+        Hifadhi email na namba unazochagua kulinda. Usajili huu pekee hauupi SimuSalama
+        access ya Gmail au matukio ya mtandao wa simu; integrations rasmi zinahitajika.
       </p>
 
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3 mt-3 text-sm">
         <p>
-          Plan yako: <b>{isPaid ? "PAID" : "FREE"}</b> — Live checks:{" "}
-          <b>{maxLiveChecks} {isPaid ? "kila siku" : ""}</b>
+          Access ya sasa: <b>IMEFUNGULIWA</b> — malipo hayajawezeshwa
         </p>
         <p className="text-zinc-400 mt-1">
-          {isPaid
-            ? "Paid: live check 10 kila siku - Nje + Ndani."
-            : "Free: live check 3 - Nje + Ndani. Upgrade to Paid kupata 10 kila siku + 5 emails + 5 phones."}
+          Usajili wa contacts uko wazi kwa sasa. Email/SMS alerts ni mapendeleo ya delivery; si uthibitisho kwamba provider au kampuni ya simu inafuatiliwa live.
         </p>
       </div>
 
@@ -269,7 +263,7 @@ export default function ProtectedContacts() {
         </p>
         {limitReached && (
           <p className="text-red-400 text-sm mt-1">
-            Limit imefika kwa {type}. Upgrade to Paid au futa moja ya zamani.
+            Limit imefika kwa {type}.
           </p>
         )}
 
