@@ -382,27 +382,68 @@ export default function AdminCommandCenter() {
     { id: "iris", label: "Iris Admin" },
   ];
 
-  return (
-    <div className="simu-admin-shell min-h-screen bg-black text-white p-4">
-      <div className="max-w-7xl mx-auto">
-        <div className="simu-admin-hero flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
-            <p className="text-xs text-gray-400">{ADMIN_EMAIL} • LIVE - Admin anaangalia tu, Mfumo unafanya kazi</p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => (window.location.href = "/weka-ulinzi")} className="bg-green-600 px-4 py-2 rounded-xl font-bold text-sm">🛡️ Weka Ulinzi</button>
-            <button onClick={async () => { await signOut(auth); window.location.href = "/login"; }} className="bg-red-600 px-4 py-2 rounded-xl font-bold text-sm">Toka</button>
-          </div>
-        </div>
+  const tabIcons: Record<Tab, string> = {
+    overview: "▦", live: "⌖", cases: "▣", users: "♙", shops: "▤",
+    payments: "◇", protection: "⬡", alerts: "⚡", iris: "✦",
+  };
 
-        <div className="simu-admin-nav flex gap-2 mt-5 overflow-x-auto pb-2">
-          {tabs.map((item) => (
-            <button key={item.id} onClick={() => setTab(item.id)} className={`whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold ${tab === item.id ? "bg-red-600" : "bg-zinc-900 border border-zinc-800"}`}>
-              {item.label}
-            </button>
-          ))}
-        </div>
+  return (
+    <div className="simu-admin-shell min-h-screen text-white">
+      <div className="simu-admin-layout">
+        <aside className="simu-admin-sidebar" aria-label="Admin navigation">
+          <div className="simu-admin-brand">
+            <div className="simu-admin-brand-mark">✦</div>
+            <div>
+              <strong>SimuSalama</strong>
+              <span>SECURITY PLATFORM</span>
+            </div>
+          </div>
+          <div className="simu-admin-sidebar-label">COMMAND MENU</div>
+          <nav className="simu-admin-sidebar-nav">
+            {tabs.map((item) => (
+              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined}>
+                <span className="simu-admin-nav-icon" aria-hidden="true">{tabIcons[item.id]}</span>
+                <span>{item.label}</span>
+                {item.id === "alerts" && alerts.length > 0 && <b className="simu-admin-nav-count">{alerts.length}</b>}
+              </button>
+            ))}
+          </nav>
+          <div className="simu-admin-sidebar-foot">
+            <span className="simu-admin-online-dot" />
+            <div><strong>System online</strong><small>SimuSalama v2</small></div>
+          </div>
+        </aside>
+
+        <main className="simu-admin-main">
+          <header className="simu-admin-topbar">
+            <div className="simu-admin-breadcrumb"><span>SIMUSALAMA</span><i>/</i> ADMIN COMMAND CENTER</div>
+            <div className="simu-admin-top-actions">
+              <span className="simu-admin-live-pill"><span className="simu-admin-online-dot" /> Mfumo unafanya kazi</span>
+              <button type="button" className="simu-admin-protect-button" onClick={() => (window.location.href = "/weka-ulinzi")}>♢ Weka Ulinzi</button>
+              <button type="button" className="simu-admin-logout-button" onClick={async () => { await signOut(auth); window.location.href = "/login"; }}>Toka</button>
+            </div>
+          </header>
+
+          <div className="simu-admin-mobile-nav" aria-label="Admin sections">
+            {tabs.map((item) => (
+              <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "active" : ""}>
+                <span aria-hidden="true">{tabIcons[item.id]}</span>{item.label}
+              </button>
+            ))}
+          </div>
+
+          <section className="simu-admin-content">
+            <div className="simu-admin-hero">
+              <div className="simu-admin-hero-copy">
+                <span className="simu-admin-eyebrow">SECURITY OPERATIONS / LIVE MONITORING</span>
+                <h1>Admin Command Center</h1>
+                <p>Dhiti, fuatilia na linda mfumo wote wa SimuSalama.</p>
+              </div>
+              <div className="simu-admin-hero-status">
+                <span className="simu-admin-hero-shield">⬡</span>
+                <div><strong>SECURE CONTROL</strong><small>{ADMIN_EMAIL}</small></div>
+              </div>
+            </div>
 
         {tab === "overview" && (
           <div>
@@ -665,6 +706,8 @@ export default function AdminCommandCenter() {
         )}
 
         {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} />}
+          </section>
+        </main>
       </div>
     </div>
   );
