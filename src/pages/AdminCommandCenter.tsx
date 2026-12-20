@@ -383,7 +383,7 @@ export default function AdminCommandCenter() {
   ];
 
   return (
-    <div className="min-h-screen bg-black text-white p-4">
+    <div className="simu-admin-shell min-h-screen bg-black text-white p-4">
       <div className="max-w-7xl mx-auto">
         <div className="flex justify-between items-center">
           <div>
