@@ -6,7 +6,6 @@ import {
   addDoc,
   deleteDoc,
   doc,
-  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -45,7 +44,6 @@ export default function ProtectedContacts() {
   const [label, setLabel] = useState("");
   const [editId, setEditId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
-  const [isPaid, setIsPaid] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -89,23 +87,7 @@ export default function ProtectedContacts() {
         setLoading(false);
       }
 
-      try {
-        // 2. Paid check - soma users/{uid} mara moja, sio onSnapshot ya kudumu
-        // Kama doc haipo, ni FREE - sio error
-        const snap = await getDoc(doc(db, "users", u.uid));
-        const d: any = snap.exists() ? snap.data() : {};
-        // Inasoma fields zote zinazoweza kutumika kwenye payment system yako - bila kuivunja
-        setIsPaid(
-          d.plan === "paid" ||
-            d.isPaid === true ||
-            d.subscriptionStatus === "active" ||
-            d.paymentStatus === "paid" ||
-            d.isPremium === true
-        );
-      } catch {
-        // Kama huna ruhusa ya kusoma users, tulia - ni FREE
-        setIsPaid(false);
-      }
+
     });
 
     return () => {
