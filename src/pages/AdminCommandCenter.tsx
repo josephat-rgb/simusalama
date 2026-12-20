@@ -385,7 +385,7 @@ export default function AdminCommandCenter() {
   return (
     <div className="simu-admin-shell min-h-screen bg-black text-white p-4">
       <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center">
+        <div className="simu-admin-hero flex justify-between items-center">
           <div>
             <h1 className="text-2xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
             <p className="text-xs text-gray-400">{ADMIN_EMAIL} • LIVE - Admin anaangalia tu, Mfumo unafanya kazi</p>
@@ -396,7 +396,7 @@ export default function AdminCommandCenter() {
           </div>
         </div>
 
-        <div className="flex gap-2 mt-5 overflow-x-auto pb-2">
+        <div className="simu-admin-nav flex gap-2 mt-5 overflow-x-auto pb-2">
           {tabs.map((item) => (
             <button key={item.id} onClick={() => setTab(item.id)} className={`whitespace-nowrap px-4 py-2 rounded-xl text-sm font-bold ${tab === item.id ? "bg-red-600" : "bg-zinc-900 border border-zinc-800"}`}>
               {item.label}
@@ -406,7 +406,7 @@ export default function AdminCommandCenter() {
 
         {tab === "overview" && (
           <div>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
+            <div className="simu-admin-metrics grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
               {[
                 ["Total Cases", allPhones.length, "text-white"],
                 ["Watumiaji", users.length, "text-white"],
@@ -420,7 +420,7 @@ export default function AdminCommandCenter() {
                 </div>
               ))}
             </div>
-            <div className="grid md:grid-cols-2 gap-3 mt-3">
+            <div className="simu-admin-alert-cards grid md:grid-cols-2 gap-3 mt-3">
               <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
                 <p className="text-3xl font-bold text-amber-400">{pendingProtection}</p>
                 <p className="text-xs text-gray-400 mt-1">Maombi ya Ulinzi wa Email - Pending (Admin anaruhusu)</p>
@@ -432,7 +432,7 @@ export default function AdminCommandCenter() {
                 <button onClick={() => setTab("alerts")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Alerts za Mfumo</button>
               </div>
             </div>
-            <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
+            <div className="simu-admin-protection bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
               <h2 className="font-bold">🛡️ Weka Ulinzi - Active Securing</h2>
               <p className="text-sm text-gray-400 mt-1">Linda Email na Namba yako. Alert inatumwa na Mfumo wenyewe ndani ya App + Email ya Dharura nje. Ulinzi uliowashwa: {protectedList.length}</p>
               <button onClick={() => (window.location.href = "/weka-ulinzi")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Weka Ulinzi</button>
@@ -446,7 +446,7 @@ export default function AdminCommandCenter() {
                 {protectedList.length === 0 && <p className="text-sm text-gray-500">Hakuna ulinzi uliowashwa bado.</p>}
               </div>
             </div>
-            <div className="grid md:grid-cols-2 gap-4 mt-4">
+            <div className="simu-admin-lower-grid grid md:grid-cols-2 gap-4 mt-4">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                 <h2 className="font-bold">Live locations</h2>
                 <p className="text-3xl font-bold text-green-400 mt-2">{liveLocations.length}</p>
