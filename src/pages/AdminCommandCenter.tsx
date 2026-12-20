@@ -727,32 +727,35 @@ function AttestationLabel({ phone }: { phone: any }) {
 }
 
 function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: string }) {
+  const [expanded, setExpanded] = useState(false);
   const [points, setPoints] = useState<any[]>([]);
   const [error, setError] = useState("");
-  const [, setMinute] = useState(0);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
   useEffect(() => {
-    const timer = window.setInterval(() => setMinute((value) => value + 1), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (!phoneId) return;
-    const historyQuery = query(
-      collection(db, "locationHistory"),
-      where("phoneId", "==", phoneId),
-      orderBy("createdAt", "desc"),
-      limit(20),
-    );
+    if (!expanded || !phoneId) return;
+    setLoadingHistory(true);
+    setError("");
+    // Equality-only query avoids a composite index; sort the bounded result locally.
+    // Subscribe only when the admin opens this history panel.
+    const historyQuery = query(collection(db, "locationHistory"), where("phoneId", "==", phoneId));
     return onSnapshot(historyQuery, (snapshot) => {
-      setPoints(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      const rows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      rows.sort((a, b) => createdAtMillis(b.createdAt || b.capturedAt) - createdAtMillis(a.createdAt || a.capturedAt));
+      setPoints(rows.slice(0, 20));
       setError("");
+      setLoadingHistory(false);
     }, (snapshotError) => {
       console.error(`Could not load location history for ${imei || phoneId}`, snapshotError);
-      setError(snapshotError.message);
+      setError("Historia ya location haikuweza kupakiwa. Jaribu tena.");
+      setLoadingHistory(false);
     });
-  }, [phoneId, imei]);
+  }, [expanded, phoneId, imei]);
+
   const ageText = (value: any) => {
     if (!value) return "Haijulikani";
     const date = value.toDate ? value.toDate() : new Date(value);
+    if (Number.isNaN(date.getTime())) return "Haijulikani";
     const ageMinutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
     if (ageMinutes < 60) return `${ageMinutes} dakika`;
     const hours = Math.floor(ageMinutes / 60);
@@ -760,40 +763,48 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
     return `${Math.floor(hours / 24)} siku`;
   };
   const latest = points[0];
-  const latestDate = latest?.createdAt?.toDate ? latest.createdAt.toDate() : latest?.createdAt ? new Date(latest.createdAt) : null;
-  const ageMinutes = latestDate && !Number.isNaN(latestDate.getTime())
-    ? (Date.now() - latestDate.getTime()) / 60_000
+  const latestDate = latest ? (latest.capturedAt || latest.createdAt) : null;
+  const latestDateValue = latestDate ? (latestDate.toDate ? latestDate.toDate() : new Date(latestDate)) : null;
+  const ageMinutes = latestDateValue && !Number.isNaN(latestDateValue.getTime())
+    ? (Date.now() - latestDateValue.getTime()) / 60_000
     : Infinity;
+
   return (
-    <div className="mt-3">
-      {latest && (
-        <p className={`text-xs font-bold ${ageMinutes > 24 * 60 ? "text-red-400" : ageMinutes > 60 ? "text-amber-400" : "text-green-400"}`}>
-          {ageMinutes > 24 * 60
-            ? `Imezimwa / App haipatikani • Last seen ${ageText(latest.capturedAt || latest.createdAt)} ago (sababu haijathibitishwa)`
-            : ageMinutes > 60
-              ? `Offline - Inasubiri irudi online • Last seen ${ageText(latest.capturedAt || latest.createdAt)} ago`
-              : "● Live"}
-        </p>
+    <div className="simu-admin-history">
+      <button type="button" className="simu-admin-history-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+        <span>Location history</span><span>{expanded ? "Ficha −" : "Angalia historia +"}</span>
+      </button>
+      {expanded && (
+        <div className="simu-admin-history-body">
+          {loadingHistory && <p className="text-xs text-slate-400">Inapakia historia...</p>}
+          {error && <p className="text-xs text-amber-300">{error}</p>}
+          {!loadingHistory && !error && latest && (
+            <p className={`text-xs font-bold ${ageMinutes > 24 * 60 ? "text-red-400" : ageMinutes > 60 ? "text-amber-400" : "text-green-400"}`}>
+              {ageMinutes > 24 * 60
+                ? `Last seen ${ageText(latestDate)} zilizopita • Hali ya kifaa haijathibitishwa`
+                : ageMinutes > 60
+                  ? `Offline • Last seen ${ageText(latestDate)} zilizopita`
+                  : "● Location ya karibuni"}
+            </p>
+          )}
+          {!loadingHistory && !error && points.length === 0 && <p className="text-xs text-slate-400">Hakuna location history.</p>}
+          {points.map((point) => (
+            <div key={point.id} className="simu-admin-history-point">
+              <strong>{formatHistoryTime(point.capturedAt || point.createdAt)}</strong>
+              <span>{point.locationText || "Location text haipo"}</span>
+              {point.latitude !== null && point.latitude !== undefined && point.longitude !== null && point.longitude !== undefined && (
+                <a href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noreferrer">Fungua Google Maps</a>
+              )}
+            </div>
+          ))}
+        </div>
       )}
-      {error && <p className="text-xs text-red-400 mt-1">Historia haikupatikana: {error}</p>}
-      {!points.length && !error && <p className="text-xs text-gray-500 mt-1">Hakuna location history.</p>}
-      <div className="mt-2 space-y-2">
-        {points.map((point) => (
-          <div key={point.id} className="bg-zinc-950 border border-zinc-800 rounded-lg p-2 text-xs">
-            <p className="font-bold">{(point.capturedAt || point.createdAt)?.toDate
-              ? (point.capturedAt || point.createdAt).toDate().toLocaleString("sw-TZ")
-              : point.createdAt ? new Date(point.createdAt).toLocaleString("sw-TZ") : "Muda haujulikani"}</p>
-            <p>{point.locationText || "Location text haipo"}</p>
-            {point.latitude !== null && point.latitude !== undefined && point.longitude !== null && point.longitude !== undefined
-              ? <>
-                <p>Lat/Lng: {point.latitude}, {point.longitude}</p>
-                <a className="text-blue-400 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`}>Fungua Google Maps</a>
-              </>
-              : <p className="text-amber-400">GPS haipo kwenye point hii.</p>}
-            <p>Betri: {point.battery ?? "-"}% • Usahihi: {point.accuracy ?? "-"}m • {point.status || "sent"} • {point.source || "-"}</p>
-          </div>
-        ))}
-      </div>
     </div>
   );
+}
+
+function formatHistoryTime(value: any) {
+  if (!value) return "Muda haujulikani";
+  const date = value.toDate ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? "Muda haujulikani" : date.toLocaleString("sw-TZ");
 }
