@@ -71,7 +71,7 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         signedIn()
         && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "isRead"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "isRead", "emailDeliveryStatus", "emailDeliveryCheckedAt"])
       );
       allow create: if isAdmin() || (
         signedIn()
