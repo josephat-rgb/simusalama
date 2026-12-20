@@ -62,9 +62,17 @@ export default function Notifications() {
               <p className="font-bold text-blue-900">{n.title}</p>
               <p className="text-sm text-gray-700 mt-1">{n.message || n.desc}</p>
               <p className="text-xs text-gray-500 mt-1">{getTime(n)}</p>
-              {/* IMEONGEZWA - kuonyesha email imetumwa pia */}
-              {n.type === "found" && (
-                <p className="text-xs font-bold text-green-700 mt-1">📧 Email imetumwa pia kwenye Gmail yako</p>
+              {n.type === "found" && n.emailDeliveryStatus === "sent" && (
+                <p className="text-xs font-bold text-green-700 mt-1">📧 Email imetumwa kwa mwenye simu.</p>
+              )}
+              {n.type === "found" && n.emailDeliveryStatus === "failed" && (
+                <p className="text-xs font-bold text-amber-700 mt-1">Email haikuweza kutumwa; arifa ya ndani imehifadhiwa.</p>
+              )}
+              {n.type === "found" && n.emailDeliveryStatus === "pending" && (
+                <p className="text-xs text-gray-600 mt-1">Email inasubiri matokeo ya kutumwa.</p>
+              )}
+              {n.type === "found" && n.emailDeliveryStatus === "not_configured" && (
+                <p className="text-xs text-gray-600 mt-1">Hakuna email ya mmiliki iliyosajiliwa.</p>
               )}
               {n.phoneId && <button onClick={() => window.location.href = `/track/${n.phoneId}`} className="mt-2 bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl">Fuatilia Simu</button>}
             </div>
