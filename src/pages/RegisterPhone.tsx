@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, hasAppCheckToken } from "../firebase";
 import { isValidImei } from "../lib/imei";
 import { notifyAdmin } from "../lib/notifications";
-import { getVerifiedUserPlan, isPaidPlan } from "../lib/userPlan";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
 
 type InstallPromptEvent = Event & {
@@ -128,19 +127,6 @@ export default function RegisterPhone() {
         deviceId = crypto.randomUUID();
       }
       const deviceInfo = getDeviceInfo(deviceId);
-      const profileSnapshot = await getDoc(doc(db, "users", user.uid));
-      const profile = profileSnapshot.data() || {};
-      const plan = await getVerifiedUserPlan(user.uid, profile);
-      const [registeredByUser, registeredByOwner] = await Promise.all([
-        getDocs(query(collection(db, "phones"), where("userId", "==", user.uid))),
-        getDocs(query(collection(db, "phones"), where("ownerId", "==", user.uid))),
-      ]);
-      const ownedPhones = new Set([...registeredByUser.docs, ...registeredByOwner.docs].map((item) => item.id));
-      if (!isPaidPlan(plan) && ownedPhones.size >= 1) {
-        setError("Mpango wa BURE unaruhusu kusajili simu moja tu. Lipa ili kufungua simu zaidi.");
-        return;
-      }
-
       const phoneRecord = await addDoc(collection(db, "phones"), {
         userId: user.uid,
         ownerId: user.uid,
