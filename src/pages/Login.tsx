@@ -5,7 +5,6 @@ import { auth, db } from "../firebase";
 import { runAutoProtectionCheck } from "../lib/autoProtection";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
-const FAILED_LOGIN_KEY = "SIMU_YANGU_FAILED_LOGINS_";
 const DEVICE_KEY = "SIMU_YANGU_LOGIN_DEVICE_ID";
 
 function getDeviceId() {
@@ -17,14 +16,6 @@ function getDeviceId() {
   return deviceId;
 }
 
-function recordFailedLogin(email: string) {
-  const key = `${FAILED_LOGIN_KEY}${email.trim().toLowerCase()}`;
-  const cutoff = Date.now() - 10 * 60 * 1000;
-  const previous: number[] = JSON.parse(localStorage.getItem(key) || "[]");
-  const attempts = [...previous.filter((time) => time >= cutoff), Date.now()];
-  localStorage.setItem(key, JSON.stringify(attempts));
-}
-
 async function recordLoginSecurityEvents(user: any) {
   const profileRef = doc(db, "users", user.uid);
   const profileSnapshot = await getDoc(profileRef);
@@ -34,16 +25,8 @@ async function recordLoginSecurityEvents(user: any) {
   const events: Array<() => Promise<void>> = [];
 
   if (knownDevices.length > 0 && !knownDevices.includes(deviceId)) {
-    events.push(async () => { await runAutoProtectionCheck(user.uid, profile, "new_device", "Kuingia kutoka kifaa kipya ambacho hakijawahi kutumika kwenye akaunti hii."); });
+    events.push(async () => { await runAutoProtectionCheck(user.uid, profile, "new_device", "Browser au app fingerprint ambayo haikuwahi kuonekana kwenye akaunti hii. Hii ni ishara ya kifaa kipya, si uthibitisho wa kifaa halisi."); });
   }
-
-  const failuresKey = `${FAILED_LOGIN_KEY}${(user.email || "").toLowerCase()}`;
-  const attempts: number[] = JSON.parse(localStorage.getItem(failuresKey) || "[]");
-  const recentAttempts = attempts.filter((time) => time >= Date.now() - 10 * 60 * 1000);
-  if (recentAttempts.length >= 5) {
-    events.push(async () => { await runAutoProtectionCheck(user.uid, profile, "failed_attempts", `Majaribio ${recentAttempts.length} yasiyofanikiwa yalionekana ndani ya dakika 10.`); });
-  }
-  localStorage.removeItem(failuresKey);
 
   let loginCoordinates: { latitude: number; longitude: number } | null = null;
   if (navigator.geolocation && navigator.permissions) {
@@ -138,7 +121,6 @@ export default function Login() {
         }
       }
     } catch (err: any) {
-      recordFailedLogin(email);
       if (err.code === "auth/email-already-in-use") setError("Hii Email imeshajisajili. Bonyeza Ingia badala yake.");
       else if (err.code === "auth/weak-password") setError("Password ni fupi. Weka angalau herufi 6.");
       else if (err.code === "auth/invalid-credential") setError("Email au Password si sahihi");
