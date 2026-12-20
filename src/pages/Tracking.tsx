@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { collection, getDoc, getDocs, limit, orderBy, query, where, doc } from "firebase/firestore";
+import { collection, getDoc, getDocs, limit, query, where, doc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
-import { getVerifiedUserPlan, isPaidPlan, type UserPlan } from "../lib/userPlan";
 
 const timeValue = (value: any) => {
   const date = value?.toDate ? value.toDate() : new Date(value || 0);
@@ -20,7 +19,6 @@ export default function Tracking() {
   const [loading, setLoading] = useState(false);
   const [phone, setPhone] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
-  const [plan, setPlan] = useState<UserPlan>("free");
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState("");
 
@@ -30,8 +28,6 @@ export default function Tracking() {
         window.location.href = "/login";
         return;
       }
-      const profile = await getDoc(doc(db, "users", user.uid));
-      setPlan(await getVerifiedUserPlan(user.uid, profile.data() || {}));
       const parts = window.location.pathname.split("/");
       const id = parts[parts.length - 1];
       if (id && id !== "track" && id !== "tracking") {
@@ -86,15 +82,17 @@ export default function Tracking() {
       }
       setPhone(found);
       const phoneId = found.phoneId || found.id;
-      const currentPlan = await getVerifiedUserPlan(ownerId, {});
-      setPlan(currentPlan);
+      // Avoid a composite Firestore index: fetch a bounded set by phoneId,
+      // then sort locally so history works with the existing single-field index.
       const points = await getDocs(query(
         collection(db, "locationHistory"),
         where("phoneId", "==", phoneId),
-        orderBy("createdAt", "desc"),
-        limit(isPaidPlan(currentPlan) ? 20 : 1),
+        limit(100),
       ));
-      setHistory(points.docs.map((item) => ({ id: item.id, ...item.data() })));
+      const orderedHistory = points.docs
+        .map((item) => ({ id: item.id, ...item.data() }))
+        .sort((a: any, b: any) => timeValue(b.createdAt || b.capturedAt) - timeValue(a.createdAt || a.capturedAt));
+      setHistory(orderedHistory);
     } catch (trackError) {
       console.error("Could not load owned phone tracking data", trackError);
       setError(trackError instanceof Error ? trackError.message : "Kuna tatizo la mtandao. Jaribu tena.");
@@ -152,7 +150,6 @@ export default function Tracking() {
                         : "● Live"
                     : "Hakuna GPS iliyotumwa na simu hii bado."}
                 </p>
-                {!isPaidPlan(plan) && <p className="mt-2 text-sm">Mpango BURE unaonyesha location moja ya mwisho pekee.</p>}
                 <div className="mt-3 space-y-2">
                   {history.map((point) => (
                     <article key={point.id} className="bg-white rounded-xl p-3 text-sm">
