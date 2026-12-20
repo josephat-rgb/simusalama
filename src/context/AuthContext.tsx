@@ -30,10 +30,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       setIsAdmin(currentUser.email === ADMIN_EMAIL);
-      // Angalia kama user amefungiwa na Admin
-      const snap = await getDoc(doc(db, "users", currentUser.uid));
-      setIsBlocked(snap.exists() && snap.data().blocked === true);
-      setLoading(false);
+      // Angalia kama user amefungiwa na Admin. Hakikisha loading inafungwa
+      // hata kama Firestore haipatikani au ruhusa imekataliwa.
+      try {
+        const snap = await getDoc(doc(db, "users", currentUser.uid));
+        setIsBlocked(snap.exists() && snap.data().blocked === true);
+      } catch (error) {
+        console.error("Could not load user access profile", error);
+        setIsBlocked(false);
+      } finally {
+        setLoading(false);
+      }
     });
     return () => unsub();
   }, []);
