@@ -55,10 +55,10 @@ export async function runAutoProtectionCheck(
 
   const title =
     eventType === "new_device"
-      ? "Kifaa kipya kimeingia kwenye akaunti yako"
+      ? "Browser au app mpya imeingia kwenye akaunti yako"
       : eventType === "new_location"
         ? "Kuingia kutoka eneo jipya"
-        : "Majaribio mengi ya kuingia yamegunduliwa";
+        : "Tukio la usalama limegunduliwa";
 
   const message =
     `Habari ${profile?.name || "Mteja"},\n\n` +
@@ -75,7 +75,9 @@ export async function runAutoProtectionCheck(
     userName: profile?.name || profile?.displayName || "",
     userEmail: profile?.email || "",
     type: "auto_protection",
-    source: "system",
+    source: "client_signal",
+    detectionConfidence: "heuristic",
+    signalOrigin: "browser_app",
     sender: "SimuSalama System",
     title,
     message,
@@ -91,7 +93,9 @@ export async function runAutoProtectionCheck(
     userId,
     ownerId: userId,
     type: "security",
-    source: "system",
+    source: "client_signal",
+    detectionConfidence: "heuristic",
+    signalOrigin: "browser_app",
     sender: "SimuSalama System",
     title,
     message,
