@@ -122,6 +122,18 @@ export default function Dashboard() {
       <div className="flex justify-between items-center mt-4"><div><h1 className="text-2xl font-bold text-blue-900">SIMU YANGU</h1><p className="text-gray-500">Karibu, {user?.displayName || user?.email}</p><p className="text-xs text-gray-500">Mpango: {plan === "free" ? "BURE" : plan === "paid" ? "PAID" : "MFUMO - IMERUHUSIWA"}</p></div><button onClick={handleLogout} className="bg-red-600 text-white px-4 py-2 rounded-xl font-bold text-sm">Toka</button></div>
       {isAdmin && <button onClick={() => window.location.href = "/admin"} className="w-full bg-purple-700 text-white font-bold py-3 rounded-xl mt-3">Ingia Command Center</button>}
       <button onClick={() => window.location.href = "/weka-ulinzi"} className="w-full bg-green-700 text-white font-bold py-3 rounded-xl mt-3">🛡️ Weka Ulinzi - Linda Email na Namba Yako</button>
+      <nav aria-label="Huduma za akaunti" className="dashboard-shortcuts grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
+        <DashboardLink href="/profile" icon="👤" title="Wasifu Wangu" detail="Taarifa za akaunti" />
+        <DashboardLink href="/settings" icon="⚙️" title="Mipangilio" detail="Chagua mapendeleo" />
+        <DashboardLink href="/my-phones" icon="📱" title="Simu Zangu" detail="Simu ulizosajili" />
+        <DashboardLink href="/notifications" icon="🔔" title="Arifa Zangu" detail="Taarifa za akaunti yako" />
+        <DashboardLink href="/iris" icon="🤖" title="Iris AI" detail="Msaada wa SimuSalama" />
+        <DashboardLink href="/map" icon="🗺️" title="Ramani" detail="Tazama ramani inayopatikana" />
+        <DashboardLink href="/lost-list" icon="🔎" title="Simu Zilizopotea" detail="Tafuta taarifa za simu" />
+        <DashboardLink href="/found" icon="📍" title="Ripoti Nimeikuta" detail="Toa taarifa ya simu" />
+        <DashboardLink href="/search" icon="🛡️" title="Kagua IMEI" detail="Angalia taarifa za IMEI" />
+      </nav>
+      <style>{`.dashboard-shortcuts a{display:flex;align-items:center;gap:12px;min-height:76px;padding:12px;border:1px solid #e1e9f4;border-radius:16px;background:#fff;text-decoration:none;box-shadow:0 7px 20px rgba(15,35,70,.055);transition:transform .16s ease,box-shadow .16s ease}.dashboard-shortcuts a:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(37,99,235,.11)}.dashboard-shortcuts a:focus-visible{outline:3px solid rgba(37,99,235,.5);outline-offset:3px}.dashboard-shortcuts a>span:first-child{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:13px;background:#eff6ff;font-size:20px}@media(max-width:390px){.dashboard-shortcuts{gap:8px}.dashboard-shortcuts a{gap:8px;padding:10px}.dashboard-shortcuts a>span:first-child{flex-basis:34px;width:34px;height:34px;font-size:17px}}`}</style>
       {error && <div className="mt-3 p-3 bg-amber-50 text-amber-800 rounded-xl text-sm">{error}</div>}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5"><Stat label="Simu Zilizosajiliwa" count={phones.length} /><Stat label="Ripoti Zilizopotea" count={lostReports.length} /><Stat label="Zinafuatiliwa na Mfumo" count={trackingPhones.length} /><Stat label="Arifa za karibuni" count={notifications.length} /></div>
       <section className="mt-6"><h2 className="font-bold text-lg">1. Simu Zangu Zilizosajiliwa</h2>
@@ -144,5 +156,8 @@ export default function Dashboard() {
     {paywallPhone && <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"><div className="w-full max-w-md bg-white rounded-2xl p-5"><h2 className="font-bold text-xl">Lipa ili kufungua Live Tracking</h2><p className="mt-2">Tuma malipo kwa namba <b>{PAYMENT_NUMBER}</b> kisha tuma uthibitisho.</p><p className="mt-2 font-bold">TSh {PAYMENT_AMOUNT}</p><input value={paymentContact} onChange={(e) => setPaymentContact(e.target.value)} placeholder="Namba uliyotumia kulipia" className="w-full p-3 border rounded-xl mt-3" /><button disabled={requestLoading} onClick={submitPayment} className="w-full mt-3 bg-green-700 text-white font-bold py-3 rounded-xl">Nimemaliza Kulipa</button><button disabled={requestLoading} onClick={requestFreeAccess} className="w-full mt-2 bg-blue-700 text-white font-bold py-3 rounded-xl">Omba Ufikiaji BURE - Mfumo Utahakiki</button><button onClick={() => setPaywallPhone(null)} className="w-full mt-2 bg-gray-100 font-bold py-3 rounded-xl">Funga</button></div></div>}
     </div>
   );
+}
+function DashboardLink({ href, icon, title, detail }: { href: string; icon: string; title: string; detail: string }) {
+  return <a href={href} className="min-w-0"><span aria-hidden="true">{icon}</span><span className="min-w-0"><span className="block font-bold text-sm text-slate-800">{title}</span><span className="block text-xs text-slate-500 mt-1">{detail}</span></span></a>;
 }
 function Stat({ label, count }: { label: string; count: number }) { return <div className="bg-blue-50 rounded-2xl p-4 text-center shadow"><p className="text-3xl font-bold text-blue-900">{count}</p><p className="text-xs text-gray-500">{label}</p></div>; }
