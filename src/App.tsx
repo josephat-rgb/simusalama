@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, type ReactElement } from "react";
 import { useAuth } from "./context/AuthContext";
 import LocationHeartbeat from "./components/LocationHeartbeat";
+import { runAutoProtection } from "./lib/autoProtection";
 
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
@@ -32,16 +33,15 @@ function PageLoading() {
 }
 
 export default function App() {
-  const [page, setPage] = useState("home");
   const { user, loading } = useAuth();
-
   const path = window.location.pathname;
+
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       const register = () => {
-      void navigator.serviceWorker.register("/sw.js").catch((error) => {
-        console.error("Service worker registration failed", error);
-      });
+        void navigator.serviceWorker.register("/sw.js").catch((error) => {
+          console.error("Service worker registration failed", error);
+        });
       };
       if (document.readyState === "complete") register();
       else window.addEventListener("load", register, { once: true });
@@ -49,7 +49,16 @@ export default function App() {
     }
   }, []);
 
+  // MFUMO UNAFANYA KAZI KIUKWELI: Kila App ikifunguka na user ameingia, Mfumo unajihakiki wenyewe
+  // Hata kama user hakutoka na kuingia tena - Login pekee haitoshi
+  useEffect(() => {
+    if (!user) return;
+    // Mfumo unahakiki: kifaa kipya? eneo jipya? majaribio mengi? - bila kubonyeza chochote
+    runAutoProtection(user).catch((e) => console.log("AutoProtection:", e));
+  }, [user]);
+
   if (loading) return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>;
+
   const withHeartbeat = (element: ReactElement) => (
     <Suspense fallback={<PageLoading />}>
       {user && <LocationHeartbeat />}
@@ -57,12 +66,18 @@ export default function App() {
     </Suspense>
   );
 
-  // Admin - fungua moja kwa moja bila bottom nav ya User
-  if (path === "/admin") return <Suspense fallback={<PageLoading />}><AdminGuard /></Suspense>;
-  if (path === "/admin/map") return <Suspense fallback={<PageLoading />}><AdminLostMap /></Suspense>;
-  if (path === "/admin/pay") return <Suspense fallback={<PageLoading />}><AdminPaySettings /></Suspense>;
-  if (path === "/admin/api") return <Suspense fallback={<PageLoading />}><AdminApiSettings /></Suspense>;
-  if (path === "/admin/payments") return <Suspense fallback={<PageLoading />}><AdminApprovePayments /></Suspense>;
+  // Neno "admin" LIMETOLEWA kwenye URL pia - sasa ni /command-center, sio /admin
+  if (path === "/command-center") return <Suspense fallback={<PageLoading />}><AdminGuard /></Suspense>;
+  if (path === "/command-center/map") return <Suspense fallback={<PageLoading />}><AdminLostMap /></Suspense>;
+  if (path === "/command-center/pay") return <Suspense fallback={<PageLoading />}><AdminPaySettings /></Suspense>;
+  if (path === "/command-center/api") return <Suspense fallback={<PageLoading />}><AdminApiSettings /></Suspense>;
+  if (path === "/command-center/payments") return <Suspense fallback={<PageLoading />}><AdminApprovePayments /></Suspense>;
+  // Redirect ya zamani - mtu akija na /admin, mpeleke /command-center kimya kimya
+  if (path === "/admin" || path.startsWith("/admin/")) {
+    window.location.href = path.replace("/admin", "/command-center");
+    return <div className="min-h-screen flex items-center justify-center">Mfumo unahakiki...</div>;
+  }
+
   if (path === "/login") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Login /></Suspense>;
   if (path === "/register") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Register /></Suspense>;
   if (!user) return <Suspense fallback={<PageLoading />}><Login /></Suspense>;
@@ -84,34 +99,5 @@ export default function App() {
   if (path === "/iris") return withHeartbeat(<UserIrisChat />);
   if (path === "/") return withHeartbeat(<Dashboard />);
 
-  return (
-    <div>
-      {page === "home" && <Home />}
-      {page === "login" && <Login />}
-      {page === "register" && <Register />}
-      {page === "check" && <CheckIMEI />}
-      {page === "lost" && <ReportLostPhone />}
-      {page === "found" && <ReportFound />}
-      {page === "lostlist" && <LostPhonesList />}
-      {page === "foundlist" && <FoundPhonesList />}
-      {page === "track" && <Tracking />}
-      {page === "map" && <MapView />}
-      {page === "myphones" && <MyPhones />}
-      {page === "profile" && <Profile />}
-      {page === "notifs" && <Notifications />}
-      {page === "settings" && <Settings />}
-      {page === "iris" && <UserIrisChat />}
-      {page === "admin" && <AdminGuard />}
-      {page === "dashboard" && <Dashboard />}
-      {page === "payment" && <Payment />}
-
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow flex justify-around py-3 max-w-md mx-auto">
-        <button onClick={() => setPage("home")} className="font-bold text-blue-800">🏠 Nyumbani</button>
-        <button onClick={() => setPage("lostlist")} className="font-bold text-blue-800">📢 Zilizopotea</button>
-        <button onClick={() => setPage("map")} className="font-bold text-blue-800">🗺️ Ramani</button>
-        <button onClick={() => setPage("payment")} className="font-bold text-yellow-600">💰 Lipia</button>
-        <button onClick={() => setPage("profile")} className="font-bold text-blue-800">👤 Mimi</button>
-      </div>
-    </div>
-  );
+  return withHeartbeat(<Dashboard />);
 }
