@@ -635,3 +635,80 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .simu-admin-content *, .simu-admin-sidebar-nav button { transition: none !important; }
 }
 
+/* Final polish: tablet/mobile breakpoint, map panel and compact device history */
+.simu-admin-history { margin-top: 12px; border-top: 1px solid rgba(125, 150, 200, .14); padding-top: 9px; }
+.simu-admin-history-toggle {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border: 1px solid rgba(103, 232, 249, .18); border-radius: 9px;
+  color: #c7d8f5; background: rgba(7, 15, 36, .7); font-size: 11px; font-weight: 700;
+}
+.simu-admin-history-toggle span:last-child { color: #67e8f9; font-size: 10px; }
+.simu-admin-history-body { display: grid; gap: 7px; padding-top: 9px; }
+.simu-admin-history-point {
+  display: grid; gap: 4px; padding: 9px 10px; border: 1px solid rgba(125, 150, 200, .14);
+  border-radius: 9px; color: #aebfdd; background: rgba(4, 10, 27, .72); font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.simu-admin-history-point strong { color: #e2eaff; font-size: 10px; }
+.simu-admin-history-point a { color: #67e8f9; text-decoration: underline; }
+.simu-admin-content .simu-admin-hero { margin-bottom: 2px; }
+.simu-admin-content .simu-admin-hero-copy { min-width: 0; }
+.simu-admin-content .simu-admin-hero-status { flex-shrink: 0; }
+.simu-admin-content input:focus, .simu-admin-content select:focus {
+  border-color: rgba(103, 232, 249, .7) !important;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, .1);
+}
+.simu-admin-content .leaflet-container {
+  z-index: 1;
+  border: 1px solid rgba(103, 232, 249, .2);
+  border-radius: 13px;
+  background: #0c1730;
+}
+.simu-admin-content .leaflet-control-zoom a {
+  color: #10203b;
+}
+@media (max-width: 900px) {
+  .simu-admin-layout { display: block; }
+  .simu-admin-sidebar { display: none; }
+  .simu-admin-main { padding: 0 16px 26px; }
+  .simu-admin-mobile-nav {
+    position: sticky; top: 0; z-index: 40; display: flex; gap: 7px;
+    margin: 0 -16px; padding: 9px 16px; overflow-x: auto;
+    border-bottom: 1px solid rgba(99, 102, 241, .22);
+    background: rgba(7, 11, 27, .96); backdrop-filter: blur(12px);
+    scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+  }
+  .simu-admin-mobile-nav button {
+    display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px;
+    min-height: 37px; padding: 0 12px; border: 1px solid rgba(125, 145, 200, .17);
+    border-radius: 10px; color: #aab9d7; background: #111a35; font-size: 10px; font-weight: 750;
+  }
+  .simu-admin-mobile-nav button.active {
+    color: #fff; border-color: rgba(103, 232, 249, .5);
+    background: linear-gradient(110deg, #155eaa, #5b35a8);
+  }
+}
+@media (max-width: 600px) {
+  .simu-admin-main { padding-inline: 11px; }
+  .simu-admin-topbar { min-height: 58px; gap: 8px; }
+  .simu-admin-top-actions { gap: 5px; }
+  .simu-admin-breadcrumb { font-size: 8px; }
+  .simu-admin-live-pill { display: none; }
+  .simu-admin-protect-button, .simu-admin-logout-button { min-height: 33px; padding-inline: 9px; font-size: 10px; }
+  .simu-admin-mobile-nav { margin-inline: -11px; padding-inline: 11px; }
+  .simu-admin-content { padding-top: 12px; }
+  .simu-admin-content .simu-admin-hero { min-height: 110px; padding: 17px; }
+  .simu-admin-content .simu-admin-hero h1 { font-size: clamp(21px, 6vw, 28px); }
+  .simu-admin-content .simu-admin-hero p { font-size: 11px; }
+  .simu-admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .simu-admin-alert-cards, .simu-admin-lower-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .simu-admin-content .leaflet-container { min-height: 280px; }
+}
+@media (max-width: 360px) {
+  .simu-admin-metrics { grid-template-columns: minmax(0, 1fr) !important; }
+  .simu-admin-mobile-nav button { padding-inline: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .simu-admin-history-toggle { transition: none; }
+}
+
