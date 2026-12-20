@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, type ReactElement } from "react";
 import { useAuth } from "./context/AuthContext";
 import LocationHeartbeat from "./components/LocationHeartbeat";
-import { runAutoProtection } from "./lib/autoProtection";
 
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
@@ -48,14 +47,6 @@ export default function App() {
       return () => window.removeEventListener("load", register);
     }
   }, []);
-
-  // MFUMO UNAFANYA KAZI KIUKWELI: Kila App ikifunguka na user ameingia, Mfumo unajihakiki wenyewe
-  // Hata kama user hakutoka na kuingia tena - Login pekee haitoshi
-  useEffect(() => {
-    if (!user) return;
-    // Mfumo unahakiki: kifaa kipya? eneo jipya? majaribio mengi? - bila kubonyeza chochote
-    runAutoProtection(user).catch((e) => console.log("AutoProtection:", e));
-  }, [user]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>;
 
