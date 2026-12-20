@@ -249,3 +249,211 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .simu-admin-shell > div > .flex:first-child > .flex button { width: 100%; }
 }
 
+/* Neon Command Center v2 — visible component-level design */
+.simu-admin-shell {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  background:
+    radial-gradient(ellipse at 8% 2%, rgba(0, 216, 255, .16), transparent 28rem),
+    radial-gradient(ellipse at 92% 10%, rgba(168, 85, 247, .22), transparent 32rem),
+    radial-gradient(ellipse at 55% 55%, rgba(37, 99, 235, .10), transparent 40rem),
+    #070b1b;
+}
+.simu-admin-shell::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  opacity: .22;
+  background-image: linear-gradient(rgba(125, 160, 255, .055) 1px, transparent 1px), linear-gradient(90deg, rgba(125, 160, 255, .055) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: linear-gradient(to bottom, black, transparent 78%);
+}
+.simu-admin-shell .simu-admin-hero {
+  min-height: 116px;
+  align-items: center;
+  padding: 24px 26px;
+  border: 1px solid rgba(92, 225, 255, .36);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(168, 85, 247, .28), transparent 24rem),
+    radial-gradient(ellipse at 10% 110%, rgba(6, 182, 212, .2), transparent 25rem),
+    linear-gradient(118deg, #101a39 0%, #111632 55%, #1a1240 100%);
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, .08), 0 18px 50px rgba(2, 6, 23, .48), 0 0 38px rgba(34, 211, 238, .08);
+}
+.simu-admin-shell .simu-admin-hero h1 {
+  color: #f8fbff;
+  font-size: clamp(1.35rem, 2.6vw, 2.15rem);
+  font-weight: 900;
+  letter-spacing: -.055em;
+  text-shadow: 0 0 28px rgba(34, 211, 238, .18);
+}
+.simu-admin-shell .simu-admin-hero h1 span {
+  color: #67e8f9;
+  background: linear-gradient(90deg, #67e8f9, #a78bfa);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.simu-admin-shell .simu-admin-hero p { color: #aab9d7; }
+.simu-admin-shell .simu-admin-hero button:first-child {
+  color: #eaffff;
+  border: 1px solid rgba(45, 212, 191, .55);
+  background: linear-gradient(135deg, #047c83, #0e7490);
+  box-shadow: 0 0 22px rgba(34, 211, 238, .18);
+}
+.simu-admin-shell .simu-admin-hero button:last-child {
+  color: #fff;
+  border: 1px solid rgba(248, 113, 113, .55);
+  background: linear-gradient(135deg, #be123c, #7f1d4b);
+}
+.simu-admin-shell .simu-admin-nav {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 9px;
+  border: 1px solid rgba(129, 140, 248, .25);
+  border-radius: 17px;
+  background: rgba(10, 14, 35, .88);
+  box-shadow: 0 10px 28px rgba(0,0,0,.25), inset 0 1px rgba(255,255,255,.035);
+}
+.simu-admin-shell .simu-admin-nav button {
+  border: 1px solid rgba(148, 163, 184, .14);
+  border-radius: 11px;
+  background: rgba(32, 41, 75, .72);
+  color: #cbd5f5;
+  padding: 10px 15px;
+  font-size: 12px;
+  letter-spacing: .01em;
+}
+.simu-admin-shell .simu-admin-nav button[class*="bg-red-600"] {
+  color: #071326;
+  border-color: rgba(103, 232, 249, .8);
+  background: linear-gradient(115deg, #67e8f9, #818cf8 58%, #c084fc);
+  box-shadow: 0 0 18px rgba(103, 232, 249, .25);
+}
+.simu-admin-shell .simu-admin-metrics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+.simu-admin-shell .simu-admin-metrics > div {
+  position: relative;
+  overflow: hidden;
+  min-height: 116px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-align: left;
+  padding: 18px 20px;
+  border: 1px solid rgba(129, 140, 248, .28);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(99, 102, 241, .19), transparent 65%),
+    linear-gradient(145deg, rgba(18, 29, 62, .98), rgba(10, 17, 39, .98));
+  box-shadow: 0 12px 28px rgba(0,0,0,.25), inset 0 1px rgba(255,255,255,.035);
+}
+.simu-admin-shell .simu-admin-metrics > div::after {
+  content: "";
+  position: absolute;
+  right: -24px;
+  top: -30px;
+  width: 88px;
+  height: 88px;
+  border: 1px solid rgba(103, 232, 249, .14);
+  border-radius: 50%;
+  box-shadow: 0 0 25px rgba(99, 102, 241, .12);
+}
+.simu-admin-shell .simu-admin-metrics > div p:first-child {
+  font-size: clamp(1.7rem, 3vw, 2.25rem);
+  line-height: 1;
+  text-shadow: 0 0 18px currentColor;
+}
+.simu-admin-shell .simu-admin-metrics > div p:last-child {
+  margin-top: 10px;
+  color: #a8b8d6;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+}
+.simu-admin-shell .simu-admin-alert-cards > div,
+.simu-admin-shell .simu-admin-protection,
+.simu-admin-shell .simu-admin-lower-grid > div {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(129, 140, 248, .25);
+  border-radius: 19px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(99, 102, 241, .13), transparent 60%),
+    linear-gradient(145deg, rgba(17, 29, 59, .98), rgba(10, 17, 38, .98));
+  box-shadow: 0 14px 32px rgba(0,0,0,.24), inset 0 1px rgba(255,255,255,.035);
+}
+.simu-admin-shell .simu-admin-alert-cards button,
+.simu-admin-shell .simu-admin-protection > button,
+.simu-admin-shell .simu-admin-lower-grid button {
+  border: 1px solid rgba(103, 232, 249, .35);
+  background: linear-gradient(120deg, #155eaa, #5b35a8);
+  box-shadow: 0 5px 18px rgba(59, 130, 246, .2);
+}
+.simu-admin-shell .simu-admin-protection {
+  border-color: rgba(45, 212, 191, .28) !important;
+}
+.simu-admin-shell .simu-admin-protection h2 { color: #a5f3fc; }
+.simu-admin-shell .simu-admin-protection > div > div,
+.simu-admin-shell .simu-admin-lower-grid > div > div > div {
+  border: 1px solid rgba(125, 160, 255, .13);
+  background: rgba(5, 12, 30, .62);
+}
+.simu-admin-shell .simu-admin-lower-grid > div h2 {
+  color: #dbeafe;
+  letter-spacing: .01em;
+}
+@media (min-width: 769px) {
+  .simu-admin-shell .simu-admin-metrics > div:hover,
+  .simu-admin-shell .simu-admin-alert-cards > div:hover,
+  .simu-admin-shell .simu-admin-lower-grid > div:hover {
+    border-color: rgba(103, 232, 249, .48);
+    box-shadow: 0 16px 36px rgba(0,0,0,.3), 0 0 24px rgba(99, 102, 241, .1);
+    transform: translateY(-2px);
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+}
+@media (max-width: 768px) {
+  .simu-admin-shell { padding: 12px; }
+  .simu-admin-shell .simu-admin-hero {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    padding: 19px;
+  }
+  .simu-admin-shell .simu-admin-hero > div:first-child { width: 100%; min-width: 0; }
+  .simu-admin-shell .simu-admin-hero > div:last-child { width: 100%; }
+  .simu-admin-shell .simu-admin-hero > div:last-child button { flex: 1 1 130px; }
+  .simu-admin-shell .simu-admin-nav {
+    position: sticky;
+    top: 5px;
+    z-index: 30;
+    margin-inline: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .simu-admin-shell .simu-admin-nav button { flex: 0 0 auto; }
+  .simu-admin-shell .simu-admin-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .simu-admin-shell .simu-admin-metrics > div { min-height: 98px; padding: 14px; }
+  .simu-admin-shell .simu-admin-alert-cards,
+  .simu-admin-shell .simu-admin-lower-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 390px) {
+  .simu-admin-shell .simu-admin-metrics { grid-template-columns: minmax(0, 1fr); }
+  .simu-admin-shell .simu-admin-hero h1 { font-size: 1.22rem; }
+}
+
