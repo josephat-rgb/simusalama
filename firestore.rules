@@ -69,6 +69,29 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    match /protectedContacts/{contactId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin()
+        || (signedIn() && resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId);
+    }
+
+    match /alerts/{alertId} {
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.userId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid));
+      allow create: if isAdmin()
+        || (signedIn() && (request.resource.data.userId == request.auth.uid
+          || request.resource.data.ownerId == request.auth.uid));
+      allow update: if isAdmin()
+        || (signedIn() && (resource.data.userId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid));
+      allow delete: if isAdmin();
+    }
+
     match /foundPhones/{phoneId} {
       allow read: if signedIn();
       allow create, update, delete: if signedIn();
