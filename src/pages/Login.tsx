@@ -2,7 +2,7 @@ import { useState } from "react";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { notifySecurityEvent } from "../lib/notifications";
+import { runAutoProtectionCheck } from "../lib/autoProtection";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const FAILED_LOGIN_KEY = "SIMU_YANGU_FAILED_LOGINS_";
@@ -34,26 +34,14 @@ async function recordLoginSecurityEvents(user: any) {
   const events: Array<() => Promise<void>> = [];
 
   if (knownDevices.length > 0 && !knownDevices.includes(deviceId)) {
-    // REKEBISHO 1: Line 37 - tumia async wrapper ili irudishe void, sio {sent}
-    events.push(async () => { await notifySecurityEvent(
-      user.uid,
-      profile,
-      "Kuingia kutoka kifaa kipya",
-      "Akaunti yako imeingia kutoka kifaa ambacho hakijawahi kutumika kwenye akaunti hii.",
-    ); });
+    events.push(async () => { await runAutoProtectionCheck(user.uid, profile, "new_device", "Kuingia kutoka kifaa kipya ambacho hakijawahi kutumika kwenye akaunti hii."); });
   }
 
   const failuresKey = `${FAILED_LOGIN_KEY}${(user.email || "").toLowerCase()}`;
   const attempts: number[] = JSON.parse(localStorage.getItem(failuresKey) || "[]");
   const recentAttempts = attempts.filter((time) => time >= Date.now() - 10 * 60 * 1000);
   if (recentAttempts.length >= 5) {
-    // REKEBISHO 2: Line 49 - hapa pia
-    events.push(async () => { await notifySecurityEvent(
-      user.uid,
-      profile,
-      "Majaribio mengi ya kuingia",
-      `Majaribio ${recentAttempts.length} yasiyofanikiwa yalionekana ndani ya dakika 10.`,
-    ); });
+    events.push(async () => { await runAutoProtectionCheck(user.uid, profile, "failed_attempts", `Majaribio ${recentAttempts.length} yasiyofanikiwa yalionekana ndani ya dakika 10.`); });
   }
   localStorage.removeItem(failuresKey);
 
@@ -76,13 +64,7 @@ async function recordLoginSecurityEvents(user: any) {
     && (Math.abs(loginCoordinates.latitude - profile.lastLoginLatitude) > 0.1
       || Math.abs(loginCoordinates.longitude - profile.lastLoginLongitude) > 0.1);
   if (isNewLocation) {
-    // REKEBISHO 3: Line 77 - hapa pia
-    events.push(async () => { await notifySecurityEvent(
-      user.uid,
-      profile,
-      "Kuingia kutoka eneo jipya",
-      "Akaunti yako imeingia kutoka eneo tofauti na login ya awali. Eneo halisi halijaambatanishwa na tahadhari.",
-    ); });
+    events.push(async () => { await runAutoProtectionCheck(user.uid, profile, "new_location", "Kuingia kutoka eneo tofauti na login ya awali. Eneo halisi halijaambatanishwa na tahadhari."); });
   }
 
   await setDoc(profileRef, {
@@ -172,7 +154,6 @@ export default function Login() {
       <div className="max-w-md mx-auto pb-24">
         <h1 className="text-2xl font-bold text-center text-blue-900 mt-8">Simu Yangu</h1>
         <p className="text-center text-gray-500 mt-1">{isNew ? "Jisajili - Tengeneza Akaunti Yako" : "Ingia Kwenye Akaunti Yako"}</p>
-
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           {isNew && (
             <>
@@ -182,9 +163,7 @@ export default function Login() {
           )}
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleLogin()} placeholder="Password" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-
           {error && <p className="text-red-600 text-center text-sm font-bold mb-3">{error}</p>}
-
           <button onClick={handleLogin} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">
             {loading ? "Inaingia..." : isNew ? "Jisajili" : "Ingia"}
           </button>
@@ -193,7 +172,6 @@ export default function Login() {
             <span onClick={() => { setIsNew(!isNew); setError(""); }} className="text-blue-700 font-bold cursor-pointer">{isNew ? "Ingia" : "Jisajili"}</span>
           </p>
         </div>
-
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
       </div>
     </div>
