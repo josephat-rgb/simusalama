@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, getDoc, getDocs, limit, query, where, doc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const timeValue = (value: any) => {
   const date = value?.toDate ? value.toDate() : new Date(value || 0);
@@ -124,7 +125,7 @@ export default function Tracking() {
 
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={imei} onChange={(event) => setImei(event.target.value)} onKeyDown={(event) => event.key === "Enter" && void track()} placeholder="IMEI ya simu yako (tarakimu 15)" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-          <button onClick={() => void track()} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">{loading ? "Inapakia..." : "Fuatilia Simu Yangu"}</button>
+          <button onClick={() => void track()} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">{loading ? <SimuSalamaLoader /> : "Fuatilia Simu Yangu"}</button>
           {error && <p className="text-red-600 text-sm text-center font-bold mt-3">{error}</p>}
         </div>
 
