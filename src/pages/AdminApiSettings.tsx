@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
-import SimuSalamaLoader from "./components/SimuSalamaLoader";
+import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
