@@ -1,6 +1,6 @@
 import { getProjectId, listDocuments, verifyAdminRequest } from "../server/iris-backend.mjs";
 
-const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"];
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"];
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -166,12 +166,13 @@ export default async function irisChat(req, res) {
     return send(res, error.statusCode || 401, { success: false, error: error.message || "Unauthorized." });
   }
 
-  const suppliedApiKey = typeof req.body?.apiKey === "string" ? req.body.apiKey.trim() : "";
-  if (suppliedApiKey.length > 512) {
-    return send(res, 400, { success: false, error: "Gemini API Key si sahihi." });
+  // API keys are read only from Vercel server environment variables.
+  // Never accept provider keys from the browser request.
+  const apiKey = process.env.GEMINI_API_KEY;
+  const openAiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey && !openAiKey) {
+    return send(res, 503, { success: false, error: "AI provider haijasanidiwa kwenye Vercel environment." });
   }
-  const apiKey = suppliedApiKey || process.env.GEMINI_API_KEY;
-  if (!apiKey) return send(res, 503, { success: false, error: "Weka Gemini API Key kwenye Iris Admin au sanidi GEMINI_API_KEY kwenye server." });
 
   const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
   if (!question || question.length > 2000) {
@@ -208,7 +209,7 @@ export default async function irisChat(req, res) {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(25000),
+            signal: AbortSignal.timeout(12000),
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ text: prompt }] }],
               generationConfig: { temperature: 0.25, maxOutputTokens: 700 },
@@ -229,8 +230,48 @@ export default async function irisChat(req, res) {
         errors.push(`${model}: ${error instanceof Error ? error.message : "request failed"}`);
       }
     }
-    console.error("Iris server-side Gemini request failed:", errors);
-    return send(res, 502, { success: false, error: "Gemini haikupatikana kwa sasa. Jaribu tena baadaye.", details: errors.slice(0, 3) });
+    if (openAiKey) {
+      try {
+        const response = await fetch("https://api.openai.com/v1/responses", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${openAiKey}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            model: process.env.OPENAI_IRIS_MODEL || "gpt-6.2-sol",
+            input: prompt,
+            max_output_tokens: 700,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && !data.error) {
+          const answer = typeof data.output_text === "string"
+            ? data.output_text.trim()
+            : (data.output || []).flatMap((item) => item.content || [])
+              .map((item) => item.text || "").join("").trim();
+          if (answer) {
+            return send(res, 200, {
+              success: true,
+              answer,
+              model: data.model || process.env.OPENAI_IRIS_MODEL || "gpt-6.2-sol",
+              provider: "openai_fallback",
+              unavailableCollections,
+            });
+          }
+        }
+        errors.push(`OpenAI backup: ${data.error?.message || `HTTP ${response.status}`}`);
+      } catch (error) {
+        errors.push(`OpenAI backup: ${error instanceof Error ? error.message : "request failed"}`);
+      }
+    }
+    console.error("Iris AI providers failed:", errors);
+    return send(res, 502, {
+      success: false,
+      error: "Gemini na OpenAI backup hazikupatikana kwa sasa.",
+      details: errors.slice(0, 4),
+    });
   } catch (error) {
     console.error("Iris backend context read failed:", error);
     return send(res, 503, { success: false, error: "Backend imeshindwa kusoma data ya SimuSalama. Kagua service account permissions na jaribu tena." });
