@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useState } from "react";
+import { auth } from "../firebase";
+
+type Snapshot = {
+  totals?: { users?: number; cases?: number; alerts?: number; pendingPayments?: number; activeProtection?: number };
+  logs?: Array<{ action?: string; outcome?: string; reason?: string; createdAt?: string }>;
+  updatedAt?: string;
+};
+
+export default function SimuSalamaCommandCenter() {
+  const [data, setData] = useState<Snapshot>({});
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+
+  const refresh = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user) { setError("Kikao kimeisha. Ingia tena."); setLoading(false); return; }
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/iris-mfumo-data", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+      setData(result);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Imeshindwa kupakia taarifa za mfumo.");
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    if (!autoRefresh) return;
+    const timer = window.setInterval(() => void refresh(), 60000);
+    return () => window.clearInterval(timer);
+  }, [refresh, autoRefresh]);
+
+  const totals = data.totals || {};
+  return (
+    <section className="mt-4 space-y-4 rounded-2xl border border-cyan-800 bg-zinc-950 p-4 text-white">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="text-xl font-bold">🛡️ SimuSalama Command Center</h2><p className="text-xs text-zinc-400">Muhtasari salama wa uendeshaji wa mfumo.</p></div>
+        <span className={error ? "rounded-full bg-red-950 px-3 py-1 text-xs text-red-300" : "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300"}>{error ? "Hitilafu ya data" : loading ? "Inapakia" : "Backend imeunganishwa"}</span>
+      </div>
+      {error && <p role="alert" className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-200">{error}</p>}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        {[
+          ["Watumiaji", totals.users ?? 0],
+          ["Kesi za simu", totals.cases ?? 0],
+          ["Tahadhari", totals.alerts ?? 0],
+        ].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-zinc-800 bg-zinc-900 p-4"><p className="text-xs text-zinc-400">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold disabled:opacity-50">Refresh data</button>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> Refresh kila sekunde 60</label>
+        <span className="text-xs text-zinc-500">Mwisho: {data.updatedAt ? new Date(data.updatedAt).toLocaleString("sw-TZ") : "—"}</span>
+      </div>
+      <div><h3 className="mb-2 font-semibold">Iris Agent logs</h3>
+        {data.logs?.length ? <ul className="space-y-2">{data.logs.map((log, i) => <li key={i} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs"><strong>{log.action || "action"}</strong> · {log.outcome || "unknown"}<p className="mt-1 text-zinc-400">{log.reason || "Hakuna maelezo"}</p><p className="mt-1 text-zinc-500">{log.createdAt || ""}</p></li>)}</ul> : <p className="text-sm text-zinc-500">Hakuna log zilizorudishwa bado.</p>}
+      </div>
+      <p className="text-xs text-zinc-500">Toggle hii inadhibiti refresh ya ukurasa pekee; haiwashi wala kuzima huduma za usalama za backend.</p>
+    </section>
+  );
+}
