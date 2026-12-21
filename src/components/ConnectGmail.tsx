@@ -1,3 +1,4 @@
+import SimuSalamaLoader from "./SimuSalamaLoader";
 // src/components/ConnectGmail.tsx
 import { useEffect } from "react";
 
@@ -26,7 +27,7 @@ export default function ConnectGmail() {
 
   const handleConnect = () => {
     if (!window.google) {
-      alert("Google bado inapakia, jaribu tena sekunde chache");
+      alert("Google haijawa tayari, jaribu tena baada ya muda mfupi");
       return;
     }
     const client = window.google.accounts.oauth2.initTokenClient({
