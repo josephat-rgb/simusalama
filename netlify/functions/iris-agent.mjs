@@ -202,12 +202,6 @@ export default async function handler() {
           createdAt: new Date().toISOString(),
         });
       }
-      await writeDocument(projectId, token, `protectionRequests/${request.id}`, {
-        status: "approved",
-        approvedBy: "Iris Agent (policy)",
-        approvedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
       await writeDocument(projectId, token, `notifications/iris_protection_${request.id}`, {
         userId,
         ownerId: userId,
@@ -218,6 +212,12 @@ export default async function handler() {
         sender: "SimuSalama Iris Agent",
         read: false,
         createdAt: new Date().toISOString(),
+      });
+      await writeDocument(projectId, token, `protectionRequests/${request.id}`, {
+        status: "approved",
+        approvedBy: "Iris Agent (policy)",
+        approvedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       });
       await addLog(projectId, token, request.id, "protection_request_approved", "Email ya ulinzi inalingana na email ya akaunti iliyothibitishwa; taarifa za dharura zimekamilika.", "success");
       processed++;
