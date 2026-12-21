@@ -89,7 +89,7 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
       setChat((previous) => [...previous, { role: "ai", text: result.answer }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Hitilafu isiyojulikana imetokea.";
-      console.error("Iris Admin request failed", error);
+      console.error("Iris AI request failed", error);
       setChat((previous) => [...previous, { role: "ai", text: `Iris imeshindwa: ${message}` }]);
     } finally {
       setLoading(false);
