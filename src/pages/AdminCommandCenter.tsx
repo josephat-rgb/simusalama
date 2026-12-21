@@ -397,6 +397,8 @@ export default function AdminCommandCenter() {
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: "📊 Dashboard ya Admin" },
+    { id: "iris", label: "💬 Iris Admin" },
+    { id: "mfumo", label: "🛡️ SimuSalama Command Center" },
     { id: "live", label: "Live Locations" },
     { id: "cases", label: "All Cases" },
     { id: "users", label: "Users" },
@@ -404,8 +406,6 @@ export default function AdminCommandCenter() {
     { id: "payments", label: "Payments" },
     { id: "protection", label: `Ulinzi wa Email${pendingProtection ? ` (${pendingProtection})` : ""}` },
     { id: "alerts", label: `Alerts (${alerts.length})` },
-    { id: "iris", label: "💬 Iris Admin" },
-    { id: "mfumo", label: "🛡️ SimuSalama Command Center" },
   ];
 
   const tabIcons: Record<Tab, string> = {
