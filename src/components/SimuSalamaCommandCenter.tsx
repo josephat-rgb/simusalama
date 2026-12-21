@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { auth } from "../firebase";
+import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
 
@@ -41,7 +42,7 @@ export default function SimuSalamaCommandCenter() {
     <section className="mt-4 space-y-4 rounded-2xl border border-cyan-800 bg-zinc-950 p-4 text-white">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-xl font-bold">🛡️ SimuSalama Command Center</h2><p className="text-xs text-zinc-400">Muhtasari salama wa uendeshaji wa mfumo.</p></div>
-        <span className={error ? "rounded-full bg-red-950 px-3 py-1 text-xs text-red-300" : "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300"}>{error ? "Hitilafu ya data" : loading ? "Inapakia" : "Backend imeunganishwa"}</span>
+        <span className={error ? "rounded-full bg-red-950 px-3 py-1 text-xs text-red-300" : "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300"}>{error ? "Hitilafu ya data" : loading ? <SimuSalamaLoader /> : "Backend imeunganishwa"}</span>
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-200">{error}</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
