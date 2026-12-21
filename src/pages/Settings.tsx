@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, sendPasswordResetEmail, deleteUser, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 export default function Settings() {
   const [notifOn, setNotifOn] = useState(true);
@@ -71,7 +72,7 @@ export default function Settings() {
     }
   };
 
-  if (loading) return <div className="min-h-screen bg-white p-6 text-center">Inapakia mipangilio...</div>;
+  if (loading) return <SimuSalamaLoader />;
 
   return (
     <div className="min-h-screen bg-white p-4">
