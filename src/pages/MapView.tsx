@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -54,7 +55,7 @@ export default function MapView() {
         <p className="text-gray-500 mt-1">Simu Zilizopotea na Zilizopatikana - {shown.length} kwenye Ramani</p>
 
         <div className="rounded-2xl h-[400px] mt-6 shadow overflow-hidden border-2 border-blue-100">
-          {loading ? <p className="text-center pt-20 text-gray-500">Inapakia Ramani...</p> : (
+          {loading ? <SimuSalamaLoader /> : (
             <MapContainer center={[-6.7924, 39.2083]} zoom={7} style={{ height: "100%", width: "100%" }}>
               <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
               {shown.map(p => (
