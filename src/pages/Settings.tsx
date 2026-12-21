@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, sendPasswordResetEmail, deleteUser, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import SimuSalamaLoader from "./components/SimuSalamaLoader";
+import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 export default function Settings() {
   const [notifOn, setNotifOn] = useState(true);
