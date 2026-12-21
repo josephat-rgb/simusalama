@@ -2,10 +2,12 @@
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ],
-  "crons": [
-    {
+  "schedules": {
+    "iris-security-monitor": {
       "path": "/api/iris-agent",
-      "schedule": "0 3 * * *"
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET",
+      "jitter": 15
     }
-  ]
+  }
 }
