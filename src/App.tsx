@@ -58,16 +58,11 @@ export default function App() {
   );
 
   // Neno "admin" LIMETOLEWA kwenye URL pia - sasa ni /command-center, sio /admin
-  if (path === "/command-center") return <Suspense fallback={<PageLoading />}><AdminGuard /></Suspense>;
+  if (path === "/admin" || path === "/command-center") return <Suspense fallback={<PageLoading />}><AdminGuard /></Suspense>;
   if (path === "/command-center/map") return <Suspense fallback={<PageLoading />}><AdminLostMap /></Suspense>;
   if (path === "/command-center/pay") return <Suspense fallback={<PageLoading />}><AdminPaySettings /></Suspense>;
   if (path === "/command-center/api") return <Suspense fallback={<PageLoading />}><AdminApiSettings /></Suspense>;
   if (path === "/command-center/payments") return <Suspense fallback={<PageLoading />}><AdminApprovePayments /></Suspense>;
-  // Redirect ya zamani - mtu akija na /admin, mpeleke /command-center kimya kimya
-  if (path === "/admin" || path.startsWith("/admin/")) {
-    window.location.href = path.replace("/admin", "/command-center");
-    return <div className="min-h-screen flex items-center justify-center">Mfumo unahakiki...</div>;
-  }
 
   if (path === "/login") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Login /></Suspense>;
   if (path === "/register") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Register /></Suspense>;
