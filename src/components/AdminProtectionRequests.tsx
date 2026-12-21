@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { collection, query, orderBy, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { db } from "../firebase";
+import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type ProtectionRequest = {
   id: string;
@@ -70,7 +71,7 @@ export default function AdminProtectionRequests() {
   if (loading) {
     return (
       <div style={{ background: "#fff", padding: 16, borderRadius: 12, marginTop: 16 }}>
-        <p>Inapakia maombi...</p>
+        <SimuSalamaLoader />
       </div>
     );
   }
