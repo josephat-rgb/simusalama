@@ -8,19 +8,12 @@
 
 import { collection, doc, getDocs, query, runTransaction, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
-import emailjs from "@emailjs/browser";
-
-const SERVICE_ID = "service_b9hqnt4";
-const TEMPLATE_ID = "template_jqn8uhe";
-const PUBLIC_KEY = "BaCQoze6b1hqXdAM1";
-
-emailjs.init(PUBLIC_KEY);
 
 export type AutoEventType = "new_device" | "new_location" | "failed_attempts";
 
 export type AutoProtectionResult =
   | { protected: false; reason: "no_active_protection" | "no_emergency_email" }
-  | { protected: true; email: "sent" | "failed_but_saved_inside" | "duplicate_suppressed"; alertId: string };
+  | { protected: true; email: "queued" | "duplicate_suppressed"; alertId: string };
 
 export async function runAutoProtectionCheck(
   userId: string,
@@ -93,6 +86,8 @@ export async function runAutoProtectionCheck(
       title,
       message,
       toEmail: emergencyEmail,
+      emailDeliveryStatus: "pending",
+      emailDeliveryAttempts: 0,
       location: detail,
       device: protectedEmails.join(", "),
       createdAt: serverTimestamp(),
@@ -123,18 +118,7 @@ export async function runAutoProtectionCheck(
     read: false,
   });
 
-  // 4. UKWELI: Tuma Email kweli kwa Email ya Dharura aliyoiweka user - nje ya App.
-  try {
-    await emailjs.send(SERVICE_ID, TEMPLATE_ID, {
-      to_email: emergencyEmail,
-      title,
-      message,
-      name: profile?.name || "Mteja",
-    });
-    return { protected: true, email: "sent", alertId };
-  } catch (e) {
-    // Hata Email ikifeli, Alert iko ndani tayari - si uongo.
-    console.error("AutoProtection: Email imeshindwa, Alert iko ndani tayari", e);
-    return { protected: true, email: "failed_but_saved_inside", alertId: alertDoc.id };
-  }
+  // Email delivery is queued for the authenticated Vercel background worker.
+  // The browser never sends the emergency email; the backend records each attempt.
+  return { protected: true, email: "queued", alertId };
 }
