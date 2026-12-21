@@ -63,7 +63,7 @@ export default function AdminLostMap() {
             <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
             <p className="text-xs text-gray-400">Access Level: OMEGA • Global Tracking Map LIVE</p>
           </div>
-          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
+          <button onClick={() => window.location.href = "/command-center"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
         </div>
 
         <div className="grid grid-cols-3 gap-3 mt-5">
