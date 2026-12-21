@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, query, where, orderBy, getDocs, updateDoc, doc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 export default function Notifications() {
   const [notifs, setNotifs] = useState<any[]>([]);
@@ -47,7 +48,7 @@ export default function Notifications() {
         </div>
         <p className="text-sm text-gray-500 mt-1">Taarifa Mpya Kuhusu Simu Zako</p>
 
-        {loading && <p className="text-center text-gray-500 mt-6">Inapakia arifa...</p>}
+        {loading && <SimuSalamaLoader />}
         {!loading && notifs.length === 0 && (
           <div className="text-center bg-blue-50 rounded-2xl p-6 mt-6">
             <p className="text-4xl">🔔</p>
