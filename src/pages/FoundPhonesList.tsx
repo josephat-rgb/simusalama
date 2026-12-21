@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
 import { db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 export default function FoundPhonesList() {
   const [found, setFound] = useState<any[]>([]);
@@ -31,7 +32,7 @@ export default function FoundPhonesList() {
         </div>
         <p className="text-gray-500 mt-1">Angalia Kama Simu Yako Ipo Hapa</p>
 
-        {loading && <p className="text-center text-gray-500 mt-6">Inapakia...</p>}
+        {loading && <SimuSalamaLoader />}
         {!loading && found.length === 0 && (
           <div className="text-center bg-blue-50 rounded-2xl p-6 mt-6">
             <p className="text-4xl">📱</p>
