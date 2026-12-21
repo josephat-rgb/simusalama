@@ -49,7 +49,7 @@ export default function AdminLostMap() {
   }, []);
 
   if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Global Map LIVE...</div>;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   // Simu zenye location tu ndizo zinaonekana kwenye Map - zingine hazina lat/lng
   const withLocation = phones.filter(p => p.lat && p.lng);
@@ -61,9 +61,9 @@ export default function AdminLostMap() {
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
-            <p className="text-xs text-gray-400">Admin Level: OMEGA • Global Tracking Map LIVE</p>
+            <p className="text-xs text-gray-400">Access Level: OMEGA • Global Tracking Map LIVE</p>
           </div>
-          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi Admin</button>
+          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
         </div>
 
         <div className="grid grid-cols-3 gap-3 mt-5">
@@ -103,7 +103,7 @@ export default function AdminLostMap() {
         </div>
 
         <div className="fixed bottom-4 right-4 w-[320px] max-w-[90vw] bg-zinc-900 border-2 border-red-600 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="bg-red-600 p-3 font-bold text-sm">🔴 Iris Admin</div>
+          <div className="bg-red-600 p-3 font-bold text-sm">🔴 Iris AI</div>
           <div className="p-3 text-sm bg-zinc-950">Boss, simu {withLocation.length} ziko LIVE kwenye Map sasa. Nyekundu ni zilizopotea, kijani ni zinafuatiliwa.</div>
         </div>
       </div>
