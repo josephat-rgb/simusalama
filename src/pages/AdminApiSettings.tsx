@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
@@ -53,7 +54,7 @@ export default function AdminApiSettings() {
     setPublicKey("");
   };
 
-  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia mipangilio...</div>;
+  if (loading) return <SimuSalamaLoader />;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   return (
