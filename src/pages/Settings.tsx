@@ -101,7 +101,7 @@ export default function Settings() {
         </div>
 
         <button onClick={() => window.location.href = "/iris"} className="w-full mt-4 bg-white border-2 border-blue-200 text-blue-800 font-bold py-4 rounded-xl">Msaada / Help</button>
-        <button onClick={() => alert("LostLink - SimuSalama\nToleo 1.0\nUkiripoti simu imepotea, Admin anasaidia kuifuatilia. Bei ya tracking ni 5000 TZS.")} className="w-full mt-3 bg-white border-2 border-blue-200 text-blue-800 font-bold py-4 rounded-xl">Kuhusu LostLink</button>
+        <button onClick={() => alert("LostLink - SimuSalama\nToleo 1.0\nUkiripoti simu imepotea, timu ya SimuSalama inasaidia kuifuatilia. Bei ya tracking ni 5000 TZS.")} className="w-full mt-3 bg-white border-2 border-blue-200 text-blue-800 font-bold py-4 rounded-xl">Kuhusu LostLink</button>
         <button onClick={deleteAccount} className="w-full mt-3 bg-red-50 text-red-600 font-bold py-4 rounded-xl">Futa Akaunti</button>
 
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
