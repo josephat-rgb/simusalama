@@ -1,4 +1,4 @@
-import { getProjectId, listDocuments, verifyAdminRequest } from "./_lib/iris-backend.mjs";
+import { getProjectId, listDocuments, verifyAdminRequest } from "../server/iris-backend.mjs";
 
 const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"];
 
