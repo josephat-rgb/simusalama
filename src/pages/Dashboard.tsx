@@ -39,6 +39,39 @@ export default function Dashboard() {
   const [paywallPhone, setPaywallPhone] = useState<any>(null);
   const [paymentContact, setPaymentContact] = useState("");
   const [requestLoading, setRequestLoading] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+  const [installMessage, setInstallMessage] = useState("");
+
+  useEffect(() => {
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> });
+    };
+    const markInstalled = () => { setAppInstalled(true); setInstallPrompt(null); setInstallMessage("SIMU YANGU imewekwa kwenye kifaa hiki."); };
+    window.addEventListener("beforeinstallprompt", captureInstallPrompt);
+    window.addEventListener("appinstalled", markInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", captureInstallPrompt);
+      window.removeEventListener("appinstalled", markInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (appInstalled) return;
+    if (!installPrompt) {
+      setInstallMessage("Ikiwa kitufe cha kusakinisha hakijafunguka, fungua menyu ya Chrome (⋮) kisha chagua ‘Install app’ au ‘Add to Home screen’. Hakikisha unatumia Chrome na umefungua tovuti kupitia HTTPS.");
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+      setInstallMessage("Ombi la kusakinisha limekubaliwa. Subiri app ikamilishe kusakinishwa.");
+    } else {
+      setInstallMessage("Usakinishaji haujakamilika. Unaweza kujaribu tena wakati wowote.");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -120,6 +153,8 @@ export default function Dashboard() {
   return (
     <div className="simu-user-dashboard min-h-screen bg-white p-4"><div className="max-w-3xl mx-auto pb-24">
       <div className="flex justify-between items-center mt-4"><div><h1 className="text-2xl font-bold text-blue-900">SIMU YANGU</h1><p className="text-gray-500">Karibu, {user?.displayName || user?.email}</p><p className="text-xs text-gray-500">Mpango: {plan === "free" ? "BURE" : plan === "paid" ? "PAID" : "MFUMO - IMERUHUSIWA"}</p></div><button onClick={handleLogout} className="bg-red-600 text-white px-4 py-2 rounded-xl font-bold text-sm">Toka</button></div>
+      {!appInstalled && <section className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4"><div className="flex items-center gap-3"><span className="text-3xl" aria-hidden="true">📲</span><div className="min-w-0"><h2 className="font-bold text-blue-950">Sakinisha SIMU YANGU App</h2><p className="text-sm text-blue-800">Weka app kwenye simu yako ili iwe rahisi kuifungua.</p></div></div><button type="button" onClick={handleInstallApp} className="w-full mt-3 bg-blue-800 text-white font-bold py-3 rounded-xl">Install App</button>{installMessage && <p role="status" className="mt-2 text-sm text-blue-900">{installMessage}</p>}</section>}
+      {appInstalled && installMessage && <p role="status" className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-800">{installMessage}</p>}
       {isAdmin && <button onClick={() => window.location.href = "/admin"} className="w-full bg-purple-700 text-white font-bold py-3 rounded-xl mt-3">Ingia Command Center</button>}
       <button onClick={() => window.location.href = "/weka-ulinzi"} className="w-full bg-green-700 text-white font-bold py-3 rounded-xl mt-3">🛡️ Weka Ulinzi - Linda Email na Namba Yako</button>
       <nav aria-label="Huduma za akaunti" className="dashboard-shortcuts grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
