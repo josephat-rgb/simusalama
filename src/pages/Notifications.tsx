@@ -52,7 +52,7 @@ export default function Notifications() {
           <div className="text-center bg-blue-50 rounded-2xl p-6 mt-6">
             <p className="text-4xl">🔔</p>
             <p className="font-bold mt-2">Hakuna arifa bado</p>
-            <p className="text-sm text-gray-500 mt-1">Ukiripoti simu na Admin akifanya kazi, arifa zitakuja hapa.</p>
+            <p className="text-sm text-gray-500 mt-1">Ukiripoti simu na timu ya SimuSalama ikichukua hatua, arifa zitakuja hapa.</p>
           </div>
         )}
 
