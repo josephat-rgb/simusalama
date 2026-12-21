@@ -23,7 +23,7 @@ function iso(value) {
 async function loadAdminContext(projectId) {
   const names = [
     "lostPhones", "users", "blockedShops", "live_locations", "foundPhones",
-    "payments", "notifications", "settings", "irisAgentLogs",
+    "payments", "notifications", "settings", "irisAgentLogs", "alerts",
   ];
   const results = await Promise.all(names.map(async (name) => {
     try {
@@ -42,6 +42,7 @@ async function loadAdminContext(projectId) {
   const payments = data.payments.documents;
   const notifications = data.notifications.documents;
   const settings = data.settings.documents;
+  const alerts = data.alerts.documents;
   const logs = [...data.irisAgentLogs.documents]
     .sort((a, b) => time(b.createdAt || b.updatedAt) - time(a.createdAt || a.updatedAt))
     .slice(0, 50)
@@ -121,6 +122,10 @@ async function loadAdminContext(projectId) {
       irisAgentActions: logs.length,
       irisAgentHeld: logs.filter((log) => log.outcome === "held_for_admin").length,
       irisAgentSuccessful: logs.filter((log) => log.outcome === "success").length,
+      securityAlerts: alerts.length,
+      securityAlertsEmailPending: alerts.filter((alert) => ["pending", "processing"].includes(alert.emailDeliveryStatus)).length,
+      securityAlertsEmailFailed: alerts.filter((alert) => ["failed", "failed_final"].includes(alert.emailDeliveryStatus)).length,
+      securityAlertsEmailSent: alerts.filter((alert) => alert.emailDeliveryStatus === "sent").length,
     },
     collections: {
       lostPhones: latestCases,
@@ -138,6 +143,13 @@ async function loadAdminContext(projectId) {
       notifications: safeNotifications,
       settings: safeSettings,
       irisAgentLogs: logs,
+      securityAlerts: alerts.slice(0, 100).map((alert) => ({
+        type: alert.type || "security",
+        eventType: alert.eventType || "unknown",
+        detectionConfidence: alert.detectionConfidence || "unknown",
+        emailDeliveryStatus: alert.emailDeliveryStatus || "not_queued",
+        createdAt: iso(alert.createdAt),
+      })),
     },
     latest20Cases: latestCases,
   };
