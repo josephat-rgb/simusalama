@@ -151,6 +151,7 @@ async function loadAdminContext(forceRefresh = false) {
     "payments",
     "notifications",
     "settings",
+    "irisAgentLogs",
   ] as const;
   const results = await Promise.all(collectionNames.map(async (name) => {
     try {
@@ -177,6 +178,10 @@ async function loadAdminContext(forceRefresh = false) {
   const payments = collections.payments.documents;
   const notifications = collections.notifications.documents;
   const settings = collections.settings.documents;
+  const irisAgentLogs = [...collections.irisAgentLogs.documents]
+    .sort((a: any, b: any) => timestamp(b.createdAt || b.updatedAt) - timestamp(a.createdAt || a.updatedAt))
+    .slice(0, 50)
+    .map((log: any) => ({ action: log.action || "unknown", reason: log.reason || "", outcome: log.outcome || "unknown", createdAt: isoIfTimestamp(log.createdAt || log.updatedAt) }));
   const unavailableCollections = results
     .filter(([, result]) => result.error)
     .map(([name, result]) => ({ name, error: result.error }));
@@ -258,6 +263,9 @@ async function loadAdminContext(forceRefresh = false) {
       payments: payments.length,
       notifications: notifications.length,
       blockedShops: shops.filter((shop: any) => shop.blocked !== false).length,
+      irisAgentActions: irisAgentLogs.length,
+      irisAgentHeld: irisAgentLogs.filter((log: any) => log.outcome === "held_for_admin").length,
+      irisAgentSuccessful: irisAgentLogs.filter((log: any) => log.outcome === "success").length,
     },
     collections: {
       lostPhones: latestCases,
@@ -274,6 +282,7 @@ async function loadAdminContext(forceRefresh = false) {
       payments: safePayments,
       notifications: safeNotifications,
       settings: safeSettings,
+      irisAgentLogs,
     },
     latest20Cases: latestCases,
   };
