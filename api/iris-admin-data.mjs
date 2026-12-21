@@ -8,13 +8,13 @@ function send(res, status, payload) {
 }
 
 const COLLECTIONS = {
-  users: 3,
-  lostPhones: 3,
-  phones: 3,
-  blockedShops: 3,
-  live_locations: 3,
-  payments: 3,
-  protectedAccounts: 3,
+  users: 10,
+  lostPhones: 10,
+  phones: 10,
+  blockedShops: 10,
+  live_locations: 10,
+  payments: 10,
+  protectedAccounts: 10,
   alerts: 1,
   protectionRequests: 1,
   notifications: 1,
