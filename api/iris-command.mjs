@@ -16,7 +16,7 @@ function send(res, status, payload) {
 }
 
 async function approveTracking(projectId, imei, adminUid) {
-  if (!/^\\d{15}$/.test(imei)) throw Object.assign(new Error("IMEI lazima iwe na tarakimu 15."), { statusCode: 400 });
+  if (!/^\d{15}$/.test(imei)) throw Object.assign(new Error("IMEI lazima iwe na tarakimu 15."), { statusCode: 400 });
   const [phones, lostPhones] = await Promise.all([
     listDocuments(projectId, "phones", 10),
     listDocuments(projectId, "lostPhones", 10),
