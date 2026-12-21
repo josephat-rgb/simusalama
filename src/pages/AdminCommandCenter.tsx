@@ -8,6 +8,7 @@ import { auth, db } from "../firebase";
 import AdminIrisChat from "../components/ai/AdminIrisChat";
 import SimuSalamaCommandCenter from "../components/SimuSalamaCommandCenter";
 import IrisAgent from "../components/IrisAgent";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
@@ -393,7 +394,7 @@ export default function AdminCommandCenter() {
 
   // UKWELI: HAKUNA sendAdminAlert tena - imefutwa kabisa. Alert zinatengenezwa na autoProtection.ts kwenye Login, sio na Admin.
 
-  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
+  if (loading) return <SimuSalamaLoader />;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. akaunti yenye ruhusa maalum pekee.</div>;
 
   const tabs: { id: Tab; label: string }[] = [
@@ -814,7 +815,7 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
       </button>
       {expanded && (
         <div className="simu-admin-history-body">
-          {loadingHistory && <p className="text-xs text-slate-400">Inapakia historia...</p>}
+          {loadingHistory && <SimuSalamaLoader />}
           {error && <p className="text-xs text-amber-300">{error}</p>}
           {!loadingHistory && !error && latest && (
             <p className={`text-xs font-bold ${ageMinutes > 24 * 60 ? "text-red-400" : ageMinutes > 60 ? "text-amber-400" : "text-green-400"}`}>
