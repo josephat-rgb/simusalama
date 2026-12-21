@@ -205,7 +205,8 @@ export default async function irisChat(req, res) {
     ].filter(Boolean).join("\n\n");
 
     const errors = [];
-    for (const model of MODELS) {
+    if (apiKey) {
+      for (const model of MODELS) {
       try {
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -231,6 +232,7 @@ export default async function irisChat(req, res) {
         errors.push(`${model}: no text response`);
       } catch (error) {
         errors.push(`${model}: ${error instanceof Error ? error.message : "request failed"}`);
+      }
       }
     }
     if (openAiKey) {
