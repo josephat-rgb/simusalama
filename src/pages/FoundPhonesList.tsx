@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
 import { db } from "../firebase";
-import SimuSalamaLoader from "./components/SimuSalamaLoader";
+import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 export default function FoundPhonesList() {
   const [found, setFound] = useState<any[]>([]);
