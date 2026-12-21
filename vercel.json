@@ -8,7 +8,7 @@
   "crons": [
     {
       "path": "/api/iris-agent",
-      "schedule": "*/15 * * * *"
+      "schedule": "0 0 * * *"
     }
   ],
   "functions": {
