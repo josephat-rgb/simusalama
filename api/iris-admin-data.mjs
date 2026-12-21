@@ -36,6 +36,10 @@ export default async function irisAdminData(req, res) {
     });
   }
 
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    return send(res, 503, { success: false, error: "FIREBASE_SERVICE_ACCOUNT haijawekwa kwenye Vercel Environment Variables." });
+  }
+
   try {
     const projectId = getProjectId();
     const entries = await Promise.all(Object.entries(COLLECTIONS).map(async ([name, pages]) => {
