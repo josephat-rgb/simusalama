@@ -59,62 +59,58 @@ export default function AdminCommandCenter() {
   // UKWELI: State ya kuangalia tu - hakuna state ya kuandika Alert
   const [alerts, setAlerts] = useState<any[]>([]);
   const [protectionRequests, setProtectionRequests] = useState<any[]>([]);
+  const [dataErrors, setDataErrors] = useState<string[]>([]);
 
   useEffect(() => {
-    let unsubscribeData: (() => void) | undefined;
+    let timer: number | undefined;
+    let stopped = false;
     const unsubAuth = onAuthStateChanged(auth, (user) => {
-      unsubscribeData?.();
-      unsubscribeData = undefined;
+      if (timer !== undefined) window.clearInterval(timer);
       if (!user || user.email !== ADMIN_EMAIL) {
         window.location.href = "/login";
         return;
       }
       setIsAdmin(true);
-      const unsubUsers = onSnapshot(collection(db, "users"), (snap) =>
-        setUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      );
-      const unsubPhones = onSnapshot(collection(db, "lostPhones"), (snap) => {
-        setPhones(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-        setLoading(false);
-      });
-      const unsubRegisteredPhones = onSnapshot(collection(db, "phones"), (snap) =>
-        setRegisteredPhones(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      );
-      const unsubShops = onSnapshot(collection(db, "blockedShops"), (snap) =>
-        setShops(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      );
-      const unsubLiveLocations = onSnapshot(collection(db, "live_locations"), (snap) =>
-        setLiveLocationDocs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      );
-      const unsubPayments = onSnapshot(collection(db, "payments"), (snap) =>
-        setPayments(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      );
-      const unsubProtected = onSnapshot(collection(db, "protectedAccounts"), (snap) =>
-        setProtectedList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      );
-      // UKWELI: Msimamizi anasikiliza tu Alerts zinazotengenezwa na Mfumo - hatengenezi
-      const unsubAlerts = onSnapshot(query(collection(db, "alerts"), orderBy("createdAt", "desc"), limit(100)), (snap) =>
-        setAlerts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-        () => {}
-      );
-      const unsubProtectionRequests = onSnapshot(query(collection(db, "protectionRequests"), orderBy("createdAt", "desc"), limit(100)), (snap) =>
-        setProtectionRequests(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-        () => {}
-      );
-      unsubscribeData = () => {
-        unsubUsers();
-        unsubPhones();
-        unsubRegisteredPhones();
-        unsubShops();
-        unsubLiveLocations();
-        unsubPayments();
-        unsubProtected();
-        unsubAlerts();
-        unsubProtectionRequests();
+
+      const loadData = async () => {
+        try {
+          const idToken = await user.getIdToken();
+          const response = await fetch("/api/iris-admin-data", {
+            method: "GET",
+            headers: { Authorization: `Bearer ${idToken}` },
+            cache: "no-store",
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result.success) {
+            throw new Error(result.error || `Imeshindwa kupakia data (HTTP ${response.status}).`);
+          }
+          if (stopped) return;
+          const data = result.collections || {};
+          const rows = (name: string) => Array.isArray(data[name]) ? data[name] : [];
+          setUsers(rows("users"));
+          setPhones(rows("lostPhones"));
+          setRegisteredPhones(rows("phones"));
+          setShops(rows("blockedShops"));
+          setLiveLocationDocs(rows("live_locations"));
+          setPayments(rows("payments"));
+          setProtectedList(rows("protectedAccounts"));
+          setAlerts(rows("alerts").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
+          setProtectionRequests(rows("protectionRequests").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
+          setDataErrors((result.collectionErrors || []).map((item: any) => `${item.name}: ${item.error}`));
+          setLoading(false);
+        } catch (error) {
+          if (stopped) return;
+          setDataErrors([error instanceof Error ? error.message : "Data haikuweza kupakiwa."]);
+          setLoading(false);
+        }
       };
+
+      void loadData();
+      timer = window.setInterval(() => void loadData(), 15000);
     });
     return () => {
-      unsubscribeData?.();
+      stopped = true;
+      if (timer !== undefined) window.clearInterval(timer);
       unsubAuth();
     };
   }, []);
@@ -451,6 +447,13 @@ export default function AdminCommandCenter() {
               <button type="button" className="simu-admin-logout-button" onClick={async () => { await signOut(auth); window.location.href = "/login"; }}>Toka</button>
             </div>
           </header>
+
+          {dataErrors.length > 0 && (
+            <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-700 bg-amber-950/60 p-3 text-xs text-amber-100">
+              <strong>Baadhi ya data haikupatikana kupitia backend:</strong>
+              <ul className="mt-1 list-disc pl-5">{dataErrors.map((item, index) => <li key={index}>{item}</li>)}</ul>
+            </div>
+          )}
 
           <div className="simu-admin-mobile-nav" aria-label="Admin sections">
             {tabs.map((item) => (
