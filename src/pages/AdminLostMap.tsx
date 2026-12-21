@@ -5,6 +5,7 @@ import L from "leaflet";
 import { collection, onSnapshot } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -48,7 +49,7 @@ export default function AdminLostMap() {
     return () => unsubAuth();
   }, []);
 
-  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Global Map LIVE...</div>;
+  if (loading) return <SimuSalamaLoader />;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   // Simu zenye location tu ndizo zinaonekana kwenye Map - zingine hazina lat/lng
