@@ -16,14 +16,23 @@ export default async function irisAgentVercel(req, res) {
   // Vercel Cron sends Authorization: Bearer <CRON_SECRET>.
   // Fail closed so a public request cannot trigger automatic approvals.
   const cronSecret = process.env.CRON_SECRET;
+  const authorization = req.headers.authorization || "";
+
+  // A plain browser GET is a harmless health check; only the signed Cron request executes work.
+  if (req.method === "GET" && (!cronSecret || authorization !== `Bearer ${cronSecret}`)) {
+    return sendJson(res, cronSecret ? 200 : 503, {
+      success: Boolean(cronSecret),
+      service: "iris-agent",
+      status: cronSecret ? "available; execution requires Vercel Cron authorization" : "disabled; CRON_SECRET is not configured",
+    });
+  }
+
   if (!cronSecret) {
     return sendJson(res, 503, {
       success: false,
       error: "Iris Agent is not enabled: CRON_SECRET is not configured in Vercel.",
     });
   }
-
-  const authorization = req.headers.authorization || "";
   if (authorization !== `Bearer ${cronSecret}`) {
     return sendJson(res, 401, { success: false, error: "Unauthorized." });
   }
