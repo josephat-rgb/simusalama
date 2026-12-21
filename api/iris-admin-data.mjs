@@ -1,0 +1,66 @@
+import { getProjectId, listDocuments, verifyAdminRequest } from "../server/iris-backend.mjs";
+
+function send(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(payload));
+}
+
+const COLLECTIONS = {
+  users: 3,
+  lostPhones: 3,
+  phones: 3,
+  blockedShops: 3,
+  live_locations: 3,
+  payments: 3,
+  protectedAccounts: 3,
+  alerts: 1,
+  protectionRequests: 1,
+  notifications: 1,
+  irisAgentLogs: 1,
+};
+
+export default async function irisAdminData(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return send(res, 405, { success: false, error: "Method not allowed." });
+  }
+
+  try {
+    await verifyAdminRequest(req);
+  } catch (error) {
+    return send(res, error.statusCode || 401, {
+      success: false,
+      error: error.message || "Unauthorized.",
+    });
+  }
+
+  try {
+    const projectId = getProjectId();
+    const entries = await Promise.all(Object.entries(COLLECTIONS).map(async ([name, pages]) => {
+      try {
+        return [name, { documents: await listDocuments(projectId, name, pages), error: null }];
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Firestore read failed.";
+        console.error(`Iris data endpoint could not read ${name}:`, message);
+        return [name, { documents: [], error: message }];
+      }
+    }));
+    const collections = Object.fromEntries(entries.map(([name, result]) => [name, result.documents]));
+    const collectionErrors = entries
+      .filter(([, result]) => result.error)
+      .map(([name, result]) => ({ name, error: result.error }));
+    return send(res, 200, { success: true, collections, collectionErrors, updatedAt: new Date().toISOString() });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Backend data read failed.";
+    console.error("Iris data endpoint failed:", message);
+    const permissionDenied = /permission|forbidden|403/i.test(message);
+    return send(res, 503, {
+      success: false,
+      error: permissionDenied
+        ? "Service account haina ruhusa ya kusoma Firestore. Inahitaji IAM role ya Cloud Datastore User kwenye Firebase project."
+        : message,
+    });
+  }
+}
