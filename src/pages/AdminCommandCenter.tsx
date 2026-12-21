@@ -247,12 +247,21 @@ export default function AdminCommandCenter() {
   };
 
   const approveTrackingByImei = async (imei: string) => {
-    const phone = allPhones.find((item) => String(item.imei || "").trim() === imei);
-    if (!phone) throw new Error("IMEI hii haipo kwenye simu zilizosajiliwa au ripoti zilizopo.");
-    if (phone.status === "found" || phone.status === "recovered" || phone.status === "blocked") {
-      throw new Error("Simu hii imepatikana au imezuiwa; tracking haijaanzishwa.");
+    const currentUser = auth.currentUser;
+    if (!currentUser) throw new Error("Session ya Admin imeisha. Ingia tena.");
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch("/api/iris-command", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ action: "approve_tracking", imei }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || `Backend imeshindwa kuidhinisha tracking (HTTP ${response.status}).`);
     }
-    await startTracking(phone);
   };
 
   const blockPhone = async (phone: any) => {
