@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const createdAtValue = (value: any) => {
   const date = value?.toDate ? value.toDate() : new Date(value || 0);
@@ -68,7 +69,7 @@ export default function MyPhones() {
           <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
         </div>
         <p className="text-gray-500 mt-1">Simu zilizosajiliwa na ripoti zako, mpya zaidi kwanza.</p>
-        {loading && <p className="text-center text-gray-500 mt-6">Inapakia simu zako...</p>}
+        {loading && <SimuSalamaLoader />}
         {error && <p className="mt-4 p-3 bg-red-50 text-red-700 rounded-xl text-sm">{error}</p>}
 
         <h2 className="font-bold mt-6">Simu Zilizosajiliwa</h2>
