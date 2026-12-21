@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import {
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
   collection,
   addDoc,
   deleteDoc,
@@ -205,7 +206,7 @@ export default function ProtectedContacts() {
   if (loading) {
     return (
       <div className="min-h-screen bg-zinc-950 text-white p-4 max-w-2xl mx-auto">
-        <p className="text-zinc-400">Inapakia...</p>
+        <SimuSalamaLoader />
       </div>
     );
   }
