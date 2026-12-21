@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { auth } from "../firebase";
 
-type Snapshot = {
-  totals?: { users?: number; cases?: number; alerts?: number; pendingPayments?: number; activeProtection?: number };
-  logs?: Array<{ action?: string; outcome?: string; reason?: string; createdAt?: string }>;
-  updatedAt?: string;
-};
+type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
 
 export default function SimuSalamaCommandCenter() {
   const [data, setData] = useState<Snapshot>({});
@@ -38,7 +34,9 @@ export default function SimuSalamaCommandCenter() {
     return () => window.clearInterval(timer);
   }, [refresh, autoRefresh]);
 
-  const totals = data.totals || {};
+  const collections = data.collections || {};
+  const logs = (collections.irisAgentLogs || []).slice().sort((a, b) => Date.parse(b.createdAt || b.updatedAt || "") - Date.parse(a.createdAt || a.updatedAt || "")).slice(0, 50);
+  const totals = { users: (collections.users || []).length, cases: (collections.lostPhones || []).length, alerts: (collections.alerts || []).length };
   return (
     <section className="mt-4 space-y-4 rounded-2xl border border-cyan-800 bg-zinc-950 p-4 text-white">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -59,8 +57,9 @@ export default function SimuSalamaCommandCenter() {
         <span className="text-xs text-zinc-500">Mwisho: {data.updatedAt ? new Date(data.updatedAt).toLocaleString("sw-TZ") : "—"}</span>
       </div>
       <div><h3 className="mb-2 font-semibold">Iris Agent logs</h3>
-        {data.logs?.length ? <ul className="space-y-2">{data.logs.map((log, i) => <li key={i} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs"><strong>{log.action || "action"}</strong> · {log.outcome || "unknown"}<p className="mt-1 text-zinc-400">{log.reason || "Hakuna maelezo"}</p><p className="mt-1 text-zinc-500">{log.createdAt || ""}</p></li>)}</ul> : <p className="text-sm text-zinc-500">Hakuna log zilizorudishwa bado.</p>}
+        {logs.length ? <ul className="space-y-2">{logs.map((log, i) => <li key={i} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs"><strong>{log.action || "action"}</strong> · {log.outcome || "unknown"}<p className="mt-1 text-zinc-400">{log.reason || "Hakuna maelezo"}</p><p className="mt-1 text-zinc-500">{log.createdAt || log.updatedAt || ""}</p></li>)}</ul> : <p className="text-sm text-zinc-500">Hakuna log zilizorudishwa bado.</p>}
       </div>
+      {data.collectionErrors?.length ? <p className="text-xs text-amber-300">Makusanyo yenye hitilafu: {data.collectionErrors.map((x) => x.name).join(", ")}</p> : null}
       <p className="text-xs text-zinc-500">Toggle hii inadhibiti refresh ya ukurasa pekee; haiwashi wala kuzima huduma za usalama za backend.</p>
     </section>
   );
