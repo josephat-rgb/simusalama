@@ -188,6 +188,101 @@ async function listProtectionRequests(projectId, token) {
   return documents;
 }
 
+async function processPendingSecurityAlerts(projectId, token) {
+  const documents = [];
+  let pageToken = "";
+  let pages = 0;
+  do {
+    const query = new URLSearchParams({ pageSize: "100" });
+    if (pageToken) query.set("pageToken", pageToken);
+    const result = await firestoreRequest(projectId, token, `alerts?${query.toString()}`);
+    if (!result) break;
+    documents.push(...(result.documents || []));
+    pageToken = result.nextPageToken || "";
+    pages += 1;
+  } while (pageToken && pages < 5);
+
+  const now = Date.now();
+  const candidates = documents.map((document) => ({
+    id: document.name.split("/").pop(),
+    ...decodeFields(document.fields || {}),
+  })).filter((alert) => {
+    const status = alert.emailDeliveryStatus;
+    const attempts = Number(alert.emailDeliveryAttempts || 0);
+    const lastAttempt = Date.parse(alert.emailDeliveryLastAttemptAt || "");
+    const staleProcessing = status === "processing" && (!lastAttempt || now - lastAttempt > 15 * 60 * 1000);
+    const retryable = status === "pending" || status === "failed" || staleProcessing;
+    const backoffElapsed = !lastAttempt || now - lastAttempt >= 15 * 60 * 1000;
+    return alert.source === "client_signal" && retryable && backoffElapsed && attempts < 5;
+  }).slice(0, 100);
+
+  const stats = { scanned: documents.length, queued: candidates.length, sent: 0, failed: 0, skipped: 0 };
+  const serviceId = process.env.EMAILJS_SERVICE_ID || "service_b9hqnt4";
+  const templateId = process.env.EMAILJS_TEMPLATE_ID || "template_jqn8uhe";
+  const publicKey = process.env.EMAILJS_PUBLIC_KEY || "BaCQoze6b1hqXdAM1";
+
+  for (const alert of candidates) {
+    const email = String(alert.toEmail || "").trim();
+    if (!validEmail(email)) {
+      await writeDocument(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, {
+        emailDeliveryStatus: "skipped",
+        emailDeliveryLastError: "Emergency email is missing or invalid.",
+        emailDeliveryUpdatedAt: new Date().toISOString(),
+      });
+      stats.skipped += 1;
+      continue;
+    }
+
+    const attempts = Number(alert.emailDeliveryAttempts || 0) + 1;
+    const attemptedAt = new Date().toISOString();
+    await writeDocument(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, {
+      emailDeliveryStatus: "processing",
+      emailDeliveryAttempts: attempts,
+      emailDeliveryLastAttemptAt: attemptedAt,
+      emailDeliveryUpdatedAt: attemptedAt,
+    });
+
+    try {
+      const response = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({
+          service_id: serviceId,
+          template_id: templateId,
+          user_id: publicKey,
+          template_params: {
+            to_email: email,
+            title: alert.title || "Tahadhari ya usalama ya SimuSalama",
+            message: alert.message || "Tukio la usalama limegunduliwa kwenye akaunti yako.",
+            name: alert.userName || "Mtumiaji",
+            alert_id: alert.id,
+          },
+        }),
+      });
+      const responseText = await response.text();
+      if (!response.ok) throw new Error(`EmailJS HTTP ${response.status}: ${responseText.slice(0, 300)}`);
+      await writeDocument(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, {
+        emailDeliveryStatus: "sent",
+        emailDeliverySentAt: new Date().toISOString(),
+        emailDeliveryLastError: null,
+        emailDeliveryUpdatedAt: new Date().toISOString(),
+      });
+      stats.sent += 1;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Email delivery failed.";
+      await writeDocument(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, {
+        emailDeliveryStatus: attempts >= 5 ? "failed_final" : "failed",
+        emailDeliveryLastError: message.slice(0, 500),
+        emailDeliveryUpdatedAt: new Date().toISOString(),
+      });
+      stats.failed += 1;
+      console.error("Iris security alert delivery failed:", alert.id, message);
+    }
+  }
+  return stats;
+}
+
 export const handler = async (event, context) => {
   try {
     // Keep the existing Netlify variable name. The JSON-suffixed name is
@@ -213,6 +308,7 @@ export const handler = async (event, context) => {
     }
 
     const token = await getAccessToken(serviceAccount);
+    const alertDelivery = await processPendingSecurityAlerts(projectId, token);
     const documents = await listProtectionRequests(projectId, token);
     const requests = documents.map((document) => ({
       id: document.name.split("/").pop(),
@@ -227,6 +323,7 @@ export const handler = async (event, context) => {
         scanned: requests.length,
         approved: 0,
         held: 0,
+        alertDelivery,
       });
     }
 
@@ -362,6 +459,7 @@ export const handler = async (event, context) => {
       pending: pending.length,
       approved,
       held,
+      alertDelivery,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Iris Agent error";
