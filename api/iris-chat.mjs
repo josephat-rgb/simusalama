@@ -173,6 +173,9 @@ export default async function irisChat(req, res) {
   if (!apiKey && !openAiKey) {
     return send(res, 503, { success: false, error: "AI provider haijasanidiwa kwenye Vercel environment." });
   }
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    return send(res, 503, { success: false, error: "FIREBASE_SERVICE_ACCOUNT haijawekwa kwenye Vercel Environment Variables; Iris haiwezi kusoma Firestore bado." });
+  }
 
   const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
   if (!question || question.length > 2000) {
