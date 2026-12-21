@@ -4,6 +4,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { notifyAdmin } from "../lib/notifications";
 import { getVerifiedUserPlan, isPaidPlan, type UserPlan } from "../lib/userPlan";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const PAYMENT_NUMBER = "0758077649";
 const PAYMENT_AMOUNT = 5000;
@@ -149,7 +150,7 @@ export default function Dashboard() {
     finally { setRequestLoading(false); }
   };
 
-  if (loading) return <div className="min-h-screen p-6 text-center">Inapakia taarifa zako...</div>;
+  if (loading) return <SimuSalamaLoader />;
   return (
     <div className="simu-user-dashboard min-h-screen bg-white p-4"><div className="max-w-3xl mx-auto pb-24">
       <div className="flex justify-between items-center mt-4"><div><h1 className="text-2xl font-bold text-blue-900">SIMU YANGU</h1><p className="text-gray-500">Karibu, {user?.displayName || user?.email}</p><p className="text-xs text-gray-500">Mpango: {plan === "free" ? "BURE" : plan === "paid" ? "PAID" : "MFUMO - IMERUHUSIWA"}</p></div><button onClick={handleLogout} className="bg-red-600 text-white px-4 py-2 rounded-xl font-bold text-sm">Toka</button></div>
