@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, query, where, getDocs, doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signOut, updateProfile } from "firebase/auth";
 import { auth, db } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 export default function Profile() {
   const [name, setName] = useState("");
@@ -54,7 +55,7 @@ export default function Profile() {
     window.location.href = "/login";
   };
 
-  if (loading) return <div className="min-h-screen bg-white p-6 text-center">Inapakia wasifu...</div>;
+  if (loading) return <SimuSalamaLoader />;
 
   return (
     <div className="min-h-screen bg-white p-4">
