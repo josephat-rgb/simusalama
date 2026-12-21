@@ -92,7 +92,7 @@ export default function AdminCommandCenter() {
       const unsubProtected = onSnapshot(collection(db, "protectedAccounts"), (snap) =>
         setProtectedList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       );
-      // UKWELI: Admin anasikiliza tu Alerts zinazotengenezwa na Mfumo - hatengenezi
+      // UKWELI: Msimamizi anasikiliza tu Alerts zinazotengenezwa na Mfumo - hatengenezi
       const unsubAlerts = onSnapshot(query(collection(db, "alerts"), orderBy("createdAt", "desc"), limit(100)), (snap) =>
         setAlerts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
         () => {}
@@ -407,7 +407,7 @@ export default function AdminCommandCenter() {
     { id: "payments", label: "Payments" },
     { id: "protection", label: `Ulinzi wa Email${pendingProtection ? ` (${pendingProtection})` : ""}` },
     { id: "alerts", label: `Alerts (${alerts.length})` },
-    { id: "iris", label: "Iris Admin" },
+    { id: "iris", label: "Iris AI" },
   ];
 
   const tabIcons: Record<Tab, string> = {
@@ -444,7 +444,7 @@ export default function AdminCommandCenter() {
 
         <main className="simu-admin-main">
           <header className="simu-admin-topbar">
-            <div className="simu-admin-breadcrumb"><span>SIMUSALAMA</span><i>/</i> ADMIN COMMAND CENTER</div>
+            <div className="simu-admin-breadcrumb"><span>SIMUSALAMA</span><i>/</i> SECURITY COMMAND CENTER</div>
             <div className="simu-admin-top-actions">
               <span className="simu-admin-live-pill"><span className="simu-admin-online-dot" /> Mfumo unafanya kazi</span>
               <button type="button" className="simu-admin-protect-button" onClick={() => (window.location.href = "/weka-ulinzi")}>♢ Weka Ulinzi</button>
@@ -464,7 +464,7 @@ export default function AdminCommandCenter() {
             <div className="simu-admin-hero">
               <div className="simu-admin-hero-copy">
                 <span className="simu-admin-eyebrow">SECURITY OPERATIONS / LIVE MONITORING</span>
-                <h1>Admin Command Center</h1>
+                <h1>Security Command Center</h1>
                 <p>Dhiti, fuatilia na linda mfumo wote wa SimuSalama.</p>
               </div>
               <div className="simu-admin-hero-status">
@@ -497,7 +497,7 @@ export default function AdminCommandCenter() {
               </div>
               <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4">
                 <p className="text-3xl font-bold text-green-400">{systemAlerts}</p>
-                <p className="text-xs text-gray-400 mt-1">Alerts za Mfumo (source = system) - Admin anaangalia tu</p>
+                <p className="text-xs text-gray-400 mt-1">Alerts za Mfumo (source = system) - Msimamizi anaangalia tu</p>
                 <button onClick={() => setTab("alerts")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Alerts za Mfumo</button>
               </div>
             </div>
@@ -685,7 +685,7 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
-        {/* UKWELI: Tab ya Ulinzi - Admin anaruhusu TU, baada ya hapo Mfumo unafanya kazi AUTO */}
+        {/* UKWELI: Tab ya Ulinzi - Msimamizi anaruhusu TU, baada ya hapo Mfumo unafanya kazi AUTO */}
         {tab === "protection" && (
           <div className="mt-4 space-y-3">
             <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
@@ -706,14 +706,14 @@ export default function AdminCommandCenter() {
                     <button onClick={() => void rejectProtectionRequest(req)} className="bg-red-700 px-4 py-2 rounded-xl text-sm font-bold">❌ Kataa</button>
                   </div>
                 )}
-                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">✅ Imekubaliwa - Sasa Mfumo unafanya kazi AUTO, Admin anaangalia tu</p>}
+                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">✅ Imekubaliwa - Sasa Mfumo unafanya kazi AUTO, Msimamizi anaangalia tu</p>}
                 {req.status === "rejected" && <p className="text-sm text-red-400 font-bold mt-2">❌ Imekataliwa</p>}
               </div>
             ))}
           </div>
         )}
 
-        {/* UKWELI: Tab ya Alerts - Admin anaangalia TU. Hakuna fomu ya kutuma. Alerts zinatengenezwa na Mfumo (autoProtection.ts) kwenye Login. */}
+        {/* UKWELI: Tab ya Alerts - Msimamizi anaangalia TU. Hakuna fomu ya kutuma. Alerts zinatengenezwa na Mfumo (autoProtection.ts) kwenye Login. */}
         {tab === "alerts" && (
           <div className="mt-4 space-y-3">
             <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4">
