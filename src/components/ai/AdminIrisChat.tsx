@@ -16,7 +16,7 @@ type GeminiModelList = {
   error?: { message?: string };
 };
 
-const FALLBACK_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash"];
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
 let cachedModels: string[] | null = null;
 let cachedModelsAt = 0;
 const ADMIN_CONTEXT_CACHE_MS = 30_000;
@@ -74,6 +74,30 @@ async function getAvailableFlashModels(apiKey: string): Promise<string[]> {
   }
 }
 
+async function fetchGeminiWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(30_000),
+      });
+      if ((response.status === 429 || response.status === 503) && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        continue;
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Gemini request timed out or failed.");
+}
+
 async function requestGemini(apiKey: string, prompt: string, availableModels?: Promise<string[]>): Promise<string> {
   const models = await (availableModels || getAvailableFlashModels(apiKey));
   const errors: string[] = [];
@@ -81,7 +105,7 @@ async function requestGemini(apiKey: string, prompt: string, availableModels?: P
   for (const model of models) {
     let response: Response;
     try {
-      response = await fetch(
+      response = await fetchGeminiWithRetry(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: "POST",
@@ -90,7 +114,6 @@ async function requestGemini(apiKey: string, prompt: string, availableModels?: P
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.3, maxOutputTokens: 512 },
           }),
-          signal: AbortSignal.timeout(8000),
         },
       );
     } catch (error) {
