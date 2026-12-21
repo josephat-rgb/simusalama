@@ -40,7 +40,7 @@ async function getAccessToken(serviceAccount) {
   const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
   const claim = Buffer.from(JSON.stringify({
     iss: serviceAccount.client_email,
-    scope: "https://www.googleapis.com/auth/datastore",
+    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
     aud: TOKEN_URL,
     iat: now,
     exp: now + 3600,
@@ -85,6 +85,20 @@ async function writeDocument(projectId, token, path, data) {
     method: "PATCH",
     body: JSON.stringify({ fields: encodeFields(data) }),
   });
+}
+
+async function lookupAuthUser(projectId, token, userId) {
+  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:lookup`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ localId: [userId] }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.error?.message || "Firebase Auth verification lookup failed.");
+  return data.users?.[0] || null;
 }
 
 async function addLog(projectId, token, requestId, action, reason, outcome) {
@@ -136,13 +150,23 @@ export default async function handler() {
 
       const userDoc = await firestoreRequest(projectId, token, `users/${encodeURIComponent(userId)}`);
       const user = userDoc ? decodeFields(userDoc.fields || {}) : null;
+      let authUser = null;
+      try {
+        authUser = await lookupAuthUser(projectId, token, userId);
+      } catch (error) {
+        held++;
+        await addLog(projectId, token, request.id, "review_required", "Firebase Authentication haikuweza kuthibitisha email ya mtumiaji; hakuna idhini iliyotolewa.", "held_for_admin");
+        console.error("Iris Agent could not verify Firebase Auth user", error);
+        continue;
+      }
       const protectedEmail = String(request.emailKulindwa || request.email || request.emailsToProtect?.[0] || "").trim().toLowerCase();
-      const accountEmail = String(user?.email || "").trim().toLowerCase();
+      const accountEmail = String(authUser?.email || "").trim().toLowerCase();
       const emergencyEmail = String(request.emailDharura || request.emergencyEmail || "").trim();
       const phone = String(request.nambaKulindwa || "").trim();
-      const verified = user?.emailVerified === true || user?.isEmailVerified === true;
+      const verified = authUser?.emailVerified === true;
       const eligible = Boolean(
         user
+        && authUser
         && !user.blocked
         && verified
         && validEmail(protectedEmail)
@@ -153,9 +177,9 @@ export default async function handler() {
 
       if (!eligible) {
         held++;
-        const reason = !user ? "Akaunti ya mtumiaji haijapatikana."
+        const reason = !user || !authUser ? "Akaunti ya mtumiaji haijapatikana."
           : user.blocked ? "Akaunti imezuiwa."
-            : !verified ? "Uthibitisho wa email ya akaunti haujathibitishwa kwenye user record."
+            : !verified ? "Email ya akaunti haijathibitishwa kupitia Firebase Authentication."
               : !validEmail(protectedEmail) || protectedEmail !== accountEmail ? "Email inayotakiwa kulindwa haijalingana na email iliyothibitishwa ya akaunti."
                 : !validEmail(emergencyEmail) ? "Emergency email haijakamilika au si sahihi."
                   : "Namba ya simu haijakamilika au si sahihi.";
