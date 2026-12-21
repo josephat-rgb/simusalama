@@ -131,7 +131,7 @@ export async function runAutoProtectionCheck(
       message,
       name: profile?.name || "Mteja",
     });
-    return { protected: true, email: "sent", alertId: alertDoc.id };
+    return { protected: true, email: "sent", alertId };
   } catch (e) {
     // Hata Email ikifeli, Alert iko ndani tayari - si uongo.
     console.error("AutoProtection: Email imeshindwa, Alert iko ndani tayari", e);
