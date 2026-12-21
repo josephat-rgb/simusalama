@@ -213,7 +213,7 @@ async function processPendingSecurityAlerts(projectId, token) {
     const staleProcessing = status === "processing" && (!lastAttempt || now - lastAttempt > 15 * 60 * 1000);
     const retryable = status === "pending" || status === "failed" || staleProcessing;
     const backoffElapsed = !lastAttempt || now - lastAttempt >= 15 * 60 * 1000;
-    return alert.source === "client_signal" && retryable && backoffElapsed && attempts < 5;
+    return alert.source === "system" && alert.signalOrigin === "browser_app" && retryable && backoffElapsed && attempts < 5;
   }).slice(0, 100);
 
   const stats = { scanned: documents.length, queued: candidates.length, sent: 0, failed: 0, skipped: 0 };
