@@ -264,6 +264,25 @@ export default function AdminCommandCenter() {
     }
   };
 
+  const sendAnnouncementByIris = async (userIds: string[], message: string) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) throw new Error("Session ya Admin imeisha. Ingia tena.");
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch("/api/iris-command", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ action: "send_announcement", userIds, message }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || `Backend imeshindwa kutuma tangazo (HTTP ${response.status}).`);
+    }
+    return Number(result.sent) || 0;
+  };
+
   const blockPhone = async (phone: any) => {
     const fields = { status: "blocked", trackingStatus: "rejected", updatedAt: serverTimestamp() };
     if (phone.phoneDocId) await updateDoc(doc(db, "phones", phone.phoneDocId), fields);
@@ -714,7 +733,7 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
-        {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} />}
+        {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} onSendAnnouncement={sendAnnouncementByIris} />}
           </section>
         </main>
       </div>
