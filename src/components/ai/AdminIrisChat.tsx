@@ -9,7 +9,7 @@ type AdminIrisChatProps = {
 
 async function callIrisCommand(payload: Record<string, unknown>) {
   const user = auth.currentUser;
-  if (!user) throw new Error("Session ya Admin imeisha. Ingia tena.");
+  if (!user) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
   const idToken = await user.getIdToken();
   const response = await fetch("/api/iris-command", {
     method: "POST",
@@ -71,7 +71,7 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
       }
 
       const user = auth.currentUser;
-      if (!user) throw new Error("Session ya Admin imeisha. Ingia tena.");
+      if (!user) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
       const idToken = await user.getIdToken();
       const response = await fetch("/api/iris-chat", {
         method: "POST",
@@ -150,7 +150,7 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
         <input value={msg} onChange={(event) => setMsg(event.target.value)} onKeyDown={(event) => event.key === "Enter" && send()} placeholder="Uliza Iris..." className="flex-1 p-3 rounded-xl bg-zinc-950 border border-zinc-700" />
         <button disabled={loading || !msg.trim()} onClick={send} className="bg-red-600 px-5 rounded-xl font-bold disabled:opacity-50">Tuma</button>
       </div>
-      <p className="px-3 pb-3 text-xs text-gray-500">Amri zinazobadilisha mfumo lazima ziwe kwenye allowlist na zithibitishwe na Admin kabla ya kutekelezwa.</p>
+      <p className="px-3 pb-3 text-xs text-gray-500">Amri zinazobadilisha mfumo lazima ziwe kwenye allowlist na zithibitishwe na msimamizi kabla ya kutekelezwa.</p>
     </div>
   );
 }
