@@ -5,6 +5,7 @@ import { auth, db } from "../../firebase";
 type ChatMessage = { role: "user" | "ai"; text: string };
 type AdminIrisChatProps = {
   onApproveTracking?: (imei: string) => Promise<void>;
+  onSendAnnouncement?: (userIds: string[], message: string) => Promise<number>;
 };
 const ADMIN_CONTEXT_CACHE_MS = 30_000;
 let cachedAdminContext: { value: any; cachedAt: number } | null = null;
@@ -177,7 +178,7 @@ async function loadAdminContext(forceRefresh = false) {
   return context;
 }
 
-export default function AdminIrisChat({ onApproveTracking }: AdminIrisChatProps) {
+export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }: AdminIrisChatProps) {
   const [msg, setMsg] = useState("");
   const [chat, setChat] = useState<ChatMessage[]>([
     { role: "ai", text: "Iris Admin yuko tayari. Gemini inaendeshwa kupitia backend salama ya SimuSalama." },
@@ -190,6 +191,25 @@ export default function AdminIrisChat({ onApproveTracking }: AdminIrisChatProps)
     setChat((previous) => [...previous, { role: "user", text: question }]);
     setLoading(true);
     try {
+      const announcementCommand = question.trim().match(
+        /^(?:iris[\s,]+)?tuma\s+tangazo\s+kwa\s+([^:]+):\s*(.{5,1500})$/i,
+      );
+      if (announcementCommand) {
+        const userIds = [...new Set(announcementCommand[1].split(",").map((id) => id.trim()).filter(Boolean))];
+        const announcement = announcementCommand[2].trim();
+        if (!onSendAnnouncement) throw new Error("Kutuma tangazo kupitia backend hakupatikani.");
+        if (!userIds.length || userIds.length > 100 || userIds.some((id) => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+          throw new Error("Tumia user ID halali zilizotenganishwa kwa koma (idadi 1 hadi 100).");
+        }
+        if (!window.confirm(`Iris Admin: Tuma tangazo hili kwa watumiaji ${userIds.join(", ")}?\\n\\n${announcement}`)) {
+          setChat((previous) => [...previous, { role: "ai", text: "Tangazo limeghairiwa; hakuna ujumbe uliotumwa." }]);
+          return;
+        }
+        const sent = await onSendAnnouncement(userIds, announcement);
+        setChat((previous) => [...previous, { role: "ai", text: `Backend imetuma tangazo kwa watumiaji ${sent}.` }]);
+        return;
+      }
+
       const approvalCommand = question.trim().match(
         /^(?:iris[\s,]+)?(?:approve|idhinisha|anza)\s+tracking(?:\s+(?:for|kwa))?\s+(?:imei[\s:#-]*)?(\d{15})[.!?]*$/i,
       );
