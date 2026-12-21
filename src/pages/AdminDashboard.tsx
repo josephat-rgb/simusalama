@@ -13,7 +13,7 @@ type RecordMap = Record<CollectionName, any[]>;
 type ChatMessage = { role: "user" | "ai"; text: string };
 type GeminiResponse = { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
 type GeminiModelList = { models?: { name?: string; supportedGenerationMethods?: string[] }[]; error?: { message?: string } };
-const FALLBACK_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash"];
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
 let cachedModels: string[] | null = null; let cachedModelsAt = 0;
 let cachedAdmin: { records: RecordMap; at: number } | null = null;
 const emptyRecords = (): RecordMap => ({ lostPhones: [], foundPhones: [], users: [], blockedShops: [], protectedAccounts: [], notifications: [], alerts: [] });
@@ -50,11 +50,35 @@ async function getAvailableFlashModels(apiKey: string): Promise<string[]> {
     cachedModels = pref; cachedModelsAt = Date.now(); return pref;
   } catch { cachedModels = FALLBACK_MODELS; cachedModelsAt = Date.now(); return FALLBACK_MODELS; }
 }
+async function fetchGeminiWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(30_000),
+      });
+      if ((response.status === 429 || response.status === 503) && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        continue;
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Gemini request timed out or failed.");
+}
+
 async function callGemini(apiKey: string, prompt: string, modelsPromise?: Promise<string[]>): Promise<string> {
   const models = await (modelsPromise || getAvailableFlashModels(apiKey)); const errors: string[] = [];
   for (const model of models) {
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 512 } }), signal: AbortSignal.timeout(8000) });
+      const res = await fetchGeminiWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.3, maxOutputTokens: 512 } }), signal: AbortSignal.timeout(8000) });
       const data = await res.json() as GeminiResponse;
       if (!res.ok || data.error) { errors.push(`${model}: ${data.error?.message || res.status}`); continue; }
       const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
