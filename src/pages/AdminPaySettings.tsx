@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
@@ -43,7 +44,7 @@ export default function AdminPaySettings() {
     setIrisMsg(`Boss, namba imehifadhiwa! Sasa user wataona ${payNumber} (${payName}) - Bei ${amount} TZS.`);
   };
 
-  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
+  if (loading) return <SimuSalamaLoader />;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   return (
