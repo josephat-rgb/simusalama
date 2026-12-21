@@ -37,7 +37,7 @@ service cloud.firestore {
       allow update: if isSystem() || (
         isOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(["plan", "paymentStatus"])
+          .hasAny(["plan", "paymentStatus", "blocked", "role", "isAdmin"])
       );
       allow delete: if isSystem();
     }
