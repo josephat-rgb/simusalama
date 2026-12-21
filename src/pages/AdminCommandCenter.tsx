@@ -414,7 +414,7 @@ export default function AdminCommandCenter() {
   return (
     <div className="simu-admin-shell min-h-screen text-white">
       <div className="simu-admin-layout">
-        <aside className="simu-admin-sidebar" aria-label="Admin navigation">
+        <aside className="simu-admin-sidebar" aria-label="Security navigation">
           <div className="simu-admin-brand">
             <div className="simu-admin-brand-mark">✦</div>
             <div>
@@ -455,7 +455,7 @@ export default function AdminCommandCenter() {
             </div>
           )}
 
-          <div className="simu-admin-mobile-nav" aria-label="Admin sections">
+          <div className="simu-admin-mobile-nav" aria-label="Security sections">
             {tabs.map((item) => (
               <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "active" : ""}>
                 <span aria-hidden="true">{tabIcons[item.id]}</span>{item.label}
