@@ -5,8 +5,6 @@ import { auth } from "../firebase";
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminApiSettings() {
-  const [key, setKey] = useState("");
-  const [hasKey, setHasKey] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -23,7 +21,6 @@ export default function AdminApiSettings() {
         return;
       }
       setIsAdmin(true);
-      setHasKey(Boolean(localStorage.getItem("IRIS_ADMIN_KEY")));
       // Soma EmailJS iliyohifadhiwa
       setHasEmail(Boolean(localStorage.getItem("EMAILJS_SERVICE_ID")));
       setServiceId(localStorage.getItem("EMAILJS_SERVICE_ID") || "");
@@ -33,19 +30,6 @@ export default function AdminApiSettings() {
     });
     return () => unsub();
   }, []);
-
-  const save = () => {
-    if (!key.trim()) return alert("Weka API Key kwanza");
-    localStorage.setItem("IRIS_ADMIN_KEY", key.trim());
-    setHasKey(true);
-    setKey("");
-    alert("API Key imehifadhiwa kwenye localStorage ya kifaa hiki.");
-  };
-
-  const removeKey = () => {
-    localStorage.removeItem("IRIS_ADMIN_KEY");
-    setHasKey(false);
-  };
 
   // Hifadhi EmailJS - USALAMA
   const saveEmail = () => {
@@ -69,8 +53,8 @@ export default function AdminApiSettings() {
     setPublicKey("");
   };
 
-  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Admin Settings...</div>;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
+  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia mipangilio...</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   return (
     <div className="min-h-screen bg-black text-white p-4">
@@ -83,23 +67,15 @@ export default function AdminApiSettings() {
           <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
         </div>
 
-        {/* GEMINI - KAMA ZAMANI, HAIKUGUSWA */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mt-6">
-          <h2 className="font-bold">🔑 Weka Gemini API Key - Msimamizi Pekee</h2>
-          <p className="text-sm text-gray-400 mt-2">Key hii inakaa kwenye localStorage ya kifaa hiki pekee, si GitHub au Firestore.</p>
-          <div className="flex items-center gap-2 mt-4 bg-zinc-950 p-3 rounded-xl text-sm">
-            <span className={`w-3 h-3 rounded-full ${hasKey ? "bg-green-400" : "bg-red-500"}`}></span>
-            <span>{hasKey ? "API Key ipo - Iris AI imefunguliwa" : "Hakuna API Key bado"}</span>
-          </div>
-          <input value={key} onChange={(e) => setKey(e.target.value)} type="password" placeholder="Weka Gemini API Key hapa" className="w-full p-4 rounded-xl bg-zinc-950 border-2 border-zinc-800 outline-none mt-4 mb-3 text-white placeholder:text-gray-500" />
-          <button onClick={save} className="w-full bg-red-600 text-white font-bold py-4 rounded-xl">Hifadhi Key</button>
-          {hasKey && <button onClick={removeKey} className="w-full mt-3 bg-zinc-800 text-red-400 font-bold py-3 rounded-xl">Ondoa API Key</button>}
+          <h2 className="font-bold">🔐 Gemini AI • Server-side</h2>
+          <p className="text-sm text-gray-300 mt-2">Gemini API Key inasomwa na backend kutoka Vercel Environment Variables. Haihitaji kuwekwa kwenye simu, localStorage, au frontend.</p>
         </div>
 
         {/* EMAILJS - MPYA, KWA USALAMA WA EMAIL */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mt-4">
           <h2 className="font-bold">📧 EmailJS - Kutuma Email Automatically</h2>
-          <p className="text-sm text-gray-400 mt-2">Hizi zinakaa kwenye localStorage ya Admin tu, si GitHub. Usiziweke kwenye code.</p>
+          <p className="text-sm text-gray-400 mt-2">Hizi zinakaa kwenye localStorage ya kifaa hiki tu, si GitHub. Usiziweke kwenye code.</p>
           <div className="flex items-center gap-2 mt-4 bg-zinc-950 p-3 rounded-xl text-sm">
             <span className={`w-3 h-3 rounded-full ${hasEmail ? "bg-green-400" : "bg-red-500"}`}></span>
             <span>{hasEmail ? "EmailJS ipo - Email zitatumwa automatically" : "Hakuna EmailJS bado"}</span>
