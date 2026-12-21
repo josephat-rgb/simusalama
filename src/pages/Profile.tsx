@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, query, where, getDocs, doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged, signOut, updateProfile } from "firebase/auth";
 import { auth, db } from "../firebase";
-import SimuSalamaLoader from "./components/SimuSalamaLoader";
+import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 export default function Profile() {
   const [name, setName] = useState("");
