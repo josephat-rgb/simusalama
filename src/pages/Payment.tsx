@@ -48,7 +48,7 @@ export default function Payment() {
   if (sent) return (
     <div className="min-h-screen bg-white p-6 flex flex-col items-center justify-center text-center">
       <h1 className="text-2xl font-bold text-green-600">✅ Ombi Limetumwa!</h1>
-      <p className="text-gray-500 mt-2">Admin atahakiki na kuanzisha tracking ya simu yako.</p>
+      <p className="text-gray-500 mt-2">Msimamizi atahakiki na kuanzisha tracking ya simu yako.</p>
       <p className="text-sm text-gray-400 mt-1">Transaction: {transId}</p>
       <button onClick={() => window.location.href = "/dashboard"} className="mt-5 bg-blue-700 text-white font-bold px-6 py-3 rounded-xl">Rudi Dashboard</button>
     </div>
@@ -68,7 +68,7 @@ export default function Payment() {
           <p className="mt-3">Tuma <b>TSh {pay.amount}</b> kwa:</p>
           <p className="text-xl font-bold text-blue-900 mt-2">{PAYMENT_NUMBER}</p>
           <p className="text-sm text-gray-500">{PAYMENT_NAME}</p>
-          <p className="text-xs text-gray-400 mt-2">Malipo yatafunguliwa baada ya Admin kuyathibitisha.</p>
+          <p className="text-xs text-gray-400 mt-2">Malipo yatafunguliwa baada ya msimamizi kuyathibitisha.</p>
         </div>
         <div className="bg-blue-50 rounded-2xl p-6 mt-4 shadow">
           <p className="font-bold text-center mb-4">HATUA 2: Thibitisha Malipo</p>
