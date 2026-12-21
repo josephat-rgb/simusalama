@@ -7,11 +7,12 @@ import "leaflet/dist/leaflet.css";
 import { auth, db } from "../firebase";
 import AdminIrisChat from "../components/ai/AdminIrisChat";
 import SimuSalamaCommandCenter from "../components/SimuSalamaCommandCenter";
+import IrisAgent from "../components/IrisAgent";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
 
-type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris" | "mfumo";
+type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris" | "agent" | "mfumo";
 
 const statusLabel = (status?: string) => {
   if (status === "tracking") return "tracking";
@@ -107,7 +108,7 @@ export default function AdminCommandCenter() {
       };
 
       void loadData();
-      timer = window.setInterval(() => void loadData(), 15000);
+      timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadData(); }, 60000);
     });
     return () => {
       stopped = true;
@@ -398,6 +399,7 @@ export default function AdminCommandCenter() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: "📊 Dashboard ya Admin" },
     { id: "iris", label: "💬 Iris Admin" },
+    { id: "agent", label: "🤖 Iris Agent" },
     { id: "mfumo", label: "🛡️ SimuSalama Command Center" },
     { id: "live", label: "Live Locations" },
     { id: "cases", label: "All Cases" },
@@ -410,7 +412,7 @@ export default function AdminCommandCenter() {
 
   const tabIcons: Record<Tab, string> = {
     overview: "▦", live: "⌖", cases: "▣", users: "♙", shops: "▤",
-    payments: "◇", protection: "⬡", alerts: "⚡", iris: "✦", mfumo: "🛡️",
+    payments: "◇", protection: "⬡", alerts: "⚡", iris: "✦", agent: "🤖", mfumo: "🛡️",
   };
 
   return (
@@ -738,7 +740,8 @@ export default function AdminCommandCenter() {
           </div>
         )}
 
-        {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} onSendAnnouncement={sendAnnouncementByIris} />}
+        {tab === "iris" && <AdminIrisChat />}
+        {tab === "agent" && <IrisAgent />}
         {tab === "mfumo" && <SimuSalamaCommandCenter />}
           </section>
         </main>
