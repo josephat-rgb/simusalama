@@ -53,12 +53,18 @@ async function getAvailableFlashModels(apiKey: string): Promise<string[]> {
       .filter((model) => model.name && model.supportedGenerationMethods?.includes("generateContent"))
       .map((model) => model.name!.replace(/^models\//, ""))
       .filter((name) => /flash/i.test(name) && !/image|tts|embedding/i.test(name));
-    const preferred = available.sort((a, b) => {
-      const priority = (name: string) => /flash-lite/i.test(name) ? 0
-        : /gemini-3\.8-flash/i.test(name) ? 1
-          : /flash/i.test(name) ? 2 : 3;
-      return priority(a) - priority(b);
-    }).slice(0, 5);
+    const priority = (name: string) => {
+      const id = name.toLowerCase();
+      if (id === "gemini-3.5-flash-lite") return 0;
+      if (id === "gemini-3.8-flash") return 1;
+      if (id === "gemini-3.5-flash") return 2;
+      if (id === "gemini-3.1-flash-lite") return 3;
+      return 99;
+    };
+    const preferred = available
+      .filter((name) => priority(name) < 99)
+      .sort((a, b) => priority(a) - priority(b))
+      .slice(0, 4);
 
     if (preferred.length) {
       cachedModels = preferred;
