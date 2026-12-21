@@ -6,11 +6,12 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { auth, db } from "../firebase";
 import AdminIrisChat from "../components/ai/AdminIrisChat";
+import SimuSalamaCommandCenter from "../components/SimuSalamaCommandCenter";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
 
-type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris";
+type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris" | "mfumo";
 
 const statusLabel = (status?: string) => {
   if (status === "tracking") return "tracking";
@@ -395,7 +396,7 @@ export default function AdminCommandCenter() {
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. akaunti yenye ruhusa maalum pekee.</div>;
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "overview", label: "Overview" },
+    { id: "overview", label: "📊 Dashboard ya Admin" },
     { id: "live", label: "Live Locations" },
     { id: "cases", label: "All Cases" },
     { id: "users", label: "Users" },
@@ -403,12 +404,13 @@ export default function AdminCommandCenter() {
     { id: "payments", label: "Payments" },
     { id: "protection", label: `Ulinzi wa Email${pendingProtection ? ` (${pendingProtection})` : ""}` },
     { id: "alerts", label: `Alerts (${alerts.length})` },
-    { id: "iris", label: "Iris AI" },
+    { id: "iris", label: "💬 Iris Admin" },
+    { id: "mfumo", label: "🛡️ SimuSalama Command Center" },
   ];
 
   const tabIcons: Record<Tab, string> = {
     overview: "▦", live: "⌖", cases: "▣", users: "♙", shops: "▤",
-    payments: "◇", protection: "⬡", alerts: "⚡", iris: "✦",
+    payments: "◇", protection: "⬡", alerts: "⚡", iris: "✦", mfumo: "🛡️",
   };
 
   return (
@@ -737,6 +739,7 @@ export default function AdminCommandCenter() {
         )}
 
         {tab === "iris" && <AdminIrisChat onApproveTracking={approveTrackingByImei} onSendAnnouncement={sendAnnouncementByIris} />}
+        {tab === "mfumo" && <SimuSalamaCommandCenter />}
           </section>
         </main>
       </div>
