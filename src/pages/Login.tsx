@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { runAutoProtectionCheck } from "../lib/autoProtection";
@@ -92,6 +92,12 @@ export default function Login() {
       if (isNew) {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await updateProfile(cred.user, { displayName: name.trim() });
+        try {
+          await sendEmailVerification(cred.user);
+          window.alert("Tumekutumia link ya kuthibitisha email yako. Fungua email hiyo ili Iris aweze kuhakiki maombi ya ulinzi kiotomatiki.");
+        } catch (verificationError) {
+          console.warn("Verification email could not be sent", verificationError);
+        }
         await setDoc(doc(db, "users", cred.user.uid), {
           name: name.trim(), email: email.trim(), phone,
           blocked: false,
