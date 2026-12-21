@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactElement } from "react";
 import { useAuth } from "./context/AuthContext";
 import LocationHeartbeat from "./components/LocationHeartbeat";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
@@ -28,7 +29,7 @@ const RegisterPhone = lazy(() => import("./pages/RegisterPhone"));
 const WekaUlinzi = lazy(() => import("./pages/WekaUlinzi"));
 
 function PageLoading() {
-  return <div className="min-h-screen flex items-center justify-center">Inapakia ukurasa...</div>;
+  return <SimuSalamaLoader />;
 }
 
 export default function App() {
@@ -48,7 +49,7 @@ export default function App() {
     }
   }, []);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>;
+  if (loading) return <SimuSalamaLoader />;
 
   const withHeartbeat = (element: ReactElement) => (
     <Suspense fallback={<PageLoading />}>
