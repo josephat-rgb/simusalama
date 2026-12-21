@@ -4,7 +4,7 @@ import {
   listDocuments,
   verifyAdminRequest,
   writeDocument,
-} from "./_lib/iris-backend.mjs";
+} from "../server/iris-backend.mjs";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
