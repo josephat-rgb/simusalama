@@ -15,8 +15,18 @@ function decodeSegment(value) {
 }
 
 export function getProjectId() {
-  const account = getServiceAccount();
-  const projectId = process.env.FIREBASE_PROJECT_ID || account.project_id;
+  // Firebase ID-token verification needs only the public project ID.
+  // Service-account credentials are required separately for privileged Firestore REST access.
+  let serviceProjectId = "";
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (raw) {
+    try {
+      serviceProjectId = JSON.parse(raw).project_id || "";
+    } catch {
+      // getServiceAccount() reports malformed credentials when privileged access is attempted.
+    }
+  }
+  const projectId = process.env.FIREBASE_PROJECT_ID || serviceProjectId || "lostlink-e7f81";
   if (!projectId) throw new Error("FIREBASE_PROJECT_ID is missing.");
   return projectId;
 }
