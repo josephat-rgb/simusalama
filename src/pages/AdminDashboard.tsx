@@ -45,7 +45,18 @@ async function getAvailableFlashModels(apiKey: string): Promise<string[]> {
     const data = await res.json() as GeminiModelList;
     if (!res.ok || data.error) throw new Error(data.error?.message || `HTTP ${res.status}`);
     const avail = (data.models || []).filter((m) => m.name && m.supportedGenerationMethods?.includes("generateContent")).map((m) => m.name!.replace(/^models\//, "")).filter((n) => /flash/i.test(n) && !/image|tts|embedding/i.test(n));
-    const pref = avail.sort((a, b) => (/flash-lite/i.test(a) ? 0 : /gemini-3\.8-flash/i.test(a) ? 1 : 2) - (/flash-lite/i.test(b) ? 0 : /gemini-3\.8-flash/i.test(b) ? 1 : 2)).slice(0, 5);
+    const priority = (name: string) => {
+      const id = name.toLowerCase();
+      if (id === "gemini-3.5-flash-lite") return 0;
+      if (id === "gemini-3.8-flash") return 1;
+      if (id === "gemini-3.5-flash") return 2;
+      if (id === "gemini-3.1-flash-lite") return 3;
+      return 99;
+    };
+    const pref = avail
+      .filter((name) => priority(name) < 99)
+      .sort((a, b) => priority(a) - priority(b))
+      .slice(0, 4);
     if (!pref.length) throw new Error("No Flash models");
     cachedModels = pref; cachedModelsAt = Date.now(); return pref;
   } catch { cachedModels = FALLBACK_MODELS; cachedModelsAt = Date.now(); return FALLBACK_MODELS; }
