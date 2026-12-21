@@ -54,7 +54,7 @@ export default function AdminPaySettings() {
             <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
             <p className="text-xs text-gray-400">Access Level: OMEGA • Payment Settings • LIVE</p>
           </div>
-          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
+          <button onClick={() => window.location.href = "/command-center"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
         </div>
 
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mt-5">
