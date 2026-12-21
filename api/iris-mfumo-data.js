@@ -9,17 +9,17 @@ function send(res, status, payload) {
 }
 
 const COLLECTIONS = {
-  users: 10,
-  lostPhones: 10,
-  phones: 10,
-  blockedShops: 10,
-  live_locations: 10,
-  payments: 10,
-  protectedAccounts: 10,
-  alerts: 1,
-  protectionRequests: 1,
-  notifications: 1,
-  irisAgentLogs: 1,
+  users: 500,
+  lostPhones: 500,
+  phones: 500,
+  blockedShops: 200,
+  live_locations: 500,
+  payments: 500,
+  protectedAccounts: 500,
+  alerts: 200,
+  protectionRequests: 200,
+  notifications: 200,
+  irisAgentLogs: 50,
 };
 
 export default async function irisMfumoData(req, res) {
