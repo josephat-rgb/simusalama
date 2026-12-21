@@ -44,7 +44,7 @@ export default function AdminPaySettings() {
   };
 
   if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   return (
     <div className="min-h-screen bg-black text-white p-4">
@@ -52,13 +52,13 @@ export default function AdminPaySettings() {
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
-            <p className="text-xs text-gray-400">Admin Level: OMEGA • Payment Settings • LIVE</p>
+            <p className="text-xs text-gray-400">Access Level: OMEGA • Payment Settings • LIVE</p>
           </div>
-          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi Admin</button>
+          <button onClick={() => window.location.href = "/admin"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
         </div>
 
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 mt-5">
-          <h2 className="font-bold">💳 Weka Namba ya Malipo - Admin Tu</h2>
+          <h2 className="font-bold">💳 Weka Namba ya Malipo - Msimamizi Pekee</h2>
           <p className="text-sm text-gray-400 mt-1">User ataona hii namba tu, hawezi kuibadilisha.</p>
 
           <label className="text-xs text-gray-400 mt-4 block">Namba ya kupokea pesa</label>
@@ -80,7 +80,7 @@ export default function AdminPaySettings() {
         </div>
 
         <div className="fixed bottom-4 right-4 w-[320px] max-w-[90vw] bg-zinc-900 border-2 border-red-600 rounded-2xl shadow-2xl overflow-hidden">
-          <div className="bg-red-600 p-3 font-bold text-sm">🔴 Iris Admin</div>
+          <div className="bg-red-600 p-3 font-bold text-sm">🔴 Iris AI</div>
           <div className="p-3 text-sm bg-zinc-950">{irisMsg}</div>
         </div>
       </div>
