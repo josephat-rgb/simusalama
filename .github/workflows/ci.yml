@@ -29,5 +29,6 @@ jobs:
           node --check api/iris-agent.mjs
           node --check api/iris-chat.mjs
           node --check api/iris-command.mjs
+          node --check api/iris-admin-data.mjs
           node --check server/iris-backend.mjs
           node --check netlify/functions/iris-agent.mjs
