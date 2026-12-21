@@ -25,8 +25,10 @@ async function callIrisCommand(payload: Record<string, unknown>) {
 
 export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }: AdminIrisChatProps) {
   const [msg, setMsg] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [keyInput, setKeyInput] = useState("");
   const [chat, setChat] = useState<ChatMessage[]>([
-    { role: "ai", text: "Iris Admin yuko tayari. Data ya mfumo na Gemini vinatumika kupitia backend salama; API key haipo kwenye browser." },
+    { role: "ai", text: "Iris Admin yuko tayari. Weka Gemini API Key hapa ili kutumia mazungumzo ya AI. Key itabaki kwenye session ya ukurasa huu na haitahifadhiwa kwenye Firestore au localStorage." },
   ]);
   const [loading, setLoading] = useState(false);
   const [unavailableCollections, setUnavailableCollections] = useState<string[]>([]);
@@ -70,6 +72,7 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
         return;
       }
 
+      if (!apiKey) throw new Error("Weka Gemini API Key kwenye sehemu ya mipangilio ya Iris Admin kwanza.");
       const user = auth.currentUser;
       if (!user) throw new Error("Session ya Admin imeisha. Ingia tena.");
       const idToken = await user.getIdToken();
@@ -78,6 +81,7 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
           question: question.trim(),
+          apiKey,
           recentConversation: chat.slice(-8),
         }),
       });
@@ -127,6 +131,41 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
   return (
     <div className="mt-4 max-w-3xl bg-zinc-900 border border-red-700 rounded-2xl overflow-hidden">
       <div className="bg-red-600 p-3 font-bold">🔴 Iris Admin • Secure Backend</div>
+      <div className="p-3 border-b border-zinc-700 bg-zinc-950 space-y-2">
+        <label className="block text-sm font-semibold" htmlFor="iris-gemini-api-key">Gemini API Key</label>
+        <div className="flex gap-2">
+          <input
+            id="iris-gemini-api-key"
+            type="password"
+            autoComplete="off"
+            value={keyInput}
+            onChange={(event) => setKeyInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && keyInput.trim()) {
+                setApiKey(keyInput.trim());
+                setKeyInput("");
+              }
+            }}
+            placeholder={apiKey ? "API Key imewekwa kwenye session hii" : "Bandika Gemini API Key hapa"}
+            className="min-w-0 flex-1 p-3 rounded-xl bg-zinc-900 border border-zinc-700 text-sm"
+          />
+          <button
+            type="button"
+            disabled={!keyInput.trim()}
+            onClick={() => {
+              setApiKey(keyInput.trim());
+              setKeyInput("");
+            }}
+            className="px-4 rounded-xl bg-red-600 text-sm font-bold disabled:opacity-50"
+          >Hifadhi</button>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-zinc-400">
+            {apiKey ? "API Key imewekwa kwa session hii pekee." : "Weka key ili kutumia Gemini. Haitahifadhiwa kwenye localStorage au Firestore."}
+          </p>
+          {apiKey && <button type="button" onClick={() => setApiKey("")} className="text-xs text-red-300 underline">Ondoa Key</button>}
+        </div>
+      </div>
       {unavailableCollections.length > 0 && (
         <div className="bg-amber-950 border-b border-amber-800 p-3 text-xs text-amber-200">
           Baadhi ya makusanyo hayakusomeka: {unavailableCollections.join(", ")}. Iris itaonyesha wazi pale data inapokosekana.
