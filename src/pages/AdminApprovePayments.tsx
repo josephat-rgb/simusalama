@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
+import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
@@ -37,7 +38,7 @@ export default function AdminApprovePayments() {
     setIrisMsg("Boss, umekataa ripoti hii. Nimeisimamisha na nimeimark kama ya uongo.");
   };
 
-  if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
+  if (loading) return <SimuSalamaLoader />;
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
 
   const pending = phones.filter(p => p.status === "pending" || !p.status || p.status === "lost").length;
