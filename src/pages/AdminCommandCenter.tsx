@@ -8,7 +8,7 @@ import { auth, db } from "../firebase";
 import AdminIrisChat from "../components/ai/AdminIrisChat";
 import SimuSalamaCommandCenter from "../components/SimuSalamaCommandCenter";
 import IrisAgent from "../components/IrisAgent";
-import SimuSalamaLoader from "./components/SimuSalamaLoader";
+import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
