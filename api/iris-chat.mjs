@@ -166,8 +166,12 @@ export default async function irisChat(req, res) {
     return send(res, error.statusCode || 401, { success: false, error: error.message || "Unauthorized." });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return send(res, 503, { success: false, error: "GEMINI_API_KEY is not configured on the server." });
+  const suppliedApiKey = typeof req.body?.apiKey === "string" ? req.body.apiKey.trim() : "";
+  if (suppliedApiKey.length > 512) {
+    return send(res, 400, { success: false, error: "Gemini API Key si sahihi." });
+  }
+  const apiKey = suppliedApiKey || process.env.GEMINI_API_KEY;
+  if (!apiKey) return send(res, 503, { success: false, error: "Weka Gemini API Key kwenye Iris Admin au sanidi GEMINI_API_KEY kwenye server." });
 
   const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
   if (!question || question.length > 2000) {
