@@ -47,7 +47,7 @@ async function loadAdminContext(projectId) {
     .slice(0, 50)
     .map((log) => ({
       action: log.action || "unknown",
-      reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]").replace(/\\b\\d{15}\\b/g, "[IMEI]").replace(/\\+?\\d[\\d\\s()-]{7,}/g, "[phone]").slice(0, 200),
+      reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\d{15}\b/g, "[IMEI]").replace(/\+?\d[\d\s()-]{7,}/g, "[phone]").slice(0, 200),
       outcome: log.outcome || "unknown",
       createdAt: iso(log.createdAt || log.updatedAt),
     }));
