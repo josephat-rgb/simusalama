@@ -2,8 +2,8 @@ import { createSign } from "node:crypto";
 
 const API_ROOT = "https://firestore.googleapis.com/v1";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
-const PHONE_RE = /^\\+?[0-9][0-9\\s-]{7,14}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^\+?[0-9][0-9\s-]{7,14}$/;
 
 function jsonResponse(statusCode, payload) {
   return {
