@@ -239,12 +239,12 @@ export default function AdminCommandCenter() {
     if (phone.phoneDocId) await updateDoc(doc(db, "phones", phone.phoneDocId), fields);
     const reports = phones.filter((item) => item.imei === phone.imei && (item.userId === ownerId || item.ownerId === ownerId));
     await Promise.all(reports.map((item) => updateDoc(doc(db, "lostPhones", item.id), fields)));
-    await notifyOwner(phone, "Tracking imeidhinishwa", "Admin ameidhinisha tracking. Location itatumwa na app iliyo kwenye simu husika ikiwa online na GPS imewashwa.");
+    await notifyOwner(phone, "Tracking imeidhinishwa", "Msimamizi ameidhinisha tracking. Location itatumwa na app iliyo kwenye simu husika ikiwa online na GPS imewashwa.");
   };
 
   const approveTrackingByImei = async (imei: string) => {
     const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error("Session ya Admin imeisha. Ingia tena.");
+    if (!currentUser) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
     const idToken = await currentUser.getIdToken();
     const response = await fetch("/api/iris-command", {
       method: "POST",
@@ -262,7 +262,7 @@ export default function AdminCommandCenter() {
 
   const sendAnnouncementByIris = async (userIds: string[], message: string) => {
     const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error("Session ya Admin imeisha. Ingia tena.");
+    if (!currentUser) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
     const idToken = await currentUser.getIdToken();
     const response = await fetch("/api/iris-command", {
       method: "POST",
@@ -291,11 +291,11 @@ export default function AdminCommandCenter() {
         phoneId: phone.phoneDocId || phone.id,
         ownerId: phone.userId || phone.ownerId || "",
         blocked: true,
-        reason: "Simu imezuiwa na Admin",
+        reason: "Simu imezuiwa na Msimamizi",
         createdAt: serverTimestamp(),
       });
     }
-    await notifyOwner(phone, "Simu imezuiwa", "Admin amezuia simu hii kwenye mfumo.");
+    await notifyOwner(phone, "Simu imezuiwa", "Msimamizi amezuiwa simu hii kwenye mfumo.");
   };
 
   const markFound = async (phone: any) => {
@@ -303,7 +303,7 @@ export default function AdminCommandCenter() {
     if (phone.phoneDocId) await updateDoc(doc(db, "phones", phone.phoneDocId), fields);
     const reports = phones.filter((item) => item.imei === phone.imei);
     await Promise.all(reports.map((item) => updateDoc(doc(db, "lostPhones", item.id), fields)));
-    await notifyOwner(phone, "Simu imepatikana", "Admin ameweka hali ya simu yako kuwa imepatikana.");
+    await notifyOwner(phone, "Simu imepatikana", "Msimamizi ameweka hali ya simu yako kuwa imepatikana.");
   };
 
   const grantFreePlan = async (user: any) => {
@@ -312,7 +312,7 @@ export default function AdminCommandCenter() {
       userId: user.id,
       ownerId: user.id,
       title: "Ruhusa ya bure imeidhinishwa",
-      message: "Admin amekupa ufikiaji wa huduma za mpango wa juu.",
+      message: "Msimamizi amekupa ufikiaji wa huduma za mpango wa juu.",
       type: "payment",
       read: false,
       createdAt: serverTimestamp(),
@@ -345,7 +345,7 @@ export default function AdminCommandCenter() {
     });
   };
 
-  // UKWELI: Kazi pekee ya Admin hapa - KUBALI / KATAA ombi la Ulinzi. Baada ya hapo Mfumo unafanya kazi AUTO.
+  // UKWELI: Kazi pekee ya Msimamizi hapa - KUBALI / KATAA ombi la Ulinzi. Baada ya hapo Mfumo unafanya kazi AUTO.
   // UKWELI: Baada ya Kubali, tunaandika protectedAccounts status=active - ndiyo injini ya auto (autoProtection.ts) inayoicheki kwenye Login.
   // Kama hakuna hii, auto haitafanya kazi - ndiyo maana hii ni muhimu, sio mapambo.
   const approveProtectionRequest = async (req: any) => {
@@ -360,12 +360,12 @@ export default function AdminCommandCenter() {
       sourceRequestId: req.id,
       createdAt: serverTimestamp(),
     });
-    // Notification hii tu ndiyo Admin anaituma - ya kumwambia user "Umekubaliwa, sasa Mfumo unafanya kazi". Sio Alert ya usalama.
+    // Notification hii tu ndiyo Msimamizi anaituma - ya kumwambia user "Umekubaliwa, sasa Mfumo unafanya kazi". Sio Alert ya usalama.
     await addDoc(collection(db, "notifications"), {
       userId: req.userId,
       ownerId: req.userId,
       title: "Ombi la Ulinzi wa Email limekubaliwa",
-      message: `Admin amekubali ombi lako. Ulinzi wa email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || ""} sasa umewashwa na Mfumo utakutumia Alert otomatiki tukio likitokea.`,
+      message: `Msimamizi amekubali ombi lako. Ulinzi wa email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || ""} sasa umewashwa na Mfumo utakutumia Alert otomatiki tukio likitokea.`,
       type: "protection",
       source: "system",
       sender: "SimuSalama System",
@@ -380,7 +380,7 @@ export default function AdminCommandCenter() {
       userId: req.userId,
       ownerId: req.userId,
       title: "Ombi la Ulinzi wa Email limekataliwa",
-      message: `Ombi lako la kulinda email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || ""} limekataliwa na Admin.`,
+      message: `Ombi lako la kulinda email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || ""} limekataliwa na Msimamizi.`,
       type: "protection",
       source: "system",
       sender: "SimuSalama System",
@@ -392,7 +392,7 @@ export default function AdminCommandCenter() {
   // UKWELI: HAKUNA sendAdminAlert tena - imefutwa kabisa. Alert zinatengenezwa na autoProtection.ts kwenye Login, sio na Admin.
 
   if (loading) return <div className="min-h-screen bg-black text-white p-6 text-center">Inapakia Command Center...</div>;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. Admin tu.</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. akaunti yenye ruhusa maalum pekee.</div>;
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: "Overview" },
