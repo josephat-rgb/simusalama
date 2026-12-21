@@ -85,7 +85,7 @@ export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }:
       if (!response.ok || !result.success || typeof result.answer !== "string") {
         throw new Error(result.error || `Iris backend imeshindwa (HTTP ${response.status}).`);
       }
-      setUnavailableCollections((result.unavailableCollections || []).map((item: any) => item.name));
+      setUnavailableCollections((result.unavailableCollections || []).map((item: any) => `${item.name}: ${item.error || "read failed"}`));
       setChat((previous) => [...previous, { role: "ai", text: result.answer }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Hitilafu isiyojulikana imetokea.";
