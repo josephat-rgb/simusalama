@@ -26,7 +26,7 @@ async function callIrisCommand(payload: Record<string, unknown>) {
 export default function AdminIrisChat({ onApproveTracking, onSendAnnouncement }: AdminIrisChatProps) {
   const [msg, setMsg] = useState("");
   const [chat, setChat] = useState<ChatMessage[]>([
-    { role: "ai", text: "Iris yuko tayari. Anaunganisha Gemini kupitia backend salama ya SimuSalama." },
+    { role: "ai", text: "Iris yuko tayari. Anaunganisha huduma za AI kupitia backend salama ya SimuSalama." },
   ]);
   const [loading, setLoading] = useState(false);
   const [unavailableCollections, setUnavailableCollections] = useState<string[]>([]);
