@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
@@ -21,6 +21,12 @@ export default function Register() {
     try {
       const userCred = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(userCred.user, { displayName: name });
+      try {
+        await sendEmailVerification(userCred.user);
+        window.alert("Tumekutumia link ya kuthibitisha email yako. Fungua email hiyo ili Iris aweze kuhakiki maombi ya ulinzi kiotomatiki.");
+      } catch (verificationError) {
+        console.warn("Verification email could not be sent", verificationError);
+      }
       await setDoc(doc(db, "users", userCred.user.uid), {
         name,
         email,
