@@ -4,7 +4,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { notifyAdmin } from "../lib/notifications";
 import { getVerifiedUserPlan, isPaidPlan, type UserPlan } from "../lib/userPlan";
-import SimuSalamaLoader from "./components/SimuSalamaLoader";
+import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 const PAYMENT_NUMBER = "0758077649";
 const PAYMENT_AMOUNT = 5000;
