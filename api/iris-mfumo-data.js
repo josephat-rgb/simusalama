@@ -1,0 +1,71 @@
+// FILE: api/iris-mfumo-data.js - VERCEL - INAFANYA KAZI
+import { getProjectId, listDocuments, verifySystemRequest } from "../server/iris-backend.mjs";
+
+function send(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(payload));
+}
+
+const COLLECTIONS = {
+  users: 10,
+  lostPhones: 10,
+  phones: 10,
+  blockedShops: 10,
+  live_locations: 10,
+  payments: 10,
+  protectedAccounts: 10,
+  alerts: 1,
+  protectionRequests: 1,
+  notifications: 1,
+  irisAgentLogs: 1,
+};
+
+export default async function irisMfumoData(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return send(res, 405, { success: false, error: "Method not allowed." });
+  }
+
+  try {
+    await verifySystemRequest(req);
+  } catch (error) {
+    return send(res, error.statusCode || 401, {
+      success: false,
+      error: error.message || "Unauthorized.",
+    });
+  }
+
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    return send(res, 503, { success: false, error: "FIREBASE_SERVICE_ACCOUNT haijawekwa kwenye Vercel Environment Variables." });
+  }
+
+  try {
+    const projectId = getProjectId();
+    const entries = await Promise.all(Object.entries(COLLECTIONS).map(async ([name, pages]) => {
+      try {
+        return [name, { documents: await listDocuments(projectId, name, pages), error: null }];
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Firestore read failed.";
+        console.error(`Iris data endpoint could not read ${name}:`, message);
+        return [name, { documents: [], error: message }];
+      }
+    }));
+    const collections = Object.fromEntries(entries.map(([name, result]) => [name, result.documents]));
+    const collectionErrors = entries
+      .filter(([, result]) => result.error)
+      .map(([name, result]) => ({ name, error: result.error }));
+    return send(res, 200, { success: true, collections, collectionErrors, updatedAt: new Date().toISOString() });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Backend data read failed.";
+    console.error("Iris data endpoint failed:", message);
+    const permissionDenied = /permission|forbidden|403/i.test(message);
+    return send(res, 503, {
+      success: false,
+      error: permissionDenied
+        ? "Service account haina ruhusa ya kusoma Firestore. Inahitaji IAM role ya Cloud Datastore User kwenye Firebase project."
+        : message,
+    });
+  }
+}
