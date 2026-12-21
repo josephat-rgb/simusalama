@@ -75,7 +75,7 @@ export default function Payment() {
           <input value={phoneUsed} onChange={e => setPhoneUsed(e.target.value)} placeholder="Namba uliyotumia kulipia" className="w-full p-4 rounded-xl border-2 mb-3 bg-white outline-none" />
           <input value={transId} onChange={e => setTransId(e.target.value)} placeholder="Transaction ID" className="w-full p-4 rounded-xl border-2 mb-3 bg-white outline-none" />
           <button onClick={handleSubmit} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">{loading ? "Inatuma..." : "Nimelipia - Tuma"}</button>
-          <p className="text-xs text-gray-500 text-center mt-3">Baada ya kutuma, Admin / Iris Admin atahakiki na kuanzisha tracking.</p>
+          <p className="text-xs text-gray-500 text-center mt-3">Baada ya kutuma, Msimamizi / Iris AI atahakiki na kuanzisha tracking.</p>
         </div>
       </div>
     </div>
