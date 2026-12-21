@@ -27,7 +27,7 @@ async function loadAdminContext(projectId) {
   ];
   const results = await Promise.all(names.map(async (name) => {
     try {
-      return [name, { documents: await listDocuments(projectId, name, 3), error: null }];
+      return [name, { documents: await listDocuments(projectId, name, 10), error: null }];
     } catch (error) {
       console.error(`Iris backend could not read ${name}:`, error);
       return [name, { documents: [], error: error instanceof Error ? error.message : "Read failed." }];
@@ -47,7 +47,7 @@ async function loadAdminContext(projectId) {
     .slice(0, 50)
     .map((log) => ({
       action: log.action || "unknown",
-      reason: log.reason || "",
+      reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]").replace(/\\b\\d{15}\\b/g, "[IMEI]").replace(/\\+?\\d[\\d\\s()-]{7,}/g, "[phone]").slice(0, 200),
       outcome: log.outcome || "unknown",
       createdAt: iso(log.createdAt || log.updatedAt),
     }));
