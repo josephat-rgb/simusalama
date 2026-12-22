@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { Capacitor } from "@capacitor/core";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
+import { startNativeOtaUpdateChecks } from "./lib/ota-updater";
 import App from "./App";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
@@ -11,6 +12,7 @@ if (Capacitor.isNativePlatform()) {
   CapacitorUpdater.notifyAppReady().catch((error) => {
     console.warn("SimuSalama updater readiness check failed:", error);
   });
+  startNativeOtaUpdateChecks();
 
   // CapacitorUpdater owns native bundle storage. Remove any older PWA service worker
   // and its app-shell cache so they cannot serve stale files over an OTA bundle.
