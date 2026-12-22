@@ -170,7 +170,7 @@ jobs:
             throw new Error("Could not read certificate fingerprint from the configured Android keystore");
           }
           const fingerprint = createHash("sha256").update(exported.stdout).digest("hex");
-          appendFileSync(process.env.GITHUB_OUTPUT, "certificate_sha256=" + fingerprint + "\\n");
+          appendFileSync(process.env.GITHUB_OUTPUT, "certificate_sha256=" + fingerprint + "\n");
           console.log("Permanent Android keystore certificate fingerprint loaded for APK verification.");
           NODE
           python3 - <<'PY'
