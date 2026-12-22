@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getToken, initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from "firebase/app-check";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -52,6 +52,13 @@ export async function hasAppCheckToken(timeoutMs = 2500): Promise<boolean> {
 }
 
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+let firestore;
+try {
+  firestore = typeof window !== "undefined" ? initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }) : getFirestore(app);
+} catch (error) {
+  console.warn("Persistent offline cache unavailable; using standard Firestore cache.", error);
+  firestore = getFirestore(app);
+}
+export const db = firestore;
 export const storage = getStorage(app);
 export default app;
