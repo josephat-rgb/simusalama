@@ -29,7 +29,7 @@ export default function handler(req, res) {
   }
 
   const body = req.body && typeof req.body === "object" ? req.body : {};
-  if (body.app_id !== APP_ID || body.platform !== "android" || body.is_prod === false) {
+  if (body.app_id !== APP_ID || body.platform !== "android") {
     return res.status(200).json({});
   }
 
