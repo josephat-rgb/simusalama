@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, sendPasswordResetEmail, deleteUser, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { Capacitor } from "@capacitor/core";
+import { CapacitorUpdater } from "@capgo/capacitor-updater";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 export default function Settings() {
@@ -10,6 +12,9 @@ export default function Settings() {
   const [lang, setLang] = useState("Kiswahili");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
+  const [appVersion, setAppVersion] = useState("Inasoma...");
+  const [latestVersion, setLatestVersion] = useState("Inasoma...");
+  const [updateStatus, setUpdateStatus] = useState("Inasoma hali ya masasisho...");
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -25,6 +30,61 @@ export default function Settings() {
       setLoading(false);
     });
     return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const readUpdateStatus = async () => {
+      if (!Capacitor.isNativePlatform()) {
+        if (active) {
+          setAppVersion("Toleo la APK pekee");
+          setLatestVersion("Haipatikani kwenye kivinjari");
+          setUpdateStatus("Fungua APK ya SimuSalama kuona hali ya OTA.");
+        }
+        return;
+      }
+
+      try {
+        const [current, builtin, next, response] = await Promise.all([
+          CapacitorUpdater.current(),
+          CapacitorUpdater.getBuiltinVersion(),
+          CapacitorUpdater.getNextBundle(),
+          fetch("https://raw.githubusercontent.com/josephat-rgb/simusalama/main/public/ota/manifest.json?v=" + Date.now(), {
+            cache: "no-store",
+            headers: { Accept: "application/json" }
+          })
+        ]);
+
+        if (!response.ok) throw new Error("Manifest haipatikani");
+        const manifest = await response.json();
+        const installed = current.bundle.version === "builtin"
+          ? builtin.version
+          : current.bundle.version;
+        const nativeReady = typeof builtin.version === "string" &&
+          typeof manifest.nativeVersion === "string" &&
+          builtin.version.localeCompare(manifest.nativeVersion, undefined, { numeric: true }) >= 0;
+
+        if (!active) return;
+        setAppVersion(installed || builtin.version || "Haijulikani");
+        setLatestVersion(manifest.version || "Haijulikani");
+
+        if (next?.version === manifest.version) {
+          setUpdateStatus("Update imepakuliwa; fungua upya app ili itumike.");
+        } else if (installed === manifest.version) {
+          setUpdateStatus("Uko kwenye toleo jipya kabisa.");
+        } else if (!nativeReady) {
+          setUpdateStatus("APK mpya inahitajika kabla ya OTA hii.");
+        } else {
+          setUpdateStatus("Update mpya inapatikana; mfumo wa OTA utaipakua kiotomatiki.");
+        }
+      } catch {
+        if (active) setUpdateStatus("Imeshindwa kusoma hali ya OTA. Hakikisha intaneti ipo.");
+      }
+    };
+
+    void readUpdateStatus();
+    return () => { active = false; };
   }, []);
 
   const save = async (key: string, val: any) => {
@@ -99,6 +159,19 @@ export default function Settings() {
             <span className="font-bold">Badilisha Password</span>
             <span className="text-blue-700 font-bold">{">"}</span>
           </button>
+        </div>
+
+        <div className="bg-blue-50 rounded-2xl p-4 mt-4 shadow" aria-live="polite">
+          <h2 className="font-bold text-blue-900">Toleo na Masasisho</h2>
+          <div className="mt-3 flex justify-between gap-3 text-sm">
+            <span className="text-gray-600">Toleo lililowekwa</span>
+            <strong className="text-blue-900">{appVersion}</strong>
+          </div>
+          <div className="mt-2 flex justify-between gap-3 text-sm">
+            <span className="text-gray-600">Toleo jipya</span>
+            <strong className="text-blue-900">{latestVersion}</strong>
+          </div>
+          <p className="mt-3 rounded-xl bg-white p-3 text-sm text-gray-700">{updateStatus}</p>
         </div>
 
         <button onClick={() => window.location.href = "/iris"} className="w-full mt-4 bg-white border-2 border-blue-200 text-blue-800 font-bold py-4 rounded-xl">Msaada / Help</button>
