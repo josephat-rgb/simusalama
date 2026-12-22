@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths-ignore:
       - public/downloads/SimuSalama.apk
+      - public/ota/manifest.json
   workflow_dispatch:
 
 permissions:
@@ -30,6 +31,22 @@ jobs:
         run: npm install
       - name: Build web app
         run: npm run build
+      - name: Prepare self-hosted OTA bundle
+        id: ota_bundle
+        run: |
+          OTA_VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          mkdir -p .ota-output
+          npx @capgo/cli@latest bundle zip tz.simusalama.app --path dist --bundle "$OTA_VERSION" --name "simusalama-$OTA_VERSION" --json | tee .ota-output/bundle-info.json
+          ZIP_PATH="$(find . -maxdepth 3 -type f -name "simusalama-$OTA_VERSION.zip" -not -path "./node_modules/*" -print -quit)"
+          if [ -z "$ZIP_PATH" ]; then
+            echo "Capgo CLI did not create the expected OTA zip bundle"
+            find . -maxdepth 3 -type f -name "*.zip" -print
+            exit 1
+          fi
+          CHECKSUM="$(sha256sum "$ZIP_PATH" | awk '{print $1}')"
+          echo "version=$OTA_VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
       - name: Generate Android project
         run: npx cap add android
       - name: Set Android 9 minimum compatibility
@@ -107,15 +124,34 @@ jobs:
             sleep 25
           done
           exit 1
-      - name: Publish OTA bundle to Capgo
+      - name: Publish self-hosted OTA release
         env:
-          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          OTA_VERSION: ${{ steps.ota_bundle.outputs.version }}
+          OTA_ZIP_PATH: ${{ steps.ota_bundle.outputs.zip_path }}
+          OTA_CHECKSUM: ${{ steps.ota_bundle.outputs.checksum }}
         run: |
-          if [ -z "$CAPGO_TOKEN" ]; then
-            echo "::notice::CAPGO_TOKEN is not configured; OTA publishing is waiting for the Capgo secret."
-            exit 0
-          fi
-          npx @capgo/cli@latest bundle upload --channel production --auto-bump patch --delta
+          OTA_TAG="ota-$OTA_VERSION"
+          gh release create "$OTA_TAG" "$OTA_ZIP_PATH" \
+            --title "SimuSalama OTA $OTA_VERSION" \
+            --notes "Automated, immutable SimuSalama web bundle. SHA-256: $OTA_CHECKSUM" \
+            --target "$GITHUB_SHA"
+          mkdir -p public/ota
+          node --input-type=module - <<'NODE'
+          import { writeFileSync } from "node:fs";
+          const version = process.env.OTA_VERSION;
+          const tag = `ota-${version}`;
+          const asset = `simusalama-${version}.zip`;
+          const manifest = {
+            version,
+            url: `https://github.com/josephat-rgb/simusalama/releases/download/${tag}/${asset}`,
+            checksum: process.env.OTA_CHECKSUM
+          };
+          if (!/^1\\.0\\.\\d+$/.test(version) || !/^[a-f0-9]{64}$/i.test(manifest.checksum)) {
+            throw new Error("OTA version or checksum failed validation");
+          }
+          writeFileSync("public/ota/manifest.json", JSON.stringify(manifest, null, 2) + "\\n");
+          NODE
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
@@ -129,12 +165,12 @@ jobs:
         run: |
           mkdir -p public/downloads
           cp android/app/build/outputs/apk/debug/app-debug.apk public/downloads/SimuSalama.apk
-          if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk package-lock.json; then
+          if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk package-lock.json public/ota/manifest.json; then
             echo "APK is already current"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/downloads/SimuSalama.apk package-lock.json
-          git commit -m "Publish latest SimuSalama Android APK"
+          git add public/downloads/SimuSalama.apk package-lock.json public/ota/manifest.json
+          git commit -m "Publish SimuSalama APK and OTA release metadata [skip ci]"
           git push
