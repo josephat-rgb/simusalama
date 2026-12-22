@@ -34,18 +34,14 @@ jobs:
       - name: Prepare self-hosted OTA bundle
         id: ota_bundle
         run: |
-          OTA_VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          OTA_VERSION="1.0.$GITHUB_RUN_NUMBER"
           mkdir -p .ota-output
           npx @capgo/cli@latest bundle zip tz.simusalama.app --path dist --bundle "$OTA_VERSION" --name "simusalama-$OTA_VERSION" --json | tee .ota-output/bundle-info.json
           BUNDLE_NAME="$(node -e 'const fs=require("node:fs");const d=JSON.parse(fs.readFileSync(".ota-output/bundle-info.json","utf8"));if(!d.filename||!d.checksum)process.exit(2);process.stdout.write(d.filename)')"
           SOURCE_BUNDLE="$(find . -maxdepth 3 -type f -name "$BUNDLE_NAME*" -not -path "./node_modules/*" -not -path "./.ota-output/*" -print -quit)"
           if [ -z "$SOURCE_BUNDLE" ]; then
             echo "Capgo CLI did not create the bundle named in its JSON output: $BUNDLE_NAME"
-            find . -maxdepth 3 -type f -print | grep -E 'simusalama|\\.zip          echo "version=$OTA_VERSION" >> "$GITHUB_OUTPUT"
-          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
-          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
-      - name: Generate Android project
-        run: npx cap add android
+            find . -maxdepth 3 -type f -print | grep -E 'simusalama|\\.zip
       - name: Set Android 9 minimum compatibility
         run: |
           python3 - <<'PY'
@@ -137,11 +133,11 @@ jobs:
           node --input-type=module - <<'NODE'
           import { writeFileSync } from "node:fs";
           const version = process.env.OTA_VERSION;
-          const tag = `ota-${version}`;
-          const asset = `simusalama-${version}.zip`;
+          const tag = "ota-" + version;
+          const asset = "simusalama-" + version + ".zip";
           const manifest = {
             version,
-            url: `https://github.com/josephat-rgb/simusalama/releases/download/${tag}/${asset}`,
+            url: "https://github.com/josephat-rgb/simusalama/releases/download/" + tag + "/" + asset,
             checksum: process.env.OTA_CHECKSUM
           };
           if (!/^1\.0\.\d+$/.test(version) || !/^[a-f0-9]{64}$/i.test(manifest.checksum)) {
@@ -262,34 +258,15 @@ jobs:
             sleep 25
           done
           exit 1
-      - name: Publish self-hosted OTA release
+      - name: Publish OTA bundle to Capgo
         env:
-          GH_TOKEN: ${{ github.token }}
-          OTA_VERSION: ${{ steps.ota_bundle.outputs.version }}
-          OTA_ZIP_PATH: ${{ steps.ota_bundle.outputs.zip_path }}
-          OTA_CHECKSUM: ${{ steps.ota_bundle.outputs.checksum }}
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
         run: |
-          OTA_TAG="ota-$OTA_VERSION"
-          gh release create "$OTA_TAG" "$OTA_ZIP_PATH" \
-            --title "SimuSalama OTA $OTA_VERSION" \
-            --notes "Automated, immutable SimuSalama web bundle. SHA-256: $OTA_CHECKSUM" \
-            --target "$GITHUB_SHA"
-          mkdir -p public/ota
-          node --input-type=module - <<'NODE'
-          import { writeFileSync } from "node:fs";
-          const version = process.env.OTA_VERSION;
-          const tag = `ota-${version}`;
-          const asset = `simusalama-${version}.zip`;
-          const manifest = {
-            version,
-            url: `https://github.com/josephat-rgb/simusalama/releases/download/${tag}/${asset}`,
-            checksum: process.env.OTA_CHECKSUM
-          };
-          if (!/^1\.0\.\d+$/.test(version) || !/^[a-f0-9]{64}$/i.test(manifest.checksum)) {
-            throw new Error("OTA version or checksum failed validation");
-          }
-          writeFileSync("public/ota/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
-          NODE
+          if [ -z "$CAPGO_TOKEN" ]; then
+            echo "::notice::CAPGO_TOKEN is not configured; OTA publishing is waiting for the Capgo secret."
+            exit 0
+          fi
+          npx @capgo/cli@latest bundle upload --channel production --auto-bump patch --delta
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
@@ -303,12 +280,12 @@ jobs:
         run: |
           mkdir -p public/downloads
           cp android/app/build/outputs/apk/debug/app-debug.apk public/downloads/SimuSalama.apk
-          if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk package-lock.json public/ota/manifest.json; then
+          if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk package-lock.json; then
             echo "APK is already current"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/downloads/SimuSalama.apk package-lock.json public/ota/manifest.json
-          git commit -m "Publish SimuSalama APK and OTA release metadata [skip ci]"
+          git add public/downloads/SimuSalama.apk package-lock.json
+          git commit -m "Publish latest SimuSalama Android APK"
           git push
