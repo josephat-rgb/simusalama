@@ -1,5 +1,5 @@
 import { handler as runIrisAgent } from "../server/iris-agent-core.mjs";
-import { verifyAdminRequest } from "../server/iris-backend.mjs";
+import { getProjectId, listDocuments, verifyAdminRequest } from "../server/iris-backend.mjs";
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -8,35 +8,7 @@ function send(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-export default async function irisAgent(req, res) {
-  if (req.method !== "GET" && req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
-    return send(res, 405, { success: false, error: "Method not allowed." });
-  }
-
-  const secret = process.env.CRON_SECRET;
-  const cronAuthorized = Boolean(secret) && req.headers.authorization === `Bearer ${secret}`;
-
-  if (req.method === "GET") {
-    try {
-      await verifyAdminRequest(req);
-      return send(res, 200, {
-        success: true,
-        service: "iris-agent",
-        status: "ready",
-        sharedGeminiKeyConfigured: Boolean(process.env.GEMINI_API_KEY),
-        cronConfigured: Boolean(secret),
-      });
-    } catch {
-      return send(res, 401, { success: false, error: "Unauthorized." });
-    }
-  }
-
-  if (!cronAuthorized) {
-    try { await verifyAdminRequest(req); }
-    catch { return send(res, secret ? 401 : 503, { success: false, error: secret ? "Unauthorized." : "CRON_SECRET haijawekwa kwenye Vercel." }); }
-  }
-
+async function executeScheduledAgent(res) {
   try {
     const result = await runIrisAgent({}, {});
     res.statusCode = Number(result?.statusCode) || 500;
@@ -44,7 +16,56 @@ export default async function irisAgent(req, res) {
     res.setHeader("Cache-Control", "no-store");
     return res.end(result?.body || JSON.stringify({ success: false, error: "Empty Iris Agent response." }));
   } catch (error) {
-    console.error("Iris Agent failed:", error);
+    console.error("Iris Agent scheduled execution failed:", error);
     return send(res, 500, { success: false, error: "Iris Agent execution failed." });
   }
+}
+
+async function getAgentReport(res) {
+  try {
+    const projectId = getProjectId();
+    const logs = await listDocuments(projectId, "irisAgentLogs", 100);
+    const recent = logs
+      .filter((item) => item.source === "iris-agent" || item.source === "iris-agent-auto")
+      .sort((a, b) => new Date(b.createdAt || b.updatedAt || 0).getTime() - new Date(a.createdAt || a.updatedAt || 0).getTime())
+      .slice(0, 20);
+    const latestRun = recent.find((item) => item.action === "scheduled_agent_run");
+    return send(res, 200, {
+      success: true,
+      service: "iris-agent",
+      status: latestRun ? "active" : "waiting_for_first_run",
+      automatic: true,
+      schedule: "every_5_minutes",
+      latestRun: latestRun || null,
+      totals: {
+        reports: recent.length,
+        successful: recent.filter((item) => item.outcome === "success").length,
+        heldByPolicy: recent.filter((item) => item.outcome === "held_for_admin").length,
+      },
+      logs: recent,
+    });
+  } catch (error) {
+    console.error("Iris Agent report failed:", error);
+    return send(res, 503, { success: false, error: "Ripoti ya Iris Agent haikuweza kusomwa kutoka Firestore." });
+  }
+}
+
+export default async function irisAgent(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return send(res, 405, { success: false, error: "Iris Agent huendeshwa automatically. Admin anaweza kuomba report tu." });
+  }
+
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.authorization === `Bearer ${secret}`) {
+    return executeScheduledAgent(res);
+  }
+
+  // Normal Admin GET is read-only: it returns a report and never starts an Agent run.
+  try {
+    await verifyAdminRequest(req);
+  } catch (error) {
+    return send(res, error.statusCode || 401, { success: false, error: error.message || "Unauthorized." });
+  }
+  return getAgentReport(res);
 }
