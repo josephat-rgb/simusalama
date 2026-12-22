@@ -7,8 +7,8 @@ const config: CapacitorConfig = {
   bundledWebRuntime: false,
   server: {
     androidScheme: "https",
-    // Load the live Vercel app so web deployments reach installed APK users.
-    url: "https://simusalama.vercel.app",
+    // Load the confirmed production Vercel app so installed APK users reach SimuSalama.
+    url: "https://simusalamatz.vercel.app",
     cleartext: false
   }
 };
