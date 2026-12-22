@@ -114,7 +114,7 @@ export default function AdminCommandCenter() {
         const fallbackEntries = await Promise.all([...failedOnServer].map(async (name) => {
           try {
             const snapshot = await getDocs(collection(db, name));
-            return [name, snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))] as const;
+            return [name, snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))] as [string, any[]];
           } catch (error) {
             const message = error instanceof Error ? error.message : "Firestore read failed.";
             clientErrors.push(`${name}: ${message}`);
