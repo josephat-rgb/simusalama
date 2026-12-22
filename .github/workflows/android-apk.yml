@@ -172,14 +172,12 @@ jobs:
           '''
               source = source.replace(anchor, signing + anchor, 1)
           if "signingConfig signingConfigs.release" not in source:
-              source, count = re.subn(
-                  r'(\n\s*release\s*\{\s*\n)',
-                  r'\1            signingConfig signingConfigs.release\n',
-                  source,
-                  count=1
-              )
-              if count != 1:
-                  raise SystemExit("Could not safely configure release signing")
+              build_types = source.find("    buildTypes {")
+              release_block = source.find("        release {", build_types)
+              if build_types < 0 or release_block < 0:
+                  raise SystemExit("Could not safely locate buildTypes.release")
+              insert_at = source.find("\\n", release_block) + 1
+              source = source[:insert_at] + "            signingConfig signingConfigs.release\\n" + source[insert_at:]
           path.write_text(source)
           PY
       - name: Configure reliable Maven mirrors
