@@ -147,10 +147,10 @@ jobs:
             url: `https://github.com/josephat-rgb/simusalama/releases/download/${tag}/${asset}`,
             checksum: process.env.OTA_CHECKSUM
           };
-          if (!/^1\\.0\\.\\d+$/.test(version) || !/^[a-f0-9]{64}$/i.test(manifest.checksum)) {
+          if (!/^1\.0\.\d+$/.test(version) || !/^[a-f0-9]{64}$/i.test(manifest.checksum)) {
             throw new Error("OTA version or checksum failed validation");
           }
-          writeFileSync("public/ota/manifest.json", JSON.stringify(manifest, null, 2) + "\\n");
+          writeFileSync("public/ota/manifest.json", JSON.stringify(manifest, null, 2) + "\n");
           NODE
 
       - name: Upload APK
