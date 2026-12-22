@@ -247,11 +247,12 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose "$APK"
-          ACTUAL="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print tolower($2); exit}')"
+          CERTIFICATE_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1)"
+          ACTUAL="$(printf '%s\\n' "$CERTIFICATE_OUTPUT" | awk 'BEGIN { IGNORECASE=1 } /SHA-256 digest/ { value=$0; sub(/^.*digest:[[:space:]]*/, "", value); gsub(/[^[:xdigit:]]/, "", value); if (length(value)==64) { print tolower(value); exit } }')"
           EXPECTED="$EXPECTED_CERTIFICATE_SHA256"
-          echo "APK certificate SHA-256: ${ACTUAL:-NOT_DETECTED}"
-          echo "Expected release certificate SHA-256: $EXPECTED"
-          if [ "$ACTUAL" != "$EXPECTED" ]; then
+          echo "APK certificate fingerprint detected: $([ -n "$ACTUAL" ] && echo yes || echo no)"
+          echo "Expected release certificate fingerprint configured: $([ -n "$EXPECTED" ] && echo yes || echo no)"
+          if [ -z "$ACTUAL" ] || [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "APK signing certificate does not match the permanent SimuSalama release key"
             exit 1
           fi
