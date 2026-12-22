@@ -20,7 +20,10 @@ function getApp() {
   if (admin.apps.length === 0) {
     const sa = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
     if (sa.private_key) sa.private_key = sa.private_key.replace(/\\n/g, "\n");
-    admin.initializeApp({ credential: admin.credential.cert(sa) });
+    admin.initializeApp({
+      credential: admin.credential.cert(sa),
+      projectId: sa.project_id,
+    });
   }
   app = admin.app();
   return app;
@@ -50,7 +53,15 @@ export async function verifySystemRequest(req) {
     return decoded;
   } catch (err) {
     if (err.statusCode) throw err;
-    const e = new Error("Token si sahihi au ime-expire. Ingia tena.");
+    const code = typeof err?.code === "string" ? err.code : "auth/verification-failed";
+    console.error("Firebase Admin could not verify the Admin ID token:", code, err?.message || "");
+    const e = new Error(
+      code === "auth/id-token-expired"
+        ? "Kikao cha Admin kime-expire. Refresh ukurasa na ingia tena."
+        : code === "auth/argument-error" || code === "auth/invalid-id-token"
+          ? "Firebase haikutambua ID token. Thibitisha kuwa Firebase project ya browser na FIREBASE_SERVICE_ACCOUNT ni project moja."
+          : `Firebase Admin imeshindwa kuthibitisha kikao (${code}). Kagua Firebase service account na project configuration.`
+    );
     e.statusCode = 401;
     throw e;
   }
