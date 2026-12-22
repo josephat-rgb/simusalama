@@ -166,10 +166,13 @@ export default async function irisChat(req, res) {
     return send(res, error.statusCode || 401, { success: false, error: error.message || "Unauthorized." });
   }
 
-  // API keys are read only from Vercel server environment variables.
-  // Never accept provider keys from the browser request.
-  const apiKey = process.env.GEMINI_API_KEY;
-  const openAiKey = process.env.OPENAI_API_KEY;
+  // Iris Admin may supply its Gemini key from the authenticated Admin browser.
+  // The key is used only for this server-side provider request and is never logged or returned.
+  const browserKey = typeof req.body?.geminiApiKey === "string"
+    ? req.body.geminiApiKey.trim()
+    : "";
+  const apiKey = browserKey || process.env.GEMINI_API_KEY || "";
+  const openAiKey = process.env.OPENAI_API_KEY || "";
   if (!apiKey && !openAiKey) {
     return send(res, 503, { success: false, error: "AI provider haijasanidiwa kwenye Vercel environment." });
   }
