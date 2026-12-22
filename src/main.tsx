@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import ReactDOM from "react-dom/client";
 import { Capacitor } from "@capacitor/core";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
@@ -7,13 +7,21 @@ import App from "./App";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 
-// Confirm the native web bundle is executing before app startup performs network work.
-if (Capacitor.isNativePlatform()) {
-  CapacitorUpdater.notifyAppReady().catch((error) => {
-    console.warn("SimuSalama updater readiness check failed:", error);
-  });
-  startNativeOtaUpdateChecks();
+function NativeStartup() {
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
 
+    // Mark the bundle healthy only after React has mounted successfully.
+    CapacitorUpdater.notifyAppReady().catch((error) => {
+      console.warn("SimuSalama updater readiness check failed:", error);
+    });
+    startNativeOtaUpdateChecks();
+  }, []);
+
+  return null;
+}
+
+if (Capacitor.isNativePlatform()) {
   // CapacitorUpdater owns native bundle storage. Remove any older PWA service worker
   // and its app-shell cache so they cannot serve stale files over an OTA bundle.
   if ("serviceWorker" in navigator) {
@@ -40,6 +48,7 @@ if (Capacitor.isNativePlatform()) {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AuthProvider>
+      <NativeStartup />
       <App />
     </AuthProvider>
   </React.StrictMode>
