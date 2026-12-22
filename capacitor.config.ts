@@ -12,11 +12,15 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorUpdater: {
       appId: "tz.simusalama.app",
-      defaultChannel: "production",
+      updateUrl: "https://simusalamatz.vercel.app/api/ota-update",
       autoUpdate: "always",
       autoSplashscreen: true,
       keepUrlPathAfterReload: true,
       appReadyTimeout: 10000,
+      responseTimeout: 20,
+      autoDeleteFailed: true,
+      autoDeletePrevious: true,
+      resetWhenUpdate: true,
       statsUrl: ""
     },
     SplashScreen: {
