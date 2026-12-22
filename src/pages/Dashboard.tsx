@@ -41,36 +41,6 @@ export default function Dashboard() {
   const [paymentContact, setPaymentContact] = useState("");
   const [requestLoading, setRequestLoading] = useState(false);
   useEffect(() => {
-    const captureInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> });
-    };
-    const markInstalled = () => { setAppInstalled(true); setInstallPrompt(null); setInstallMessage("SIMU YANGU imewekwa kwenye kifaa hiki."); };
-    window.addEventListener("beforeinstallprompt", captureInstallPrompt);
-    window.addEventListener("appinstalled", markInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", captureInstallPrompt);
-      window.removeEventListener("appinstalled", markInstalled);
-    };
-  }, []);
-
-  const handleInstallApp = async () => {
-    if (appInstalled) return;
-    if (!installPrompt) {
-      setInstallMessage("Ikiwa kitufe cha kusakinisha hakijafunguka, fungua menyu ya Chrome (⋮) kisha chagua ‘Install app’ au ‘Add to Home screen’. Hakikisha unatumia Chrome na umefungua tovuti kupitia HTTPS.");
-      return;
-    }
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === "accepted") {
-      setInstallPrompt(null);
-      setInstallMessage("Ombi la kusakinisha limekubaliwa. Subiri app ikamilishe kusakinishwa.");
-    } else {
-      setInstallMessage("Usakinishaji haujakamilika. Unaweza kujaribu tena wakati wowote.");
-    }
-  };
-
-  useEffect(() => {
     let active = true;
     const unsub = onAuthStateChanged(auth, async (cu) => {
       if (!cu) { window.location.href = "/login"; return; }
