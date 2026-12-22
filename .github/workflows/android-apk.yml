@@ -37,7 +37,7 @@ jobs:
           if not path.exists():
               raise SystemExit("Capacitor Android variables.gradle was not generated")
           source = path.read_text()
-          updated, count = re.subn(r'(minSdkVersion\\s*=\\s*)\\d+', r'\\g<1>28', source, count=1)
+          updated, count = re.subn(r'(minSdkVersion\s*=\s*)\d+', r'\g<1>28', source, count=1)
           if count != 1:
               raise SystemExit("Could not safely locate minSdkVersion in variables.gradle")
           path.write_text(updated)
