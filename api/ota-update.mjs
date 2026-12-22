@@ -1,3 +1,5 @@
+import manifest from "../public/ota/manifest.json" with { type: "json" };
+
 const APP_ID = "tz.simusalama.app";
 const RELEASE_ASSET_PREFIX =
   "https://github.com/josephat-rgb/simusalama/releases/download/";
@@ -31,16 +33,8 @@ export default function handler(req, res) {
     return res.status(200).json({});
   }
 
-  const release = process.env.SIMUSALAMA_OTA_MANIFEST;
-  if (!release) {
+  if (!manifest || !manifest.url) {
     return res.status(200).json({});
-  }
-
-  let manifest;
-  try {
-    manifest = JSON.parse(release);
-  } catch {
-    return res.status(503).json({ error: "Update metadata is temporarily unavailable" });
   }
 
   if (
