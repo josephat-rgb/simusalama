@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactElement } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useAuth } from "./context/AuthContext";
 import LocationHeartbeat from "./components/LocationHeartbeat";
 import SimuSalamaLoader from "./components/SimuSalamaLoader";
@@ -37,6 +38,8 @@ export default function App() {
   const path = window.location.pathname;
 
   useEffect(() => {
+    // Native APK updates are managed only by CapacitorUpdater; never register the PWA worker here.
+    if (Capacitor.isNativePlatform()) return;
     if ("serviceWorker" in navigator) {
       const register = () => {
         void navigator.serviceWorker.register("/sw.js").catch((error) => {
