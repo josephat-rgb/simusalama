@@ -1,5 +1,9 @@
 name: Build SimuSalama Android APK
 
+concurrency:
+  group: simusalama-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
