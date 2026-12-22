@@ -36,7 +36,7 @@ jobs:
         run: |
           OTA_VERSION="1.0.$GITHUB_RUN_NUMBER"
           mkdir -p .ota-output
-          npx @capgo/cli@latest bundle zip tz.simusalama.app --path dist --bundle "$OTA_VERSION" --name "simusalama-$OTA_VERSION" --json | tee .ota-output/bundle-info.json
+          npx @capgo/cli@8.132.0 bundle zip tz.simusalama.app --path dist --bundle "$OTA_VERSION" --name "simusalama-$OTA_VERSION" --json | tee .ota-output/bundle-info.json
           BUNDLE_NAME="$(node -e 'const fs=require("node:fs");const d=JSON.parse(fs.readFileSync(".ota-output/bundle-info.json","utf8"));if(!d.filename||!d.checksum)process.exit(2);process.stdout.write(d.filename)')"
           SOURCE_BUNDLE="$(find . -maxdepth 3 -type f -name "$BUNDLE_NAME*" -not -path "./node_modules/*" -not -path "./.ota-output/*" -print -quit)"
           if [ -z "$SOURCE_BUNDLE" ]; then
@@ -107,6 +107,79 @@ jobs:
           done
       - name: Sync Android project
         run: npx cap sync android
+      - name: Configure stable Android release signing
+        env:
+          ANDROID_SIGNING_BUNDLE: ${{ secrets.ANDROID_SIGNING_BUNDLE }}
+        run: |
+          if [ -z "$ANDROID_SIGNING_BUNDLE" ]; then
+            echo "::error::Repository secret ANDROID_SIGNING_BUNDLE is required for stable APK signing."
+            exit 1
+          fi
+          node --input-type=module - <<'NODE'
+          import { writeFileSync } from "node:fs";
+          const signing = JSON.parse(process.env.ANDROID_SIGNING_BUNDLE);
+          if (
+            typeof signing.keystoreBase64 !== "string" ||
+            typeof signing.storePassword !== "string" ||
+            typeof signing.keyPassword !== "string" ||
+            typeof signing.keyAlias !== "string" ||
+            signing.storePassword.length < 20 ||
+            signing.keyPassword.length < 20 ||
+            !/^[A-Za-z0-9_-]{3,64}$/.test(signing.keyAlias)
+          ) {
+            throw new Error("Android signing secret is incomplete or invalid");
+          }
+          const keystore = Buffer.from(signing.keystoreBase64, "base64");
+          if (keystore.length < 1024) throw new Error("Android signing keystore is invalid");
+          writeFileSync("android/app/simusalama-release.jks", keystore, { mode: 0o600 });
+          const properties = [
+            "storeFile=simusalama-release.jks",
+            "storePassword=" + signing.storePassword,
+            "keyAlias=" + signing.keyAlias,
+            "keyPassword=" + signing.keyPassword
+          ].join("\n") + "\n";
+          writeFileSync("android/keystore.properties", properties, { mode: 0o600 });
+          NODE
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android/app/build.gradle")
+          source = path.read_text()
+          if "def keystorePropertiesFile" not in source:
+              source = '''def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file("keystore.properties")
+          if (!keystorePropertiesFile.exists()) {
+              throw new GradleException("Missing Android release signing properties")
+          }
+          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+
+          ''' + source
+          if "signingConfigs {" not in source:
+              anchor = "    buildTypes {"
+              if anchor not in source:
+                  raise SystemExit("Could not safely locate Android buildTypes block")
+              signing = '''    signingConfigs {
+                  release {
+                      storeFile file(keystoreProperties["storeFile"])
+                      storePassword keystoreProperties["storePassword"]
+                      keyAlias keystoreProperties["keyAlias"]
+                      keyPassword keystoreProperties["keyPassword"]
+                  }
+              }
+
+          '''
+              source = source.replace(anchor, signing + anchor, 1)
+          if "signingConfig signingConfigs.release" not in source:
+              source, count = re.subn(
+                  r'(\n\s*release\s*\{\s*\n)',
+                  r'\1            signingConfig signingConfigs.release\n',
+                  source,
+                  count=1
+              )
+              if count != 1:
+                  raise SystemExit("Could not safely configure release signing")
+          path.write_text(source)
+          PY
       - name: Configure reliable Maven mirrors
         run: |
           python3 - <<'PY'
@@ -122,12 +195,12 @@ jobs:
                       source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
                   path.write_text(source)
           PY
-      - name: Build debug APK
+      - name: Build signed release APK
         working-directory: android
         run: |
           chmod +x gradlew
           for attempt in 1 2 3 4; do
-            if ./gradlew assembleDebug; then exit 0; fi
+            if ./gradlew assembleRelease; then exit 0; fi
             echo "Gradle build attempt $attempt failed; retrying after Maven rate limit cooldown..."
             sleep 25
           done
@@ -164,15 +237,15 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: simusalama-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: simusalama-android-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish APK to the website
         run: |
           mkdir -p public/downloads
-          cp android/app/build/outputs/apk/debug/app-debug.apk public/downloads/SimuSalama.apk
+          cp android/app/build/outputs/apk/release/app-release.apk public/downloads/SimuSalama.apk
           if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk package-lock.json public/ota/manifest.json; then
             echo "APK is already current"
             exit 0
