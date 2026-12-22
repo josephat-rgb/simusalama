@@ -1,5 +1,6 @@
 {
-  "version": "1.0.54",
-  "url": "https://github.com/josephat-rgb/simusalama/releases/download/ota-1.0.54/simusalama-1.0.54.zip",
-  "checksum": "1e6c244ee99de45bb805114f9f814b861eb9aa4938b539c9ede3b882d62f3548"
+  "version": "1.0.76",
+  "nativeVersion": "1.0.76",
+  "url": "https://github.com/josephat-rgb/simusalama/releases/download/ota-1.0.76/simusalama-1.0.76.zip",
+  "checksum": "c4bc5c81ae878d3e98c5553bec51ba9a074c278e4458e2c2eae26996b55bc8ca"
 }
