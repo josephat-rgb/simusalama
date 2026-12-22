@@ -172,6 +172,7 @@ export default function Settings() {
             <strong className="text-blue-900">{latestVersion}</strong>
           </div>
           <p className="mt-3 rounded-xl bg-white p-3 text-sm text-gray-700">{updateStatus}</p>
+          <p className="mt-2 text-xs text-gray-500">Masasisho yaliyopakuliwa hutumika baada ya kufungua upya programu.</p>
         </div>
 
         <button onClick={() => window.location.href = "/iris"} className="w-full mt-4 bg-white border-2 border-blue-200 text-blue-800 font-bold py-4 rounded-xl">Msaada / Help</button>
