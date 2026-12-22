@@ -28,6 +28,11 @@ jobs:
         run: npm run build
       - name: Generate Android project
         run: npx cap add android
+      - name: Configure Maven dependency mirror
+        run: |
+          if [ -f android/build.gradle ]; then
+            sed -i '/mavenCentral()/i\\        maven { url "https://maven.aliyun.com/repository/central" }' android/build.gradle
+          fi
       - name: Sync Android project
         run: npx cap sync android
       - name: Build debug APK
