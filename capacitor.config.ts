@@ -12,6 +12,7 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorUpdater: {
       appId: "tz.simusalama.app",
+      // CI pins this to the exact web bundle embedded in each native APK.
       version: process.env.SIMUSALAMA_BUNDLE_VERSION || "0.0.0",
       autoUpdate: "off",
       appReadyTimeout: 10000,
