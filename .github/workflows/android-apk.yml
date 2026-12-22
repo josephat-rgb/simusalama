@@ -115,7 +115,7 @@ jobs:
             echo "::notice::CAPGO_TOKEN is not configured; OTA publishing is waiting for the Capgo secret."
             exit 0
           fi
-          npx @capgo/cli@latest bundle upload --channel production --delta
+          npx @capgo/cli@latest bundle upload --channel production --auto-bump patch --delta
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
