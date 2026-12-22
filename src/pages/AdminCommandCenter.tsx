@@ -118,7 +118,7 @@ export default function AdminCommandCenter() {
           } catch (error) {
             const message = error instanceof Error ? error.message : "Firestore read failed.";
             clientErrors.push(`${name}: ${message}`);
-            return [name, []] as const;
+            return [name, []] as [string, any[]];
           }
         }));
         const merged: Record<string, any[]> = { ...serverCollections };
