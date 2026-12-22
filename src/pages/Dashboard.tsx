@@ -5,9 +5,13 @@ import { auth, db } from "../firebase";
 import { notifyAdmin } from "../lib/notifications";
 import { getVerifiedUserPlan, isPaidPlan, type UserPlan } from "../lib/userPlan";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
+import InstallAppButton from "../components/InstallAppButton";
 
 const PAYMENT_NUMBER = "0758077649";
 const PAYMENT_AMOUNT = 5000;
+const DASHBOARD_CACHE_PREFIX = "SIMU_YANGU_DASHBOARD_CACHE_";
+function readDashboardCache(userId: string) { try { return JSON.parse(localStorage.getItem(`${DASHBOARD_CACHE_PREFIX}${userId}`) || "null"); } catch { return null; } }
+function writeDashboardCache(userId: string, value: any) { try { localStorage.setItem(`${DASHBOARD_CACHE_PREFIX}${userId}`, JSON.stringify(value, (_key, item) => item && typeof item.toDate === "function" ? item.toDate().toISOString() : item)); } catch (error) { console.warn("Dashboard cache could not be saved", error); } }
 
 async function getOwnedRecords(collectionName: "phones" | "lostPhones", userId: string): Promise<any[]> {
   const snap = await getDocs(query(collection(db, collectionName), where("userId", "==", userId), limit(20)));
@@ -45,6 +49,17 @@ export default function Dashboard() {
     const unsub = onAuthStateChanged(auth, async (cu) => {
       if (!cu) { window.location.href = "/login"; return; }
       setUser(cu);
+      const cached = readDashboardCache(cu.uid);
+      if (cached) {
+        setProfile(cached.profile || {});
+        setPhones(cached.phones || []);
+        setLostReports(cached.lostReports || []);
+        setNotifications(cached.notifications || []);
+        setPhoneHistories(cached.phoneHistories || {});
+        setPlan(cached.plan || "free");
+        setLoading(false);
+        setError("Unaangalia taarifa zilizohifadhiwa kwenye kifaa. Zitasasishwa mtandao ukipatikana.");
+      }
       try {
         const [profileSnap, ownedPhones, reports, notifSnap] = await Promise.all([
           getDoc(doc(db, "users", cu.uid)),
@@ -57,10 +72,15 @@ export default function Dashboard() {
         setProfile(prof);
         setPhones(ownedPhones.sort((a, b) => createdTime(b.registeredAt || b.createdAt) - createdTime(a.registeredAt || a.createdAt)));
         setLostReports(reports.sort((a, b) => createdTime(b.createdAt || b.updatedAt) - createdTime(a.createdAt || a.updatedAt)));
-        setNotifications(notifSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => createdTime(b.createdAt) - createdTime(a.createdAt)));
+        const freshNotifications = notifSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => createdTime(b.createdAt) - createdTime(a.createdAt));
+        setNotifications(freshNotifications);
         setLoading(false);
         const p = await getVerifiedUserPlan(cu.uid, prof);
-        if (active) setPlan(p);
+        if (active) {
+          setPlan(p);
+          writeDashboardCache(cu.uid, { profile: prof, phones: ownedPhones, lostReports: reports, notifications: freshNotifications, phoneHistories: readDashboardCache(cu.uid)?.phoneHistories || {}, plan: p, savedAt: Date.now() });
+          setError(navigator.onLine ? "" : "Unaonyesha taarifa zilizohifadhiwa. Baadhi ya taarifa zinaweza kuwa za zamani.");
+        }
       } catch (e) {
         console.error(e);
         if (active) {
@@ -84,8 +104,16 @@ export default function Dashboard() {
     try {
       const snap = await getDocs(query(collection(db, "locationHistory"), where("phoneId", "==", phone.id), limit(isPaidPlan(plan) ? 20 : 1)));
       const sorted = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => createdTime(b.createdAt) - createdTime(a.createdAt));
-      setPhoneHistories((prev) => ({ ...prev, [phone.id]: sorted }));
-    } catch { setPhoneHistories((prev) => ({ ...prev, [phone.id]: [] })); }
+      setPhoneHistories((prev) => {
+        const next = { ...prev, [phone.id]: sorted };
+        if (user?.uid) writeDashboardCache(user.uid, { ...(readDashboardCache(user.uid) || {}), profile, phones, lostReports, notifications, phoneHistories: next, plan, savedAt: Date.now() });
+        return next;
+      });
+    } catch {
+      const cachedHistory = readDashboardCache(user?.uid || "")?.phoneHistories?.[phone.id];
+      setPhoneHistories((prev) => ({ ...prev, [phone.id]: cachedHistory || [] }));
+      if (!cachedHistory) setError("Historia hii haijahifadhiwa kwenye kifaa. Unganisha intaneti ili kuipakua kwanza.");
+    }
     finally { setLoadingHistory(null); }
   };
 
@@ -120,7 +148,7 @@ export default function Dashboard() {
   return (
     <div className="simu-user-dashboard min-h-screen bg-white p-4"><div className="max-w-3xl mx-auto pb-24">
       <div className="flex justify-between items-center mt-4"><div><h1 className="text-2xl font-bold text-blue-900">SIMU YANGU</h1><p className="text-gray-500">Karibu, {user?.displayName || user?.email}</p><p className="text-xs text-gray-500">Mpango: {plan === "free" ? "BURE" : plan === "paid" ? "PAID" : "MFUMO - IMERUHUSIWA"}</p></div><button onClick={handleLogout} className="bg-red-600 text-white px-4 py-2 rounded-xl font-bold text-sm">Toka</button></div>
-      <section className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4"><div className="flex items-center gap-3"><span className="text-3xl" aria-hidden="true">📲</span><div className="min-w-0"><h2 className="font-bold text-blue-950">SimuSalama Android App</h2><p className="text-sm text-blue-800">Pakua na usakinishe programu ya SimuSalama kwenye simu yako.</p></div></div><a href="/downloads/SimuSalama.apk" download="SimuSalama.apk" className="block w-full mt-3 bg-blue-800 text-center text-white font-bold py-3 rounded-xl">INSTALL</a><p className="mt-2 text-xs text-blue-900">Baada ya kupakua, fungua faili la SimuSalama.apk na uruhusu usakinishaji kutoka chanzo hiki ikiwa Android itauliza.</p></section>
+      <InstallAppButton />
       {isAdmin && <button onClick={() => window.location.href = "/admin"} className="w-full bg-purple-700 text-white font-bold py-3 rounded-xl mt-3">Ingia Command Center</button>}
       <button onClick={() => window.location.href = "/weka-ulinzi"} className="w-full bg-green-700 text-white font-bold py-3 rounded-xl mt-3">🛡️ Weka Ulinzi - Linda Email na Namba Yako</button>
       <nav aria-label="Huduma za akaunti" className="dashboard-shortcuts grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
