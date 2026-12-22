@@ -164,6 +164,23 @@ async function addLog(projectId, token, requestId, action, reason, outcome) {
   });
 }
 
+async function recordRun(projectId, token, stats) {
+  const now = new Date().toISOString();
+  await writeDocument(projectId, token, `irisAgentLogs/run_${Date.now()}`, {
+    action: "scheduled_agent_run",
+    reason: `Automatic run: scanned=${stats.scanned}, approved=${stats.approved}, held=${stats.held}, alertsSent=${stats.alertsSent}, alertsFailed=${stats.alertsFailed}.`,
+    outcome: "success",
+    source: "iris-agent-auto",
+    scanned: stats.scanned,
+    approved: stats.approved,
+    held: stats.held,
+    alertsSent: stats.alertsSent,
+    alertsFailed: stats.alertsFailed,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 function validEmail(value) {
   return typeof value === "string" && EMAIL_RE.test(value.trim());
 }
@@ -317,9 +334,16 @@ export const handler = async (event, context) => {
     const pending = requests.filter((request) => request.status === "pending");
 
     if (pending.length === 0) {
+      await recordRun(projectId, token, {
+        scanned: requests.length,
+        approved: 0,
+        held: 0,
+        alertsSent: alertDelivery.sent,
+        alertsFailed: alertDelivery.failed,
+      });
       return jsonResponse(200, {
         success: true,
-        message: "No task",
+        message: "Automatic Iris Agent run completed; no pending protection requests.",
         scanned: requests.length,
         approved: 0,
         held: 0,
@@ -451,6 +475,13 @@ export const handler = async (event, context) => {
       approved += 1;
     }
 
+    await recordRun(projectId, token, {
+      scanned: requests.length,
+      approved,
+      held,
+      alertsSent: alertDelivery.sent,
+      alertsFailed: alertDelivery.failed,
+    });
     console.log(`Iris Agent completed: approved=${approved}, held=${held}`);
     return jsonResponse(200, {
       success: true,
