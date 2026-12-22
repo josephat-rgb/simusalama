@@ -103,6 +103,16 @@ jobs:
             sleep 25
           done
           exit 1
+      - name: Publish OTA bundle to Capgo
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+        run: |
+          if [ -z "$CAPGO_TOKEN" ]; then
+            echo "::notice::CAPGO_TOKEN is not configured; OTA publishing is waiting for the Capgo secret."
+            exit 0
+          fi
+          npx @capgo/cli@latest bundle upload --delta
+
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
