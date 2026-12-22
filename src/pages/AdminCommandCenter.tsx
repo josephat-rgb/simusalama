@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
@@ -76,6 +76,15 @@ export default function AdminCommandCenter() {
       setIsAdmin(true);
 
       const loadData = async () => {
+        const collectionNames = [
+          "users", "lostPhones", "phones", "blockedShops", "live_locations",
+          "payments", "protectedAccounts", "alerts", "protectionRequests",
+          "notifications", "irisAgentLogs",
+        ];
+        let serverCollections: Record<string, any[]> = {};
+        const failedOnServer = new Set<string>();
+        let backendError = "";
+
         try {
           const idToken = await user.getIdToken();
           const response = await fetch("/api/iris-admin-data", {
@@ -85,27 +94,51 @@ export default function AdminCommandCenter() {
           });
           const result = await response.json().catch(() => ({}));
           if (!response.ok || !result.success) {
-            throw new Error(result.error || `Imeshindwa kupakia data (HTTP ${response.status}).`);
+            backendError = result.error || `Imeshindwa kupakia data (HTTP ${response.status}).`;
+            collectionNames.forEach((name) => failedOnServer.add(name));
+          } else {
+            serverCollections = result.collections || {};
+            (result.collectionErrors || []).forEach((item: any) => failedOnServer.add(item.name));
+            collectionNames.forEach((name) => {
+              if (!Array.isArray(serverCollections[name])) failedOnServer.add(name);
+            });
           }
-          if (stopped) return;
-          const data = result.collections || {};
-          const rows = (name: string) => Array.isArray(data[name]) ? data[name] : [];
-          setUsers(rows("users"));
-          setPhones(rows("lostPhones"));
-          setRegisteredPhones(rows("phones"));
-          setShops(rows("blockedShops"));
-          setLiveLocationDocs(rows("live_locations"));
-          setPayments(rows("payments"));
-          setProtectedList(rows("protectedAccounts"));
-          setAlerts(rows("alerts").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
-          setProtectionRequests(rows("protectionRequests").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
-          setDataErrors((result.collectionErrors || []).map((item: any) => `${item.name}: ${item.error}`));
-          setLoading(false);
         } catch (error) {
-          if (stopped) return;
-          setDataErrors([error instanceof Error ? error.message : "Data haikuweza kupakiwa."]);
-          setLoading(false);
+          backendError = error instanceof Error ? error.message : "Backend haikupatikana.";
+          collectionNames.forEach((name) => failedOnServer.add(name));
         }
+
+        // Preserve the Admin dashboard's original authenticated Firestore access
+        // whenever the server service account cannot read a collection.
+        const clientErrors: string[] = [];
+        const fallbackEntries = await Promise.all([...failedOnServer].map(async (name) => {
+          try {
+            const snapshot = await getDocs(collection(db, name));
+            return [name, snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))] as const;
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Firestore read failed.";
+            clientErrors.push(`${name}: ${message}`);
+            return [name, []] as const;
+          }
+        }));
+        const merged: Record<string, any[]> = { ...serverCollections };
+        fallbackEntries.forEach(([name, rows]) => { merged[name] = rows; });
+
+        if (stopped) return;
+        const rows = (name: string) => Array.isArray(merged[name]) ? merged[name] : [];
+        setUsers(rows("users"));
+        setPhones(rows("lostPhones"));
+        setRegisteredPhones(rows("phones"));
+        setShops(rows("blockedShops"));
+        setLiveLocationDocs(rows("live_locations"));
+        setPayments(rows("payments"));
+        setProtectedList(rows("protectedAccounts"));
+        setAlerts(rows("alerts").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
+        setProtectionRequests(rows("protectionRequests").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
+        setDataErrors(clientErrors.length
+          ? [...(backendError ? [`Backend: ${backendError}`] : []), ...clientErrors]
+          : []);
+        setLoading(false);
       };
 
       void loadData();
