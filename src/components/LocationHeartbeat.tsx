@@ -214,7 +214,7 @@ export default function LocationHeartbeat() {
       userId = id;
       if (timer) window.clearInterval(timer);
       void heartbeat();
-      timer = window.setInterval(() => void heartbeat(), 60_000);
+      timer = window.setInterval(() => void heartbeat(), 15 * 60_000);
     };
     const unsub = onAuthStateChanged(auth, (user) => {
       userId = user?.uid || "";
