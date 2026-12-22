@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React from "react";
 import ReactDOM from "react-dom/client";
 import { Capacitor } from "@capacitor/core";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
@@ -6,15 +6,12 @@ import App from "./App";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 
-function UpdaterReady() {
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    CapacitorUpdater.notifyAppReady().catch((error) => {
-      console.warn("SimuSalama updater readiness check failed:", error);
-    });
-  }, []);
-
-  return null;
+// Confirm the native web bundle is executing before app startup performs network work.
+// The native updater uses this signal to retain a working bundle or roll back a failed one.
+if (Capacitor.isNativePlatform()) {
+  CapacitorUpdater.notifyAppReady().catch((error) => {
+    console.warn("SimuSalama updater readiness check failed:", error);
+  });
 }
 
 if ("serviceWorker" in navigator) {
@@ -28,7 +25,6 @@ if ("serviceWorker" in navigator) {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AuthProvider>
-      <UpdaterReady />
       <App />
     </AuthProvider>
   </React.StrictMode>
