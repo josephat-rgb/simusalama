@@ -232,6 +232,8 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           ACTUAL="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print tolower($2); exit}')"
           EXPECTED="89e814421d7f8901f1d1848a1a6be322fe29201b6f98438735b933a7b037d430"
+          echo "APK certificate SHA-256: ${ACTUAL:-NOT_DETECTED}"
+          echo "Expected release certificate SHA-256: $EXPECTED"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "APK signing certificate does not match the permanent SimuSalama release key"
             exit 1
