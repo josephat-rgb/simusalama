@@ -55,7 +55,7 @@ function validateManifest(value: unknown): OtaManifest | null {
 }
 
 async function readLatestManifest(): Promise<OtaManifest | null> {
-  const cacheBuster = Math.floor(Date.now() / 60_000);
+  const cacheBuster = Date.now();
   const response = await fetch(MANIFEST_URL + "?v=" + cacheBuster, {
     method: "GET",
     cache: "no-store",
