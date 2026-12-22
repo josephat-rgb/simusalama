@@ -8,6 +8,18 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: "https",
     cleartext: false
+  },
+  plugins: {
+    CapacitorUpdater: {
+      autoUpdate: "always",
+      autoSplashscreen: true,
+      keepUrlPathAfterReload: true,
+      appReadyTimeout: 10000,
+      statsUrl: ""
+    },
+    SplashScreen: {
+      launchAutoHide: false
+    }
   }
 };
 
