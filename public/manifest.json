@@ -1,11 +1,11 @@
 {
-  "name": "SIMU YANGU",
-  "short_name": "SIMU YANGU",
+  "name": "SimuSalama",
+  "short_name": "SimuSalama",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#0F172A",
+  "theme_color": "#075BEE",
   "icons": [
     {
       "src": "/icon.svg",
