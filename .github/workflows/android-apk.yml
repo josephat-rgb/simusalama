@@ -28,6 +28,21 @@ jobs:
         run: npm run build
       - name: Generate Android project
         run: npx cap add android
+      - name: Set Android 9 minimum compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android/variables.gradle")
+          if not path.exists():
+              raise SystemExit("Capacitor Android variables.gradle was not generated")
+          source = path.read_text()
+          updated, count = re.subn(r'(minSdkVersion\\s*=\\s*)\\d+', r'\\g<1>28', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not safely locate minSdkVersion in variables.gradle")
+          path.write_text(updated)
+          print("Android minimum SDK set to 28 (Android 9)")
+          PY
       - name: Apply SimuSalama Android launcher icon
         run: |
           mkdir -p android/app/src/main/res/drawable
