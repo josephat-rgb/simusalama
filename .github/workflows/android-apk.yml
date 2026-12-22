@@ -74,7 +74,7 @@ jobs:
               source = path.read_text()
               if "mavenCentral()" in source:
                   for mirror in reversed(mirrors):
-                      source = source.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                      source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
                   path.write_text(source)
           PY
       - name: Build debug APK
