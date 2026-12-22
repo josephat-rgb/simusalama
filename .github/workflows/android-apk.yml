@@ -32,7 +32,14 @@ jobs:
         run: npx cap sync android
       - name: Build debug APK
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3 4; do
+            if ./gradlew assembleDebug; then exit 0; fi
+            echo "Gradle build attempt $attempt failed; retrying after Maven rate limit cooldown..."
+            sleep 25
+          done
+          exit 1
       - name: Upload APK
         uses: actions/upload-artifact@v5
         with:
