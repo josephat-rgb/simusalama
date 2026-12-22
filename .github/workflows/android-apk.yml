@@ -27,6 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Install dependencies
         run: npm install
       - name: Build web app
@@ -215,25 +219,37 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          mirrors = [
+
+          mirrors = (
               'maven { url "https://maven-central.storage-download.googleapis.com/maven2" }',
               'maven { url "https://maven.aliyun.com/repository/central" }'
-          ]
-          for path in Path("android").rglob("*.gradle"):
+          )
+          files = [p for p in Path("android").rglob("*") if p.is_file() and (p.name.endswith(".gradle") or p.name.endswith(".gradle.kts"))]
+          changed = []
+          for path in files:
               source = path.read_text()
-              if "mavenCentral()" in source:
-                  for mirror in reversed(mirrors):
-                      source = source.replace("mavenCentral()", mirror + "\n        mavenCentral()")
-                  path.write_text(source)
+              if "mavenCentral()" not in source:
+                  continue
+              replacement = "\n".join(mirrors)
+              updated = source.replace("mavenCentral()", replacement)
+              if updated != source:
+                  path.write_text(updated)
+                  changed.append(str(path))
+          if not changed:
+              raise SystemExit("No Gradle Maven Central repository declarations were found; refusing to continue without mirror configuration.")
+          print("Configured Maven Central mirrors in: " + ", ".join(changed))
           PY
       - name: Build signed release APK
         working-directory: android
         run: |
           chmod +x gradlew
-          for attempt in 1 2 3 4; do
-            if ./gradlew assembleRelease; then exit 0; fi
-            echo "Gradle build attempt $attempt failed; retrying after Maven rate limit cooldown..."
-            sleep 25
+          for attempt in 1 2 3 4 5; do
+            if ./gradlew --no-daemon --stacktrace assembleRelease; then exit 0; fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((60 * attempt))
+              echo "Gradle build attempt $attempt failed; waiting ${delay}s before retry."
+              sleep "$delay"
+            fi
           done
           exit 1
       - name: Verify signed APK certificate
