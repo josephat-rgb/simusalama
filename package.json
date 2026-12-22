@@ -21,7 +21,9 @@
     "react-leaflet": "4.2.1",
     "react-router-dom": "latest",
     "@capacitor/android": "^7.4.3",
-    "@capacitor/core": "^7.4.3"
+    "@capacitor/core": "^7.4.3",
+    "@capgo/capacitor-updater": "lts-v7",
+    "@capacitor/splash-screen": "^7.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
