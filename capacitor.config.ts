@@ -11,6 +11,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     CapacitorUpdater: {
+      appId: "tz.simusalama.app",
+      defaultChannel: "production",
       autoUpdate: "always",
       autoSplashscreen: true,
       keepUrlPathAfterReload: true,
