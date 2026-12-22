@@ -35,6 +35,9 @@
     },
     "api/iris-mfumo-data.js": {
       "maxDuration": 30
+    },
+    "api/ota-update.mjs": {
+      "maxDuration": 10
     }
   },
   "rewrites": [
