@@ -30,10 +30,12 @@ async function getAgentReport(res) {
       .sort((a, b) => new Date(b.createdAt || b.updatedAt || 0).getTime() - new Date(a.createdAt || a.updatedAt || 0).getTime())
       .slice(0, 20);
     const latestRun = recent.find((item) => item.action === "scheduled_agent_run");
+    const latestRunTime = latestRun ? new Date(latestRun.createdAt || latestRun.updatedAt || 0).getTime() : 0;
+    const runIsFresh = latestRunTime > 0 && Date.now() - latestRunTime <= 30 * 60 * 1000;
     return send(res, 200, {
       success: true,
       service: "iris-agent",
-      status: latestRun ? "active" : "waiting_for_first_run",
+      status: runIsFresh ? "active" : latestRun ? "stale" : "waiting_for_first_run",
       automatic: true,
       schedule: "every_5_minutes",
       latestRun: latestRun || null,
