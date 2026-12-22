@@ -7,14 +7,27 @@ import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 
 // Confirm the native web bundle is executing before app startup performs network work.
-// The native updater uses this signal to retain a working bundle or roll back a failed one.
 if (Capacitor.isNativePlatform()) {
   CapacitorUpdater.notifyAppReady().catch((error) => {
     console.warn("SimuSalama updater readiness check failed:", error);
   });
-}
 
-if ("serviceWorker" in navigator) {
+  // CapacitorUpdater owns native bundle storage. Remove any older PWA service worker
+  // and its app-shell cache so they cannot serve stale files over an OTA bundle.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations()
+      .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
+      .catch((error) => console.warn("SimuSalama native service-worker cleanup failed:", error));
+  }
+  if ("caches" in window) {
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key.startsWith("simu-yangu-")).map((key) => caches.delete(key))
+      ))
+      .catch((error) => console.warn("SimuSalama native cache cleanup failed:", error));
+  }
+} else if ("serviceWorker" in navigator) {
+  // Keep offline PWA caching for browsers; native APK updates use CapacitorUpdater.
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch((error) => {
       console.warn("SimuSalama offline cache registration failed:", error);
