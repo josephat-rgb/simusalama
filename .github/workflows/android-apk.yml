@@ -111,7 +111,7 @@ jobs:
             echo "::notice::CAPGO_TOKEN is not configured; OTA publishing is waiting for the Capgo secret."
             exit 0
           fi
-          npx @capgo/cli@latest bundle upload --delta
+          npx @capgo/cli@latest bundle upload --channel production --delta
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
@@ -125,12 +125,12 @@ jobs:
         run: |
           mkdir -p public/downloads
           cp android/app/build/outputs/apk/debug/app-debug.apk public/downloads/SimuSalama.apk
-          if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk; then
+          if git ls-files --error-unmatch public/downloads/SimuSalama.apk >/dev/null 2>&1 && git diff --quiet -- public/downloads/SimuSalama.apk package-lock.json; then
             echo "APK is already current"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/downloads/SimuSalama.apk
+          git add public/downloads/SimuSalama.apk package-lock.json
           git commit -m "Publish latest SimuSalama Android APK"
           git push
