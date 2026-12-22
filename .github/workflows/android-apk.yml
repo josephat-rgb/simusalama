@@ -35,6 +35,8 @@ jobs:
         id: ota_bundle
         run: |
           OTA_VERSION="1.0.$GITHUB_RUN_NUMBER"
+          # The APK is already distributed separately; do not duplicate it inside OTA bundles.
+          rm -f dist/downloads/SimuSalama.apk
           mkdir -p .ota-output
           npx @capgo/cli@8.132.0 bundle zip tz.simusalama.app --path dist --bundle "$OTA_VERSION" --name "simusalama-$OTA_VERSION" --json | tee .ota-output/bundle-info.json
           BUNDLE_NAME="$(node -e 'const fs=require("node:fs");const d=JSON.parse(fs.readFileSync(".ota-output/bundle-info.json","utf8"));if(!d.filename||!d.checksum)process.exit(2);process.stdout.write(d.filename)')"
