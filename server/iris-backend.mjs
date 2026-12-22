@@ -20,9 +20,11 @@ function getApp() {
   if (admin.apps.length === 0) {
     const sa = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
     if (sa.private_key) sa.private_key = sa.private_key.replace(/\\n/g, "\n");
+    const projectId = process.env.FIREBASE_PROJECT_ID || sa.project_id;
+    if (!projectId) throw new Error("FIREBASE_PROJECT_ID missing from service-account configuration.");
     admin.initializeApp({
       credential: admin.credential.cert(sa),
-      projectId: sa.project_id,
+      projectId,
     });
   }
   app = admin.app();
@@ -31,7 +33,7 @@ function getApp() {
 
 export function getProjectId() {
   const sa = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-  return sa.project_id;
+  return process.env.FIREBASE_PROJECT_ID || sa.project_id;
 }
 
 export async function verifySystemRequest(req) {
