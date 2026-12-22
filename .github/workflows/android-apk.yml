@@ -192,8 +192,8 @@ jobs:
               release_block = source.find("        release {", build_types)
               if build_types < 0 or release_block < 0:
                   raise SystemExit("Could not safely locate buildTypes.release")
-              insert_at = source.find("\\n", release_block) + 1
-              source = source[:insert_at] + "            signingConfig signingConfigs.release\\n" + source[insert_at:]
+              insert_at = source.find("\n", release_block) + 1
+              source = source[:insert_at] + "            signingConfig signingConfigs.release\n" + source[insert_at:]
           path.write_text(source)
           PY
       - name: Configure reliable Maven mirrors
