@@ -18,6 +18,7 @@ const config: CapacitorConfig = {
       keepUrlPathAfterReload: true,
       appReadyTimeout: 10000,
       responseTimeout: 20,
+      periodCheckDelay: 600,
       autoDeleteFailed: true,
       autoDeletePrevious: true,
       resetWhenUpdate: true,
