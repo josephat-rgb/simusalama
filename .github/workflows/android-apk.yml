@@ -243,10 +243,13 @@ jobs:
           OTA_VERSION: ${{ steps.ota_bundle.outputs.version }}
           OTA_NATIVE_VERSION: ${{ steps.ota_bundle.outputs.native_version }}
           OTA_ZIP_PATH: ${{ steps.ota_bundle.outputs.zip_path }}
+          APK_PATH: android/app/build/outputs/apk/release/app-release.apk
           OTA_CHECKSUM: ${{ steps.ota_bundle.outputs.checksum }}
         run: |
           OTA_TAG="ota-$OTA_VERSION"
-          gh release create "$OTA_TAG" "$OTA_ZIP_PATH" \
+          APK_ASSET_PATH=".ota-output/SimuSalama-$OTA_VERSION.apk"
+          cp "$APK_PATH" "$APK_ASSET_PATH"
+          gh release create "$OTA_TAG" "$OTA_ZIP_PATH" "$APK_ASSET_PATH" \
             --title "SimuSalama OTA $OTA_VERSION" \
             --notes "Automated, immutable SimuSalama web bundle. SHA-256: $OTA_CHECKSUM" \
             --target "$GITHUB_SHA"
