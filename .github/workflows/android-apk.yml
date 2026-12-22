@@ -60,13 +60,23 @@ jobs:
             cp android/app/src/main/res/drawable/ic_simusalama.xml "android/app/src/main/res/mipmap-$density/ic_launcher.xml"
             cp android/app/src/main/res/drawable/ic_simusalama.xml "android/app/src/main/res/mipmap-$density/ic_launcher_round.xml"
           done
-      - name: Configure Maven dependency mirror
-        run: |
-          if [ -f android/build.gradle ]; then
-            sed -i '/mavenCentral()/i\\        maven { url "https://maven.aliyun.com/repository/central" }' android/build.gradle
-          fi
       - name: Sync Android project
         run: npx cap sync android
+      - name: Configure reliable Maven mirrors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          mirrors = [
+              'maven { url "https://maven-central.storage-download.googleapis.com/maven2" }',
+              'maven { url "https://maven.aliyun.com/repository/central" }'
+          ]
+          for path in Path("android").rglob("*.gradle"):
+              source = path.read_text()
+              if "mavenCentral()" in source:
+                  for mirror in reversed(mirrors):
+                      source = source.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                  path.write_text(source)
+          PY
       - name: Build debug APK
         working-directory: android
         run: |
