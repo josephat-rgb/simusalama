@@ -40,10 +40,6 @@ export default function Dashboard() {
   const [paywallPhone, setPaywallPhone] = useState<any>(null);
   const [paymentContact, setPaymentContact] = useState("");
   const [requestLoading, setRequestLoading] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
-  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
-  const [installMessage, setInstallMessage] = useState("");
-
   useEffect(() => {
     const captureInstallPrompt = (event: Event) => {
       event.preventDefault();
