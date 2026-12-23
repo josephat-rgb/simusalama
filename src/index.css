@@ -712,3 +712,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .simu-admin-history-toggle { transition: none; }
 }
 
+/* SimuSalama cross-device color safety:
+   Keep the app's authored light/dark component colors stable in Android WebView
+   and browsers that apply automatic darkening or inherited text-fill styles. */
+html, body, #root {
+  color-scheme: light;
+}
+button, a, [role="button"] {
+  -webkit-text-fill-color: currentColor;
+}
+[class~="text-white"] {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
