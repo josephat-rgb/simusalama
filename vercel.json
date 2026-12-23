@@ -38,10 +38,11 @@
       "destination": "/index.html"
     }
   ],
-  "crons": [
-    {
+  "schedules": {
+    "iris-agent-every-15-minutes": {
+      "schedule": "*/15 * * * *",
       "path": "/api/iris-agent",
-      "schedule": "0 0 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
