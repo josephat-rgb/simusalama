@@ -8,17 +8,19 @@ function send(res, status, payload) {
 }
 
 const COLLECTIONS = {
-  users: 10,
-  lostPhones: 10,
-  phones: 10,
-  blockedShops: 10,
-  live_locations: 10,
-  payments: 10,
-  protectedAccounts: 10,
-  alerts: 1,
-  protectionRequests: 1,
-  notifications: 1,
-  irisAgentLogs: 1,
+  users: 500,
+  lostPhones: 500,
+  phones: 500,
+  blockedShops: 200,
+  live_locations: 500,
+  payments: 500,
+  protectedAccounts: 500,
+  foundPhones: 200,
+  settings: 100,
+  alerts: 200,
+  protectionRequests: 200,
+  notifications: 200,
+  irisAgentLogs: 200,
 };
 
 export default async function irisAdminData(req, res) {
@@ -37,14 +39,14 @@ export default async function irisAdminData(req, res) {
   }
 
   if (!process.env.FIREBASE_SERVICE_ACCOUNT && !process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-    return send(res, 503, { success: false, error: "FIREBASE_SERVICE_ACCOUNT haijawekwa kwenye Vercel Environment Variables." });
+    return send(res, 503, { success: false, error: "FIREBASE_SERVICE_ACCOUNT_JSON haijawekwa kwenye Vercel Environment Variables." });
   }
 
   try {
     const projectId = getProjectId();
-    const entries = await Promise.all(Object.entries(COLLECTIONS).map(async ([name, pages]) => {
+    const entries = await Promise.all(Object.entries(COLLECTIONS).map(async ([name, maxDocuments]) => {
       try {
-        return [name, { documents: await listDocuments(projectId, name, pages), error: null }];
+        return [name, { documents: await listDocuments(projectId, name, maxDocuments), error: null }];
       } catch (error) {
         const message = error instanceof Error ? error.message : "Firestore read failed.";
         console.error(`Iris data endpoint could not read ${name}:`, message);
@@ -55,15 +57,24 @@ export default async function irisAdminData(req, res) {
     const collectionErrors = entries
       .filter(([, result]) => result.error)
       .map(([name, result]) => ({ name, error: result.error }));
-    return send(res, 200, { success: true, collections, collectionErrors, updatedAt: new Date().toISOString() });
+    const readableCollections = entries.length - collectionErrors.length;
+    return send(res, 200, {
+      success: true,
+      health: collectionErrors.length ? "degraded" : "healthy",
+      readableCollections,
+      totalCollections: entries.length,
+      collections,
+      collectionErrors,
+      updatedAt: new Date().toISOString(),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Backend data read failed.";
     console.error("Iris data endpoint failed:", message);
-    const permissionDenied = /permission|forbidden|403/i.test(message);
+    const permissionDenied = /permission|forbidden|403|PERMISSION_DENIED/i.test(message);
     return send(res, 503, {
       success: false,
       error: permissionDenied
-        ? "Service account haina ruhusa ya kusoma Firestore. Inahitaji IAM role ya Cloud Datastore User kwenye Firebase project."
+        ? "Service Account haina ruhusa ya kusoma Firestore. Mpe Cloud Datastore User (roles/datastore.user) kwenye Firebase project sahihi."
         : message,
     });
   }
