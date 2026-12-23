@@ -42,7 +42,7 @@ export async function getAppCheckToken(timeoutMs = 2500): Promise<string | null>
         return null;
       }),
       new Promise<string | null>((resolve) => {
-        timeout = setTimeout(() => resolve(false), timeoutMs);
+        timeout = setTimeout(() => resolve(null), timeoutMs);
       }),
     ]);
     return token;
