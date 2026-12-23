@@ -11,6 +11,20 @@ type AgentLog = {
   held?: number;
   alertsSent?: number;
   alertsFailed?: number;
+  alertsScanned?: number;
+  alertsQueued?: number;
+  alertsSkipped?: number;
+  runId?: string;
+  requestId?: string;
+  category?: string;
+  actor?: string;
+  subjectType?: string;
+  subjectId?: string;
+  userId?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  durationMs?: number;
+  details?: Record<string, unknown>;
 };
 type AgentReport = {
   success?: boolean;
@@ -79,7 +93,17 @@ export default function IrisAgent() {
           </span>
         </div>
         <p className="mt-2 text-sm text-zinc-300">Ratiba inayotarajiwa: kila dakika 15. Kazi za Agent hazianzishwi na Admin.</p>
-        <p className="mt-1 text-xs text-zinc-500">Execution ya mwisho: {formatDate(latest?.createdAt)}</p>
+        <p className="mt-1 text-xs text-zinc-500">Execution ya mwisho: {formatDate(latest?.finishedAt || latest?.createdAt)}</p>
+        {latest && <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-zinc-300">
+          <p>Yaliyochunguzwa: <strong>{latest.scanned ?? 0}</strong></p>
+          <p>Yaliyoidhinishwa: <strong>{latest.approved ?? 0}</strong></p>
+          <p>Yaliyosimamishwa: <strong>{latest.held ?? 0}</strong></p>
+          <p>Muda: <strong>{typeof latest.durationMs === "number" ? Math.round(latest.durationMs / 1000) + " sek." : "—"}</strong></p>
+          <p>Alerts zilizotumwa: <strong className="text-emerald-300">{latest.alertsSent ?? 0}</strong></p>
+          <p>Alerts zilizoshindwa: <strong className="text-red-300">{latest.alertsFailed ?? 0}</strong></p>
+          <p>Alerts zilizorukwa: <strong>{latest.alertsSkipped ?? 0}</strong></p>
+          <p>Alerts zilizokaguliwa: <strong>{latest.alertsScanned ?? 0}</strong></p>
+        </div>}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">Ripoti zilizorekodiwa</p><p className="mt-1 text-2xl font-bold">{report?.totals?.reports ?? 0}</p></div>
@@ -96,11 +120,28 @@ export default function IrisAgent() {
         <div className="mt-3 space-y-3">
           {logs.slice(0, 10).map((log, index) => <div key={`${log.createdAt || "log"}-${index}`} className="border-b border-zinc-800 pb-3 last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold">{log.action || "Agent activity"}</span>
+              <span className="text-sm font-semibold">{({
+              scheduled_agent_run: "Muhtasari wa execution",
+              protection_request_approved: "Ruhusa ya ulinzi imeidhinishwa",
+              review_required: "Ombi limesimamishwa kwa Admin",
+              security_alert_email_sent: "Tahadhari imetumwa kwa email",
+              security_alert_email_failed: "Utumaji wa tahadhari umeshindwa",
+              security_alert_skipped: "Tahadhari imerukwa",
+            } as Record<string, string>)[log.action || ""] || log.action || "Agent activity"}</span>
               <span className={log.outcome === "success" ? "text-xs text-emerald-300" : "text-xs text-amber-300"}>{log.outcome || "unknown"}</span>
             </div>
-            <p className="mt-1 text-xs text-zinc-400">{log.reason || "Hakuna maelezo ya ziada."}</p>
-            <p className="mt-1 text-xs text-zinc-600">{formatDate(log.createdAt)}</p>
+            <p className="mt-1 text-xs text-zinc-300">{log.reason || "Hakuna maelezo ya ziada."}</p>
+            {(log.userId || log.subjectId || log.requestId) && <div className="mt-2 space-y-1 text-xs text-cyan-200">
+              {log.userId && <p>User ID: <strong>{log.userId}</strong></p>}
+              {log.subjectType && log.subjectId && <p>Mhusika/rekodi: <strong>{log.subjectType} · {log.subjectId}</strong></p>}
+              {log.requestId && <p>Request ID: <strong>{log.requestId}</strong></p>}
+            </div>}
+            {log.details && Object.keys(log.details).length > 0 && <div className="mt-2 rounded-lg bg-black/30 p-2 text-xs text-zinc-300">
+              <p className="mb-1 font-semibold text-zinc-200">Maelezo ya kitendo</p>
+              {Object.entries(log.details).map(([key, value]) => <p key={key} className="break-words"><span className="text-zinc-500">{key}:</span> {typeof value === "object" ? JSON.stringify(value) : String(value ?? "—")}</p>)}
+            </div>}
+            {log.runId && <p className="mt-1 break-all text-[10px] text-zinc-600">Run ID: {log.runId}</p>}
+            <p className="mt-1 text-xs text-zinc-600">{formatDate(log.finishedAt || log.createdAt)}</p>
           </div>)}
         </div>
       </div>}
