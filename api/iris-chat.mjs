@@ -55,7 +55,7 @@ async function loadAdminContext(projectId) {
       requestId: log.requestId || null,
       subjectType: log.subjectType || null,
       subjectId: log.subjectId || null,
-      userId: log.userId || null,
+      userRef: log.userId ? `user-${String(log.userId).slice(-6)}` : null,
       reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\d{15}\b/g, "[IMEI]").replace(/\+?\d[\d\s()-]{7,}/g, "[phone]").slice(0, 500),
       outcome: log.outcome || "unknown",
       details: log.details && typeof log.details === "object" ? log.details : {},
@@ -91,6 +91,7 @@ async function loadAdminContext(projectId) {
       };
     });
   const safeUsers = users.slice(0, 100).map((user) => ({
+    userRef: `user-${String(user.id || "").slice(-6)}`,
     role: user.role || "user",
     blocked: Boolean(user.blocked),
     hasLocation: Boolean(user.lastLocation || user.location || user.latitude || user.longitude),
