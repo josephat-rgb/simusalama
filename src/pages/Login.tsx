@@ -155,10 +155,18 @@ export default function Login() {
           <button onClick={handleLogin} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">
             {loading ? "Inaingia..." : isNew ? "Jisajili" : "Ingia"}
           </button>
-          <p className="text-center text-sm text-gray-600 mt-4">
-            {isNew ? "Una akaunti? " : "Huna akaunti? "}
-            <span onClick={() => { setIsNew(!isNew); setError(""); }} className="text-blue-700 font-bold cursor-pointer">{isNew ? "Ingia" : "Jisajili"}</span>
-          </p>
+          <div className="mt-5 border-t border-blue-200 pt-4 text-center">
+            <p className="text-sm text-gray-700 mb-3">
+              {isNew ? "Tayari una akaunti?" : "Huna akaunti bado?"}
+            </p>
+            <button
+              type="button"
+              onClick={() => { setIsNew(!isNew); setError(""); }}
+              className="w-full rounded-xl border-2 border-blue-700 bg-white px-4 py-3 font-bold text-blue-700 hover:bg-blue-50"
+            >
+              {isNew ? "Ingia kwenye akaunti" : "Jisajili hapa — Tengeneza akaunti mpya"}
+            </button>
+          </div>
         </div>
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
       </div>
