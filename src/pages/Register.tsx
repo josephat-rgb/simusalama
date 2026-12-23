@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
 export default function Register() {
@@ -12,15 +12,15 @@ export default function Register() {
   const [error, setError] = useState("");
 
   const handleRegister = async () => {
-    if (!name || !email || !phone || !password) {
+    if (!name.trim() || !email.trim() || !phone.trim() || !password) {
       setError("Jaza sehemu zote kwanza");
       return;
     }
     setLoading(true);
     setError("");
     try {
-      const userCred = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(userCred.user, { displayName: name });
+      const userCred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      await updateProfile(userCred.user, { displayName: name.trim() });
       try {
         await sendEmailVerification(userCred.user);
         window.alert("Tumekutumia link ya kuthibitisha email yako. Fungua email hiyo ili Iris aweze kuhakiki maombi ya ulinzi kiotomatiki.");
@@ -28,11 +28,12 @@ export default function Register() {
         console.warn("Verification email could not be sent", verificationError);
       }
       await setDoc(doc(db, "users", userCred.user.uid), {
-        name,
-        email,
-        phone,
-        createdAt: new Date(),
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        createdAt: serverTimestamp(),
         role: "user",
+        blocked: false,
         plan: "free",
         paymentStatus: "pending",
         securityAlertsOn: true,
@@ -62,7 +63,7 @@ export default function Register() {
 
           {error && <p className="text-red-600 text-sm text-center mb-3">{error}</p>}
 
-          <button onClick={handleRegister} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">
+          <button type="button" onClick={handleRegister} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">
             {loading ? "Inasajili..." : "Jisajili"}
           </button>
 
