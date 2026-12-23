@@ -31,13 +31,13 @@ async function getAgentReport(res) {
       .slice(0, 20);
     const latestRun = recent.find((item) => item.action === "scheduled_agent_run");
     const latestRunTime = latestRun ? new Date(latestRun.createdAt || latestRun.updatedAt || 0).getTime() : 0;
-    const runIsFresh = latestRunTime > 0 && Date.now() - latestRunTime <= 26 * 60 * 60 * 1000;
+    const runIsFresh = latestRunTime > 0 && Date.now() - latestRunTime <= 45 * 60 * 1000;
     return send(res, 200, {
       success: true,
       service: "iris-agent",
       status: runIsFresh ? "active" : latestRun ? "stale" : "waiting_for_first_run",
       automatic: true,
-      schedule: "daily_at_03:00_Tanzania",
+      schedule: "every_15_minutes",
       latestRun: latestRun || null,
       totals: {
         reports: recent.length,
