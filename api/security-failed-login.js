@@ -39,9 +39,9 @@ export default async function securityFailedLogin(req, res) {
     await app.appCheck().verifyToken(appCheckToken);
 
     const db = app.firestore();
-    const forwardedFor = req.headers["x-forwarded-for"];
-    const clientIp = typeof forwardedFor === "string" ? forwardedFor.split(",")[0].trim() : "unknown";
-    const rateId = digest(hmacSecret, `${email}| ${clientIp}`);
+    // Aggregate attempts across IP addresses so distributed retries still trigger detection.
+    // The email itself is never stored in the rate-limit document.
+    const rateId = digest(hmacSecret, email);
     const rateRef = db.collection("securityRateLimits").doc(rateId);
 
     // Find only active protected accounts. Both lookup paths are supported for
@@ -66,7 +66,7 @@ export default async function securityFailedLogin(req, res) {
       tx.set(rateRef, {
         count,
         windowStartedAt: activeWindow ? previous.windowStartedAt : now,
-        expiresAt: new Date(windowEnd + WINDOW_MS).toISOString(),
+        expiresAt: new Date(windowEnd + WINDOW_MS),
         updatedAt: new Date().toISOString(),
       });
       return { count, limited: count > MAX_ATTEMPTS_PER_WINDOW };
