@@ -47,11 +47,11 @@ export default async function securityFailedLogin(req, res) {
     // Find only active protected accounts. Both lookup paths are supported for
     // older and newer protection records.
     const [byArray, byPrimaryEmail] = await Promise.all([
-      db.collection("protectedAccounts").where("emailsToProtect", "array-contains", email).where("status", "==", "active").limit(10).get(),
-      db.collection("protectedAccounts").where("emailKulindwa", "==", email).where("status", "==", "active").limit(10).get(),
+      db.collection("protectedAccounts").where("emailsToProtect", "array-contains", email).limit(25).get(),
+      db.collection("protectedAccounts").where("emailKulindwa", "==", email).limit(25).get(),
     ]);
     const accounts = new Map();
-    for (const doc of [...byArray.docs, ...byPrimaryEmail.docs]) accounts.set(doc.id, { id: doc.id, ...doc.data() });
+    for (const doc of [...byArray.docs, ...byPrimaryEmail.docs]) {\n      const data = doc.data();\n      if (data.status === "active") accounts.set(doc.id, { id: doc.id, ...data });\n    }
 
     // Do not reveal whether an address is protected.
     if (accounts.size === 0) return response(res, 202, { success: true });
