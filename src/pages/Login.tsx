@@ -162,6 +162,13 @@ export default function Login() {
           >
             {isNew ? "Una akaunti tayari? Ingia hapa" : "Huna akaunti? Jisajili hapa"}
           </button>
+          <button
+            type="button"
+            onClick={() => { window.location.href = "/register"; }}
+            className="w-full mt-3 bg-white border-2 border-blue-700 text-blue-800 font-extrabold py-4 rounded-xl"
+          >
+            Jisajili hapa — Fungua akaunti mpya
+          </button>
         </div>
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
       </div>
