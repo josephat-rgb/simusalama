@@ -37,5 +37,11 @@
       "source": "/(.*)",
       "destination": "/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/iris-agent",
+      "schedule": "0 0 * * *"
+    }
   ]
 }
