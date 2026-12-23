@@ -49,8 +49,27 @@ async function loadAdminContext(projectId) {
     .slice(0, 50)
     .map((log) => ({
       action: log.action || "unknown",
-      reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\d{15}\b/g, "[IMEI]").replace(/\+?\d[\d\s()-]{7,}/g, "[phone]").slice(0, 200),
+      category: log.category || "activity",
+      actor: log.actor || "iris-agent",
+      runId: log.runId || null,
+      requestId: log.requestId || null,
+      subjectType: log.subjectType || null,
+      subjectId: log.subjectId || null,
+      userId: log.userId || null,
+      reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\d{15}\b/g, "[IMEI]").replace(/\+?\d[\d\s()-]{7,}/g, "[phone]").slice(0, 500),
       outcome: log.outcome || "unknown",
+      details: log.details && typeof log.details === "object" ? log.details : {},
+      scanned: log.scanned ?? null,
+      approved: log.approved ?? null,
+      held: log.held ?? null,
+      alertsScanned: log.alertsScanned ?? null,
+      alertsQueued: log.alertsQueued ?? null,
+      alertsSent: log.alertsSent ?? null,
+      alertsFailed: log.alertsFailed ?? null,
+      alertsSkipped: log.alertsSkipped ?? null,
+      durationMs: log.durationMs ?? null,
+      startedAt: iso(log.startedAt),
+      finishedAt: iso(log.finishedAt),
       createdAt: iso(log.createdAt || log.updatedAt),
     }));
   const unavailableCollections = results.filter(([, value]) => value.error).map(([name, value]) => ({ name, error: value.error }));
