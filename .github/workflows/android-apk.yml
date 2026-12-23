@@ -49,7 +49,7 @@ jobs:
               NATIVE_VERSION="$OTA_VERSION"
             fi
           fi
-          if ! [[ "$NATIVE_VERSION" =~ ^1\\.0\\.[0-9]+$ ]]; then
+          if ! [[ "$NATIVE_VERSION" =~ ^1\.0\.[0-9]+$ ]]; then
             NATIVE_VERSION="$OTA_VERSION"
           fi
           # The APK is already distributed separately; do not duplicate it inside OTA bundles.
