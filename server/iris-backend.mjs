@@ -1,4 +1,4 @@
-// FILE: server/iris-backend.mjs - VERCEL - MFUMO BACKEND - INAFANYA KAZI
+// FILE: server/iris-backend.mjs - VERCEL - MFUMO BACKEND
 import admin from "firebase-admin";
 import jwt from "jsonwebtoken";
 
@@ -40,15 +40,17 @@ export async function verifySystemRequest(req) {
   const authHeader = req.headers.authorization || req.headers.Authorization || "";
   const token = authHeader.replace("Bearer ", "").trim();
   if (!token) {
-    const e = new Error("Hakuna token. Ingia tena na jacobsilondwa10@gmail.com");
+    const e = new Error("Hakuna token. Ingia tena na akaunti ya Admin.");
     e.statusCode = 401;
     throw e;
   }
   try {
     const decoded = await getApp().auth().verifyIdToken(token);
-    // HAPA NDIYO FIX KUBWA: Tunacheki EMAIL, sio Admin claim
-    if (decoded.email !== "jacobsilondwa10@gmail.com") {
-      const e = new Error("Huna ruhusa. Akaunti hii sio ya Mfumo.");
+    if (
+      decoded.email !== "jacobsilondwa10@gmail.com" ||
+      decoded.email_verified !== true
+    ) {
+      const e = new Error("Akaunti ya Admin lazima iwe na email iliyothibitishwa.");
       e.statusCode = 403;
       throw e;
     }
@@ -69,11 +71,34 @@ export async function verifySystemRequest(req) {
   }
 }
 
-// Kwa ajili ya backwards compatibility kama code ya zamani inaita verifyAdminRequest
 export const verifyAdminRequest = verifySystemRequest;
 
+// Read a bounded number of documents, paging by document ID instead of silently
+// returning only the first Firestore page.
 export async function listDocuments(projectId, collectionName, limit = 10) {
   const db = getApp().firestore();
-  const snap = await db.collection(collectionName).limit(limit).get();
-  return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  const maxDocuments = Math.max(0, Math.min(Number(limit) || 10, 5000));
+  const pageSize = 250;
+  const documents = [];
+  let lastDocument = null;
+
+  while (documents.length < maxDocuments) {
+    const batchSize = Math.min(pageSize, maxDocuments - documents.length);
+    let query = db.collection(collectionName)
+      .orderBy(admin.firestore.FieldPath.documentId())
+      .limit(batchSize);
+    if (lastDocument) query = query.startAfter(lastDocument);
+
+    const snapshot = await query.get();
+    if (snapshot.empty) break;
+
+    documents.push(...snapshot.docs.map((document) => ({
+      id: document.id,
+      ...document.data(),
+    })));
+    lastDocument = snapshot.docs[snapshot.docs.length - 1];
+    if (snapshot.size < batchSize) break;
+  }
+
+  return documents;
 }
