@@ -151,33 +151,37 @@ async function lookupAuthUser(projectId, token, userId) {
   return data.users?.[0] || null;
 }
 
-async function addLog(projectId, token, requestId, action, reason, outcome) {
+async function addLog(projectId, token, requestId, action, reason, outcome, context = {}) {
   const now = new Date().toISOString();
-  await writeDocument(projectId, token, `irisAgentLogs/auto_${requestId}`, {
-    requestId,
-    action,
-    reason,
-    outcome,
-    source: "iris-agent",
-    updatedAt: now,
-    createdAt: now,
+  const runId = context.runId || "unassigned";
+  const subjectId = context.subjectId || requestId;
+  const logId = `event_${encodeURIComponent(runId)}_${encodeURIComponent(action)}_${encodeURIComponent(subjectId)}`;
+  await writeDocument(projectId, token, `irisAgentLogs/${logId}`, {
+    requestId, runId, action,
+    category: context.category || "protection_request",
+    reason, outcome, source: "iris-agent", actor: "iris-agent",
+    subjectType: context.subjectType || "protection_request",
+    subjectId, userId: context.userId || null,
+    details: context.details || {},
+    createdAt: now, updatedAt: now,
   });
 }
 
-async function recordRun(projectId, token, stats) {
-  const now = new Date().toISOString();
-  await writeDocument(projectId, token, `irisAgentLogs/run_${Date.now()}`, {
-    action: "scheduled_agent_run",
-    reason: `Automatic run: scanned=${stats.scanned}, approved=${stats.approved}, held=${stats.held}, alertsSent=${stats.alertsSent}, alertsFailed=${stats.alertsFailed}.`,
-    outcome: "success",
-    source: "iris-agent-auto",
-    scanned: stats.scanned,
-    approved: stats.approved,
-    held: stats.held,
-    alertsSent: stats.alertsSent,
-    alertsFailed: stats.alertsFailed,
-    createdAt: now,
-    updatedAt: now,
+async function recordRun(projectId, token, stats, run = {}) {
+  const finishedAt = new Date().toISOString();
+  const startedAt = run.startedAt || finishedAt;
+  const durationMs = Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt));
+  await writeDocument(projectId, token, `irisAgentLogs/run_${run.runId || Date.now()}`, {
+    action: "scheduled_agent_run", category: "scheduled_run",
+    runId: run.runId || null,
+    reason: run.reason || `Ukaguzi wa kiotomatiki umekamilika: maombi ${stats.scanned}, yaliyoidhinishwa ${stats.approved}, yaliyosimamishwa ${stats.held}, alerts zilizotumwa ${stats.alertsSent}, zilizoshindwa ${stats.alertsFailed}, zilizorukwa ${stats.alertsSkipped || 0}.`,
+    outcome: run.outcome || "success", source: "iris-agent-auto", actor: "iris-agent",
+    startedAt, finishedAt, durationMs,
+    scanned: stats.scanned || 0, approved: stats.approved || 0, held: stats.held || 0,
+    alertsScanned: stats.alertsScanned || 0, alertsQueued: stats.alertsQueued || 0,
+    alertsSent: stats.alertsSent || 0, alertsFailed: stats.alertsFailed || 0,
+    alertsSkipped: stats.alertsSkipped || 0,
+    createdAt: finishedAt, updatedAt: finishedAt,
   });
 }
 
@@ -205,7 +209,7 @@ async function listProtectionRequests(projectId, token) {
   return documents;
 }
 
-async function processPendingSecurityAlerts(projectId, token) {
+async function processPendingSecurityAlerts(projectId, token, runId) {
   const documents = [];
   let pageToken = "";
   let pages = 0;
@@ -247,6 +251,12 @@ async function processPendingSecurityAlerts(projectId, token) {
         emailDeliveryUpdatedAt: new Date().toISOString(),
       });
       stats.skipped += 1;
+      await addLog(projectId, token, alert.id, "security_alert_skipped",
+        "Alert imeachwa kwa sababu email ya mpokeaji haipo au si sahihi.", "skipped", {
+          runId, category: "security_alert", subjectType: "security_alert", subjectId: alert.id,
+          userId: alert.userId || alert.ownerId || null,
+          details: { alertId: alert.id, deliveryStatus: "skipped", attempt: Number(alert.emailDeliveryAttempts || 0) },
+        });
       continue;
     }
 
@@ -286,6 +296,12 @@ async function processPendingSecurityAlerts(projectId, token) {
         emailDeliveryUpdatedAt: new Date().toISOString(),
       });
       stats.sent += 1;
+      await addLog(projectId, token, alert.id, "security_alert_email_sent",
+        "EmailJS imekubali ombi la kutuma tahadhari.", "success", {
+          runId, category: "security_alert", subjectType: "security_alert", subjectId: alert.id,
+          userId: alert.userId || alert.ownerId || null,
+          details: { alertId: alert.id, deliveryStatus: "sent", attempt: attempts, recipient: email.replace(/^(.).+(@.+)$/, "$1***$2") },
+        });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Email delivery failed.";
       await writeDocument(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, {
@@ -294,6 +310,11 @@ async function processPendingSecurityAlerts(projectId, token) {
         emailDeliveryUpdatedAt: new Date().toISOString(),
       });
       stats.failed += 1;
+      await addLog(projectId, token, alert.id, "security_alert_email_failed", message.slice(0, 500), "error", {
+        runId, category: "security_alert", subjectType: "security_alert", subjectId: alert.id,
+        userId: alert.userId || alert.ownerId || null,
+        details: { alertId: alert.id, deliveryStatus: attempts >= 5 ? "failed_final" : "failed", attempt: attempts, recipient: email.replace(/^(.).+(@.+)$/, "$1***$2"), error: message.slice(0, 500) },
+      });
       console.error("Iris security alert delivery failed:", alert.id, message);
     }
   }
@@ -303,6 +324,8 @@ async function processPendingSecurityAlerts(projectId, token) {
 export const handler = async (event, context) => {
   let projectIdForFailureLog = "";
   let tokenForFailureLog = "";
+  const runId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const runStartedAt = new Date().toISOString();
   try {
     // Keep the existing Netlify variable name. The JSON-suffixed name is
     // accepted only as a backwards-compatible fallback.
@@ -329,7 +352,7 @@ export const handler = async (event, context) => {
     const token = await getAccessToken(serviceAccount);
     projectIdForFailureLog = projectId;
     tokenForFailureLog = token;
-    const alertDelivery = await processPendingSecurityAlerts(projectId, token);
+    const alertDelivery = await processPendingSecurityAlerts(projectId, token, runId);
     const documents = await listProtectionRequests(projectId, token);
     const requests = documents.map((document) => ({
       id: document.name.split("/").pop(),
@@ -339,12 +362,10 @@ export const handler = async (event, context) => {
 
     if (pending.length === 0) {
       await recordRun(projectId, token, {
-        scanned: requests.length,
-        approved: 0,
-        held: 0,
-        alertsSent: alertDelivery.sent,
-        alertsFailed: alertDelivery.failed,
-      });
+        scanned: requests.length, approved: 0, held: 0,
+        alertsScanned: alertDelivery.scanned, alertsQueued: alertDelivery.queued,
+        alertsSent: alertDelivery.sent, alertsFailed: alertDelivery.failed, alertsSkipped: alertDelivery.skipped,
+      }, { runId, startedAt: runStartedAt });
       return jsonResponse(200, {
         success: true,
         message: "Automatic Iris Agent run completed; no pending protection requests.",
@@ -367,6 +388,7 @@ export const handler = async (event, context) => {
         await addLog(
           projectId, token, requestId, "review_required",
           "Ombi halina userId halali.", "held_for_admin",
+          { runId, details: { decision: "held", reasonCode: "missing_user_id" } },
         );
         continue;
       }
@@ -384,7 +406,7 @@ export const handler = async (event, context) => {
         await addLog(
           projectId, token, requestId, "review_required",
           "Firebase Authentication haikuweza kuthibitisha email ya mtumiaji; hakuna idhini iliyotolewa.",
-          "held_for_admin",
+          "held_for_admin", { runId, userId, details: { decision: "held", reasonCode: "auth_lookup_failed" } },
         );
         console.error("Iris Agent could not verify Firebase Auth user:", authError.message);
         continue;
@@ -426,6 +448,7 @@ export const handler = async (event, context) => {
                   : "Namba ya simu haijakamilika au si sahihi.";
         await addLog(
           projectId, token, requestId, "review_required", reason, "held_for_admin",
+          { runId, userId, details: { decision: "held", reasonCode: "policy_check_failed", emailVerified: verified, accountBlocked: Boolean(user?.blocked) } },
         );
         continue;
       }
@@ -473,19 +496,19 @@ export const handler = async (event, context) => {
 
       await addLog(
         projectId, token, requestId, "protection_request_approved",
-        "Email ya ulinzi inalingana na email ya akaunti iliyothibitishwa; taarifa za dharura zimekamilika.",
+        "Ombi la ulinzi limeidhinishwa baada ya kuthibitisha email, hali ya akaunti na taarifa za dharura.",
         "success",
+        { runId, category: "permission", subjectType: "user", subjectId: userId, userId,
+          details: { decision: "approved", permission: "protected_account_activation", requestId, emailVerified: true, accountBlocked: false } },
       );
       approved += 1;
     }
 
     await recordRun(projectId, token, {
-      scanned: requests.length,
-      approved,
-      held,
-      alertsSent: alertDelivery.sent,
-      alertsFailed: alertDelivery.failed,
-    });
+      scanned: requests.length, approved, held,
+      alertsScanned: alertDelivery.scanned, alertsQueued: alertDelivery.queued,
+      alertsSent: alertDelivery.sent, alertsFailed: alertDelivery.failed, alertsSkipped: alertDelivery.skipped,
+    }, { runId, startedAt: runStartedAt });
     console.log(`Iris Agent completed: approved=${approved}, held=${held}`);
     return jsonResponse(200, {
       success: true,
@@ -507,12 +530,12 @@ export const handler = async (event, context) => {
           tokenForFailureLog,
           `irisAgentLogs/run_failed_${Date.now()}`,
           {
-            action: "scheduled_agent_run",
-            reason: message.slice(0, 1000),
-            outcome: "error",
-            source: "iris-agent-auto",
-            createdAt: now,
-            updatedAt: now,
+            action: "scheduled_agent_run", category: "scheduled_run", runId,
+            reason: message.slice(0, 1000), outcome: "error",
+            source: "iris-agent-auto", actor: "iris-agent",
+            startedAt: runStartedAt, finishedAt: now,
+            durationMs: Math.max(0, Date.parse(now) - Date.parse(runStartedAt)),
+            createdAt: now, updatedAt: now,
           },
         );
       } catch (logError) {
