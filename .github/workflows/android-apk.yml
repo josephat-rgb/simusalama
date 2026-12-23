@@ -45,7 +45,7 @@ jobs:
           # Only a push that changes native dependencies or native project files raises it.
           NATIVE_VERSION="$(node -e 'const fs=require("node:fs");const m=JSON.parse(fs.readFileSync("public/ota/manifest.json","utf8"));process.stdout.write(m.nativeVersion || m.version || "0.0.0")')"
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$EVENT_BEFORE" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$EVENT_BEFORE^{commit}" 2>/dev/null; then
-            if git diff --name-only "$EVENT_BEFORE" "$GITHUB_SHA" | grep -Eq '^(package\\.json|package-lock\\.json|capacitor\\.config\\.ts|android/|ios/|resources/)'; then
+            if git diff --name-only "$EVENT_BEFORE" "$GITHUB_SHA" | grep -Eq '^(package\.json|package-lock\.json|capacitor\.config\.ts|android/|ios/|resources/)'; then
               NATIVE_VERSION="$OTA_VERSION"
             fi
           fi
