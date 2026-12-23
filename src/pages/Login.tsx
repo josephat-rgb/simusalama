@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { runAutoProtectionCheck } from "../lib/autoProtection";
@@ -69,46 +69,20 @@ async function recordLoginSecurityEvents(user: any) {
 }
 
 export default function Login() {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [isNew, setIsNew] = useState(false);
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
       setError("Jaza Email na Password kwanza");
       return;
     }
-    if (isNew && !name.trim()) {
-      setError("Weka Jina lako kwanza");
-      return;
-    }
     setLoading(true);
     setError("");
     try {
-      if (isNew) {
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: name.trim() });
-        try {
-          await sendEmailVerification(cred.user);
-          window.alert("Tumekutumia link ya kuthibitisha email yako. Fungua email hiyo ili Iris aweze kuhakiki maombi ya ulinzi kiotomatiki.");
-        } catch (verificationError) {
-          console.warn("Verification email could not be sent", verificationError);
-        }
-        await setDoc(doc(db, "users", cred.user.uid), {
-          name: name.trim(), email: email.trim(), phone,
-          blocked: false,
-          plan: "free",
-          paymentStatus: "pending",
-          securityAlertsOn: true,
-          createdAt: serverTimestamp()
-        });
-        if (email.trim() === ADMIN_EMAIL) window.location.href = "/admin";
-        else window.location.href = "/dashboard";
-      } else {
+      {
         const userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
         const snap = await getDoc(doc(db, "users", userCred.user.uid));
         if (snap.exists() && snap.data().blocked) {
@@ -141,33 +115,20 @@ export default function Login() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <h1 className="text-2xl font-bold text-center text-blue-900 mt-8">Simu Yangu</h1>
-        <p className="text-center text-gray-500 mt-1">{isNew ? "Jisajili - Tengeneza Akaunti Yako" : "Ingia Kwenye Akaunti Yako"}</p>
+        <p className="text-center text-gray-500 mt-1">"Ingia Kwenye Akaunti Yako"</p>
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
-          {isNew && (
-            <>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jina lako kamili" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Namba ya simu - 0755..." className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
-            </>
-          )}
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleLogin()} placeholder="Password" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
           {error && <p className="text-red-600 text-center text-sm font-bold mb-3">{error}</p>}
           <button onClick={handleLogin} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl disabled:opacity-50">
-            {loading ? "Inaingia..." : isNew ? "Jisajili" : "Ingia"}
-          </button>
-          <button
-            type="button"
-            onClick={() => { setIsNew(!isNew); setError(""); }}
-            className="w-full mt-4 border-2 border-blue-700 text-blue-800 font-bold py-3 rounded-xl bg-white"
-          >
-            {isNew ? "Una akaunti tayari? Ingia hapa" : "Huna akaunti? Jisajili hapa"}
+            {loading ? "Inaingia..." : "Ingia"}
           </button>
           <button
             type="button"
             onClick={() => { window.location.href = "/register"; }}
-            className="w-full mt-3 bg-white border-2 border-blue-700 text-blue-800 font-extrabold py-4 rounded-xl"
+            className="w-full mt-4 border-2 border-blue-700 text-blue-800 font-bold py-3 rounded-xl bg-white"
           >
-            Jisajili hapa — Fungua akaunti mpya
+            Huna akaunti? Jisajili hapa
           </button>
         </div>
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
