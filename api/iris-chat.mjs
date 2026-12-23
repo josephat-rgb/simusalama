@@ -54,7 +54,7 @@ async function loadAdminContext(projectId) {
       runId: log.runId || null,
       requestId: log.requestId || null,
       subjectType: log.subjectType || null,
-      subjectId: log.subjectId || null,
+      subjectId: log.subjectType === "user" ? `user-${String(log.subjectId || "").slice(-6)}` : (log.subjectId || null),
       userRef: log.userId ? `user-${String(log.userId).slice(-6)}` : null,
       reason: String(log.reason || "").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]").replace(/\b\d{15}\b/g, "[IMEI]").replace(/\+?\d[\d\s()-]{7,}/g, "[phone]").slice(0, 500),
       outcome: log.outcome || "unknown",
