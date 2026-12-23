@@ -301,6 +301,8 @@ async function processPendingSecurityAlerts(projectId, token) {
 }
 
 export const handler = async (event, context) => {
+  let projectIdForFailureLog = "";
+  let tokenForFailureLog = "";
   try {
     // Keep the existing Netlify variable name. The JSON-suffixed name is
     // accepted only as a backwards-compatible fallback.
@@ -325,6 +327,8 @@ export const handler = async (event, context) => {
     }
 
     const token = await getAccessToken(serviceAccount);
+    projectIdForFailureLog = projectId;
+    tokenForFailureLog = token;
     const alertDelivery = await processPendingSecurityAlerts(projectId, token);
     const documents = await listProtectionRequests(projectId, token);
     const requests = documents.map((document) => ({
@@ -495,6 +499,26 @@ export const handler = async (event, context) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Iris Agent error";
     console.error("Iris Agent failed:", message);
+    if (projectIdForFailureLog && tokenForFailureLog) {
+      try {
+        const now = new Date().toISOString();
+        await writeDocument(
+          projectIdForFailureLog,
+          tokenForFailureLog,
+          `irisAgentLogs/run_failed_${Date.now()}`,
+          {
+            action: "scheduled_agent_run",
+            reason: message.slice(0, 1000),
+            outcome: "error",
+            source: "iris-agent-auto",
+            createdAt: now,
+            updatedAt: now,
+          },
+        );
+      } catch (logError) {
+        console.error("Iris Agent failure report could not be saved:", logError.message);
+      }
+    }
     return jsonResponse(500, { success: false, error: message });
   }
 };
