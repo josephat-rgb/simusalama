@@ -1,11 +1,29 @@
 import { useState } from "react";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import { auth, db, getAppCheckToken } from "../firebase";
 import { runAutoProtectionCheck } from "../lib/autoProtection";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const DEVICE_KEY = "SIMU_YANGU_LOGIN_DEVICE_ID";
+
+async function reportFailedLoginAttempt(email: string) {
+  const appCheckToken = await getAppCheckToken();
+  if (!appCheckToken) return;
+  try {
+    await fetch("/api/security-failed-login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Firebase-AppCheck": appCheckToken,
+      },
+      body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      keepalive: true,
+    });
+  } catch (securityError) {
+    console.warn("Failed-login security telemetry could not be submitted.", securityError);
+  }
+}
 
 function getDeviceId() {
   let deviceId = localStorage.getItem(DEVICE_KEY);
@@ -99,6 +117,9 @@ export default function Login() {
         window.location.href = "/dashboard";
       }
     } catch (err: any) {
+      if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(err?.code)) {
+        await reportFailedLoginAttempt(email);
+      }
       if (err.code === "auth/email-already-in-use") setError("Hii Email imeshajisajili. Bonyeza Ingia badala yake.");
       else if (err.code === "auth/weak-password") setError("Password ni fupi. Weka angalau herufi 6.");
       else if (err.code === "auth/invalid-credential") setError("Email au Password si sahihi");
