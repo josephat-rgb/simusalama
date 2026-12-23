@@ -36,6 +36,7 @@ export function getProjectId() {
   return process.env.FIREBASE_PROJECT_ID || sa.project_id;
 }
 
+// System automation remains restricted to the verified administrator identity.
 export async function verifySystemRequest(req) {
   const authHeader = req.headers.authorization || req.headers.Authorization || "";
   const token = authHeader.replace("Bearer ", "").trim();
@@ -71,7 +72,40 @@ export async function verifySystemRequest(req) {
   }
 }
 
-export const verifyAdminRequest = verifySystemRequest;
+// The Admin dashboard uses the same identity rule as firestore.rules:isSystem():
+// a valid Firebase ID token for the one configured admin email. Email verification
+// is still required for system automation endpoints via verifySystemRequest().
+export async function verifyAdminRequest(req) {
+  const authHeader = req.headers.authorization || req.headers.Authorization || "";
+  const token = authHeader.replace("Bearer ", "").trim();
+  if (!token) {
+    const e = new Error("Hakuna token. Ingia tena na akaunti ya Admin.");
+    e.statusCode = 401;
+    throw e;
+  }
+  try {
+    const decoded = await getApp().auth().verifyIdToken(token);
+    if (decoded.email !== "jacobsilondwa10@gmail.com") {
+      const e = new Error("Akaunti hii haina ruhusa ya kufungua Admin Dashboard.");
+      e.statusCode = 403;
+      throw e;
+    }
+    return decoded;
+  } catch (err) {
+    if (err.statusCode) throw err;
+    const code = typeof err?.code === "string" ? err.code : "auth/verification-failed";
+    console.error("Firebase Admin could not verify the dashboard ID token:", code, err?.message || "");
+    const e = new Error(
+      code === "auth/id-token-expired"
+        ? "Kikao cha Admin kime-expire. Refresh ukurasa na ingia tena."
+        : code === "auth/argument-error" || code === "auth/invalid-id-token"
+          ? "Firebase haikutambua ID token. Hakikisha Firebase project ya app na Service Account ni moja."
+          : `Firebase Admin imeshindwa kuthibitisha kikao cha dashboard (${code}).`
+    );
+    e.statusCode = 401;
+    throw e;
+  }
+}
 
 // Read a bounded number of documents, paging by document ID instead of silently
 // returning only the first Firestore page.
