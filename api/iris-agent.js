@@ -35,7 +35,7 @@ async function getAgentReport(res) {
     return send(res, 200, {
       success: true,
       service: "iris-agent",
-      status: runIsFresh ? "active" : latestRun ? "stale" : "waiting_for_first_run",
+      status: runIsFresh && latestRun?.outcome === "success" ? "active" : runIsFresh ? "error" : latestRun ? "stale" : "waiting_for_first_run",
       automatic: true,
       schedule: "every_15_minutes",
       latestRun: latestRun || null,
