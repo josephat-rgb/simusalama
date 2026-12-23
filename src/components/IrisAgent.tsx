@@ -78,7 +78,7 @@ export default function IrisAgent() {
             {loading ? "Inakagua..." : report?.status === "active" ? "Active • execution ya karibuni" : report?.status === "stale" ? "Inahitaji ukaguzi • execution imechelewa" : "Inasubiri execution ya kwanza"}
           </span>
         </div>
-        <p className="mt-2 text-sm text-zinc-300">Ratiba inayotarajiwa: kila dakika 5. Kazi za Agent hazianzishwi na Admin.</p>
+        <p className="mt-2 text-sm text-zinc-300">Ratiba inayotarajiwa: kila dakika 15. Kazi za Agent hazianzishwi na Admin.</p>
         <p className="mt-1 text-xs text-zinc-500">Execution ya mwisho: {formatDate(latest?.createdAt)}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
