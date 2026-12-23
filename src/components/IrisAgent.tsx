@@ -124,7 +124,7 @@ export default function IrisAgent() {
               scheduled_agent_run: "Muhtasari wa execution",
               protection_request_approved: "Ruhusa ya ulinzi imeidhinishwa",
               review_required: "Ombi limesimamishwa kwa Admin",
-              security_alert_email_sent: "Tahadhari imetumwa kwa email",
+              security_alert_email_sent: "EmailJS imekubali kutuma tahadhari",
               security_alert_email_failed: "Utumaji wa tahadhari umeshindwa",
               security_alert_skipped: "Tahadhari imerukwa",
             } as Record<string, string>)[log.action || ""] || log.action || "Agent activity"}</span>
