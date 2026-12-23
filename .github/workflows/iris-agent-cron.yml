@@ -1,4 +1,5 @@
 name: Run Iris Agent automatically
+# Dedicated scheduler for Iris Agent; separate from Iris Admin and Command Center.
 
 on:
   schedule:
