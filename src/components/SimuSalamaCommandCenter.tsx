@@ -36,13 +36,15 @@ export default function SimuSalamaCommandCenter() {
   }, [refresh, autoRefresh]);
 
   const collections = data.collections || {};
+  const collectionErrors = data.collectionErrors || [];
+  const degraded = collectionErrors.length > 0;
   const logs = (collections.irisAgentLogs || []).slice().sort((a, b) => Date.parse(b.createdAt || b.updatedAt || "") - Date.parse(a.createdAt || a.updatedAt || "")).slice(0, 50);
   const totals = { users: (collections.users || []).length, cases: (collections.lostPhones || []).length, alerts: (collections.alerts || []).length };
   return (
     <section className="mt-4 space-y-4 rounded-2xl border border-cyan-800 bg-zinc-950 p-4 text-white">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-xl font-bold">🛡️ SimuSalama Command Center</h2><p className="text-xs text-zinc-400">Muhtasari salama wa uendeshaji wa mfumo.</p></div>
-        <span className={error ? "rounded-full bg-red-950 px-3 py-1 text-xs text-red-300" : "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300"}>{error ? "Hitilafu ya data" : loading ? <SimuSalamaLoader /> : "Backend imeunganishwa"}</span>
+        <span className={error ? "rounded-full bg-red-950 px-3 py-1 text-xs text-red-300" : degraded ? "rounded-full bg-amber-950 px-3 py-1 text-xs text-amber-200" : "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300"}>{error ? "Hitilafu ya data" : loading ? <SimuSalamaLoader /> : degraded ? "Data hazijakamilika" : "Data zimesomwa"}</span>
       </div>
       {error && <p role="alert" className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-200">{error}</p>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -60,7 +62,7 @@ export default function SimuSalamaCommandCenter() {
       <div><h3 className="mb-2 font-semibold">Iris Agent logs</h3>
         {logs.length ? <ul className="space-y-2">{logs.map((log, i) => <li key={i} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs"><strong>{log.action || "action"}</strong> · {log.outcome || "unknown"}<p className="mt-1 text-zinc-400">{log.reason || "Hakuna maelezo"}</p><p className="mt-1 text-zinc-500">{log.createdAt || log.updatedAt || ""}</p></li>)}</ul> : <p className="text-sm text-zinc-500">Hakuna log zilizorudishwa bado.</p>}
       </div>
-      {data.collectionErrors?.length ? <p className="text-xs text-amber-300">Makusanyo yenye hitilafu: {data.collectionErrors.map((x) => x.name).join(", ")}</p> : null}
+      {degraded ? <div role="alert" className="rounded-lg border border-amber-800 bg-amber-950/50 p-3 text-xs text-amber-200"><strong>Backend imerudisha data za sehemu tu.</strong><p className="mt-1">Makusanyo yaliyoshindwa: {collectionErrors.map((x) => x.name).join(", ")}</p><p className="mt-1">{collectionErrors[0]?.error || "Kagua ruhusa za Firebase Service Account."}</p></div> : null}
       <p className="text-xs text-zinc-500">Toggle hii inadhibiti refresh ya ukurasa pekee; haiwashi wala kuzima huduma za usalama za backend.</p>
     </section>
   );
