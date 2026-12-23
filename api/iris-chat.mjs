@@ -21,13 +21,14 @@ function iso(value) {
 }
 
 async function loadAdminContext(projectId) {
-  const names = [
-    "lostPhones", "users", "blockedShops", "live_locations", "foundPhones",
-    "payments", "notifications", "settings", "irisAgentLogs", "alerts",
-  ];
-  const results = await Promise.all(names.map(async (name) => {
+  const collectionLimits = {
+    lostPhones: 500, users: 500, blockedShops: 200, live_locations: 500,
+    foundPhones: 200, payments: 500, notifications: 200, settings: 100,
+    irisAgentLogs: 200, alerts: 200,
+  };
+  const results = await Promise.all(Object.entries(collectionLimits).map(async ([name, maxDocuments]) => {
     try {
-      return [name, { documents: await listDocuments(projectId, name, 10), error: null }];
+      return [name, { documents: await listDocuments(projectId, name, maxDocuments), error: null }];
     } catch (error) {
       console.error(`Iris backend could not read ${name}:`, error);
       return [name, { documents: [], error: error instanceof Error ? error.message : "Read failed." }];
