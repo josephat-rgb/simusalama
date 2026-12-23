@@ -21,14 +21,6 @@
       ]
     }
   ],
-  "schedules": {
-    "iris-agent-automatic": {
-      "path": "/api/iris-agent",
-      "schedule": "*/15 * * * *",
-      "requestMethod": "GET",
-      "jitter": 15
-    }
-  },
   "functions": {
     "api/iris-agent.js": {
       "maxDuration": 30
@@ -44,6 +36,12 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/iris-agent",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
