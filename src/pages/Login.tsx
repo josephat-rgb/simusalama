@@ -82,8 +82,7 @@ export default function Login() {
     setLoading(true);
     setError("");
     try {
-      {
-        const userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
         const snap = await getDoc(doc(db, "users", userCred.user.uid));
         if (snap.exists() && snap.data().blocked) {
           await auth.signOut();
@@ -94,11 +93,10 @@ export default function Login() {
         await recordLoginSecurityEvents(userCred.user).catch((securityError) => {
           console.error("Security event recording failed", securityError);
         });
-        if (userCred.user.email === ADMIN_EMAIL) {
-          window.location.href = "/admin";
-        } else {
-          window.location.href = "/dashboard";
-        }
+      if (userCred.user.email === ADMIN_EMAIL) {
+        window.location.href = "/admin";
+      } else {
+        window.location.href = "/dashboard";
       }
     } catch (err: any) {
       if (err.code === "auth/email-already-in-use") setError("Hii Email imeshajisajili. Bonyeza Ingia badala yake.");
@@ -115,7 +113,7 @@ export default function Login() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <h1 className="text-2xl font-bold text-center text-blue-900 mt-8">Simu Yangu</h1>
-        <p className="text-center text-gray-500 mt-1">"Ingia Kwenye Akaunti Yako"</p>
+        <p className="text-center text-gray-500 mt-1">Ingia Kwenye Akaunti Yako</p>
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleLogin()} placeholder="Password" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
