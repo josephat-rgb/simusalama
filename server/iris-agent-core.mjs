@@ -240,7 +240,8 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
   const stats = { scanned: documents.length, queued: candidates.length, sent: 0, failed: 0, skipped: 0 };
   const serviceId = process.env.EMAILJS_SERVICE_ID || "service_b9hqnt4";
   const templateId = process.env.EMAILJS_TEMPLATE_ID || "template_jqn8uhe";
-  const publicKey = process.env.EMAILJS_PUBLIC_KEY || "BaCQoze6b1hqXdAM1";
+  const publicKey = process.env.EMAILJS_PUBLIC_KEY || "";
+  const privateKey = process.env.EMAILJS_PRIVATE_KEY || "";
 
   for (const alert of candidates) {
     const email = String(alert.toEmail || "").trim();
@@ -278,6 +279,7 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
           service_id: serviceId,
           template_id: templateId,
           user_id: publicKey,
+          private_key: privateKey,
           template_params: {
             to_email: email,
             title: alert.title || "Tahadhari ya usalama ya SimuSalama",
