@@ -89,7 +89,7 @@ export default function IrisAgent() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold">Hali ya Agent</p>
           <span className={report?.status === "active" ? "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300" : "rounded-full bg-amber-950 px-3 py-1 text-xs text-amber-300"}>
-            {loading ? "Inakagua..." : report?.status === "active" ? "Active • execution ya karibuni" : report?.status === "stale" ? "Inahitaji ukaguzi • execution imechelewa" : "Inasubiri execution ya kwanza"}
+            {loading ? "Inakagua..." : report?.status === "active" ? "Active • execution ya karibuni" : report?.status === "error" ? "Hitilafu kwenye execution ya mwisho" : report?.status === "stale" ? "Inahitaji ukaguzi • execution imechelewa" : "Inasubiri execution ya kwanza"}
           </span>
         </div>
         <p className="mt-2 text-sm text-zinc-300">Ratiba inayotarajiwa: kila dakika 15. Kazi za Agent hazianzishwi na Admin.</p>
