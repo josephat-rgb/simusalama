@@ -36,11 +36,6 @@ export function getAdminApp() {
   return getApp();
 }
 
-// Shared initialized Firebase Admin app for trusted backend-only endpoints.
-export function getAdminApp() {
-  return getApp();
-}
-
 export function getProjectId() {
   const sa = parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
   return process.env.FIREBASE_PROJECT_ID || sa.project_id;
