@@ -21,11 +21,14 @@ export default function Register() {
     try {
       const userCred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(userCred.user, { displayName: name.trim() });
+      let verificationSent = false;
       try {
         await sendEmailVerification(userCred.user);
-        window.alert("Tumekutumia link ya kuthibitisha email yako. Fungua email hiyo ili Iris aweze kuhakiki maombi ya ulinzi kiotomatiki.");
-      } catch (verificationError) {
-        console.warn("Verification email could not be sent", verificationError);
+        verificationSent = true;
+        window.alert("Tumekutumia link ya kuthibitisha email yako. Angalia Inbox au Spam kisha bonyeza link.");
+      } catch (verificationError: any) {
+        console.error("Verification email could not be sent", verificationError);
+        setError("Akaunti imetengenezwa lakini verification email haikutumwa. Hitilafu: " + (verificationError?.code || verificationError?.message || "unknown") + ". Tafadhali wasiliana na Admin.");
       }
       await setDoc(doc(db, "users", userCred.user.uid), {
         name: name.trim(),
@@ -38,7 +41,7 @@ export default function Register() {
         paymentStatus: "pending",
         securityAlertsOn: true,
       });
-      window.location.href = "/dashboard";
+      if (verificationSent) window.location.href = "/dashboard";
     } catch (e: any) {
       if (e.code === "auth/email-already-in-use") setError("Hii email imeshatumika, jaribu kuingia");
       else if (e.code === "auth/weak-password") setError("Password iwe angalau herufi 6");
