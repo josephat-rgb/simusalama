@@ -51,7 +51,10 @@ export default async function securityFailedLogin(req, res) {
       db.collection("protectedAccounts").where("emailKulindwa", "==", email).limit(25).get(),
     ]);
     const accounts = new Map();
-    for (const doc of [...byArray.docs, ...byPrimaryEmail.docs]) {\n      const data = doc.data();\n      if (data.status === "active") accounts.set(doc.id, { id: doc.id, ...data });\n    }
+    for (const accountDoc of [...byArray.docs, ...byPrimaryEmail.docs]) {
+      const data = accountDoc.data();
+      if (data.status === "active") accounts.set(accountDoc.id, { id: accountDoc.id, ...data });
+    }
 
     // Do not reveal whether an address is protected.
     if (accounts.size === 0) return response(res, 202, { success: true });
