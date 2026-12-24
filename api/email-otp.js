@@ -29,7 +29,24 @@ async function authenticate(req, adminApp) {
   if (!token) {
     const error = new Error("Tafadhali ingia tena."); error.statusCode = 401; throw error;
   }
-  const decoded = await adminApp.auth().verifyIdToken(token);
+  let decoded;
+  try {
+    decoded = await adminApp.auth().verifyIdToken(token);
+  } catch (error) {
+    // Log only safe diagnostic metadata; never log the bearer token.
+    console.error("Email OTP ID token verification failed:", {
+      code: error?.code || "unknown",
+      adminProjectId: adminApp.options?.projectId || "unknown",
+    });
+    if (error?.code === "auth/id-token-expired") {
+      error.statusCode = 401;
+      error.publicMessage = "Kikao kimeisha. Ingia tena kisha ujaribu kuthibitisha email.";
+    } else {
+      error.statusCode = 401;
+      error.publicMessage = "Token ya kuingia haijakubalika. Toka kwenye akaunti kisha ingia tena.";
+    }
+    throw error;
+  }
   const user = await adminApp.auth().getUser(decoded.uid);
   if (!user.email) {
     const error = new Error("Akaunti hii haina email."); error.statusCode = 400; throw error;
@@ -150,8 +167,17 @@ export default async function emailOtp(req, res) {
     if (body.action === "verify") return await verifyCode(res, adminApp, user, body.code);
     return send(res, 400, { success: false, error: "Action haijatambulika." });
   } catch (error) {
-    const status = Number(error.statusCode) || 401;
-    if (status !== 401) console.error("Email OTP request failed:", error);
-    return send(res, status, { success: false, error: status === 401 ? "Kikao kimeisha. Ingia tena." : (error.message || "Verification failed.") });
+    const status = Number(error.statusCode) || 500;
+    console.error("Email OTP request failed:", {
+      code: error?.code || "unknown",
+      status,
+      message: String(error?.message || "Unknown error").slice(0, 240),
+      adminProjectId: (() => { try { return getAdminApp().options?.projectId || "unknown"; } catch { return "unavailable"; } })(),
+    });
+    const publicMessage = error.publicMessage ||
+      (status === 401 ? "Kikao hakijathibitishwa. Toka kisha ingia tena." :
+      status === 500 ? "Hitilafu ya seva wakati wa kuthibitisha email. Jaribu tena." :
+      (error.message || "Verification failed."));
+    return send(res, status, { success: false, error: publicMessage });
   }
 }
