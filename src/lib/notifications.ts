@@ -1,11 +1,6 @@
 // src/lib/notify.ts - MFUMO MMOJA: Ndani + Nje + Admin Copy
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
-import emailjs from "@emailjs/browser";
-
-const EMAILJS_SERVICE = "service_b9hqnt4";
-const EMAILJS_TEMPLATE = "template_jqn8uhe";
-const EMAILJS_PUBLIC_KEY = "BaCQoze6b1hqXdAM1";
 
 export async function notifyAdmin(title: string, message: string, data: Record<string, unknown> = {}) {
   return addDoc(collection(db, "notifications"), {
