@@ -66,7 +66,7 @@ export default function VerifyEmail() {
         <h1 className="text-2xl font-bold text-blue-900">Thibitisha Email Yako</h1>
         <p className="text-gray-700 mt-3">Code imetumwa kwa:</p>
         <p className="font-bold text-blue-900 break-all mt-1">{email}</p>
-        <p className="text-sm text-gray-600 mt-3">Fungua Gmail, angalia Inbox au Spam/Junk, kisha ingiza code hapa chini. Code inaisha baada ya dakika 10.</p>
+        <p className="text-sm text-gray-600 mt-3">Fungua Gmail, angalia Inbox au Spam/Junk, kisha ingiza code hapa chini. Code inaisha baada ya dakika 5.</p>
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
