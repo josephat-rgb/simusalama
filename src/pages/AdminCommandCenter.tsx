@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
@@ -393,9 +393,15 @@ export default function AdminCommandCenter() {
         .filter(Boolean)
     )];
     const emergencyEmail = String(req.emailDharura || req.emergencyEmail || "").trim().toLowerCase();
-    await updateDoc(doc(db, "protectionRequests", req.id), { status: "approved", approvedAt: serverTimestamp(), approvedBy: ADMIN_EMAIL, updatedAt: serverTimestamp() });
+    const batch = writeBatch(db);
+    batch.update(doc(db, "protectionRequests", req.id), {
+      status: "approved",
+      approvedAt: serverTimestamp(),
+      approvedBy: ADMIN_EMAIL,
+      updatedAt: serverTimestamp(),
+    });
     // Stable request ID prevents duplicate active protection records on repeated approval clicks.
-    await setDoc(doc(db, "protectedAccounts", req.id), {
+    batch.set(doc(db, "protectedAccounts", req.id), {
       userId: req.userId,
       userName: req.userName || "",
       userEmail: String(req.userEmail || "").trim().toLowerCase(),
@@ -409,18 +415,19 @@ export default function AdminCommandCenter() {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    // Notification hii tu ndiyo Msimamizi anaituma - ya kumwambia user "Umekubaliwa, sasa Mfumo unafanya kazi". Sio Alert ya usalama.
-    await addDoc(collection(db, "notifications"), {
+    // Activation status, active protection record, and confirmation notification commit together.
+    batch.set(doc(db, "notifications", `protection_approved_${req.id}`), {
       userId: req.userId,
       ownerId: req.userId,
       title: "Ombi la Ulinzi wa Email limekubaliwa",
-      message: `Msimamizi amekubali ombi lako. Ulinzi wa email ${req.emailKulindwa || req.emailsToProtect?.join(", ") || req.email || ""} sasa umewashwa na Mfumo utakutumia Alert otomatiki tukio likitokea.`,
+      message: `Msimamizi amekubali ombi lako. Ulinzi wa email ${emailsToProtect.join(", ")} sasa umewashwa na Mfumo utakutumia Alert otomatiki tukio likitokea.`,
       type: "protection",
       source: "system",
       sender: "SimuSalama System",
       read: false,
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
   };
 
   const rejectProtectionRequest = async (req: any) => {
