@@ -44,54 +44,32 @@ export async function notifySecurityEvent(
     title: `Tahadhari ya usalama: ${profile.name || profile.email || "Mtumiaji"}`,
   });
 
-  // 5. NDANI - Andika pia kwenye alerts ili iwe na historia moja
+  // 5. NDANI + NJE - Hifadhi alert kama pending; Iris Agent backend ndiyo itatuma email.
+  const toEmail = String(profile.email || profile.emergencyEmail || "").trim();
   try {
     await addDoc(collection(db, "alerts"), {
       userId,
+      ownerId: userId,
       type: "security",
+      source: "system",
+      signalOrigin: "browser_app",
       title,
       message,
-      toEmail: profile.email || "",
+      toEmail,
       toPhone: profile.phone || profile.emergencyPhone || "",
       userName: profile.name || "",
       dangerType: extra.dangerType || "",
       location: extra.location || "",
       device: extra.device || "",
+      emailDeliveryStatus: toEmail ? "pending" : "skipped",
+      emailDeliveryAttempts: 0,
       createdAt: serverTimestamp(),
       read: false,
     });
   } catch (e) {
     console.log("Alerts history imeshindikana", e);
+    throw e;
   }
 
-  // 6. NJE - Tuma Email HALISI kupitia EmailJS - personalized kwa kila user
-  let emailStatus = "skipped";
-  const toEmail = profile.email || profile.emergencyEmail || "";
-  if (toEmail) {
-    const personalizedMessage = profile.name
-      ? `Habari ${profile.name},\n\n${message}\n\nMahali: ${extra.location || "Haijulikani"}\nKifaa: ${extra.device || "Haijulikani"}\nMuda: ${new Date().toLocaleString("sw-TZ")}\n\nKama sio wewe, fungua App na zuia mara moja.`
-      : message;
-    try {
-      await emailjs.send(
-        EMAILJS_SERVICE,
-        EMAILJS_TEMPLATE,
-        {
-          to_email: toEmail,
-          title,
-          message: personalizedMessage,
-          name: profile.name || "Mtumiaji",
-        },
-        EMAILJS_PUBLIC_KEY
-      );
-      emailStatus = "sent";
-    } catch (e) {
-      console.log("EmailJS imeshindikana", e);
-      emailStatus = "failed";
-    }
-  }
-
-  // 7. NJE - Kama user kaunganisha Gmail (ConnectGmail), tuna token tayari - itatumika baadaye
-  // Kwa sasa EmailJS ndiyo inayotuma, Gmail token inabaki kwenye localStorage kwa hatua inayofuata
-
-  return { sent: true, email: emailStatus };
+  return { sent: true, email: toEmail ? "queued" : "skipped" };
 }
