@@ -31,24 +31,29 @@ if (typeof window !== "undefined" && recaptchaSiteKey) {
   console.warn("Firebase App Check is not configured. Set VITE_FIREBASE_RECAPTCHA_V3_SITE_KEY.");
 }
 
-export async function hasAppCheckToken(timeoutMs = 2500): Promise<boolean> {
-  if (!appCheck) return false;
+export async function getAppCheckToken(timeoutMs = 2500): Promise<string | null> {
+  if (!appCheck) return null;
 
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     const token = await Promise.race([
-      getToken(appCheck, false).then((result) => Boolean(result.token)).catch((error) => {
+      getToken(appCheck, false).then((result) => result.token || null).catch((error) => {
         console.warn("Firebase App Check token unavailable; continuing with weak PWA attestation.", error);
-        return false;
+        return null;
       }),
-      new Promise<boolean>((resolve) => {
-        timeout = setTimeout(() => resolve(false), timeoutMs);
+      new Promise<string | null>((resolve) => {
+        timeout = setTimeout(() => resolve(null), timeoutMs);
       }),
     ]);
     return token;
   } finally {
     if (timeout) clearTimeout(timeout);
   }
+
+}
+
+export async function hasAppCheckToken(timeoutMs = 2500): Promise<boolean> {
+  return Boolean(await getAppCheckToken(timeoutMs));
 }
 
 export const auth = getAuth(app);
