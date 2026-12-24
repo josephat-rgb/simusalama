@@ -25,6 +25,7 @@ type AgentLog = {
   finishedAt?: string;
   durationMs?: number;
   details?: Record<string, unknown>;
+  reportData?: Record<string, any>;
 };
 type AgentReport = {
   success?: boolean;
@@ -135,6 +136,20 @@ export default function IrisAgent() {
               {log.userId && <p>User ID: <strong>{log.userId}</strong></p>}
               {log.subjectType && log.subjectId && <p>Mhusika/rekodi: <strong>{log.subjectType} · {log.subjectId}</strong></p>}
               {log.requestId && <p>Request ID: <strong>{log.requestId}</strong></p>}
+            </div>}
+            {log.reportData && Object.keys(log.reportData).length > 0 && <div className="mt-2 rounded-lg border border-cyan-900/60 bg-cyan-950/20 p-3 text-xs text-zinc-200">
+              <p className="mb-2 font-semibold text-cyan-200">Taarifa za ombi na hatua za Admin</p>
+              {log.reportData.userName && <p>Mtumiaji: <strong>{log.reportData.userName}</strong></p>}
+              {log.reportData.accountEmail && <p>Email ya akaunti: <strong>{log.reportData.accountEmail}</strong></p>}
+              {log.reportData.protectedEmail && <p>Email inayolindwa: <strong>{log.reportData.protectedEmail}</strong></p>}
+              {log.reportData.emergencyEmail && <p>Email ya dharura: <strong>{log.reportData.emergencyEmail}</strong></p>}
+              {log.reportData.protectedPhoneLast4 && <p>Namba ya simu (tarakimu 4 za mwisho): <strong>{log.reportData.protectedPhoneLast4}</strong></p>}
+              {typeof log.reportData.emailVerified === "boolean" && <p>Firebase email verified: <strong>{log.reportData.emailVerified ? "NDIYO" : "HAPANA"}</strong></p>}
+              {typeof log.reportData.accountBlocked === "boolean" && <p>Akaunti imezuiwa: <strong>{log.reportData.accountBlocked ? "NDIYO" : "HAPANA"}</strong></p>}
+              {log.reportData.requestStatus && <p>Hali ya ombi: <strong>{log.reportData.requestStatus}</strong></p>}
+              {log.reportData.submittedAt && <p>Muda wa kutuma ombi: <strong>{formatDate(log.reportData.submittedAt)}</strong></p>}
+              {log.reportData.agentProcessedAt && <p>Muda wa Agent kuchakata: <strong>{formatDate(log.reportData.agentProcessedAt)}</strong></p>}
+              {log.reportData.requiredAdminAction && <p className="mt-2 border-t border-cyan-900 pt-2">Hatua inayohitajika: <strong>{log.reportData.requiredAdminAction}</strong></p>}
             </div>}
             {log.details && Object.keys(log.details).length > 0 && <div className="mt-2 rounded-lg bg-black/30 p-2 text-xs text-zinc-300">
               <p className="mb-1 font-semibold text-zinc-200">Maelezo ya kitendo</p>
