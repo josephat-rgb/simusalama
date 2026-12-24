@@ -86,7 +86,7 @@ async function sendCode(req, res, adminApp, user) {
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      await ref.delete().catch(() => {});
+      await ref.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
       console.error("EmailJS verification send failed:", response.status, detail.slice(0, 300));
       return send(res, 502, { success: false, error: "Tumeshindwa kutuma code kwenye email. Jaribu tena baada ya muda." });
     }
@@ -121,7 +121,7 @@ async function verifyCode(res, adminApp, user, inputCode) {
   const expected = Buffer.from(String(data.codeHash || ""), "hex");
   const actual = Buffer.from(codeDigest(user.uid, inputCode), "hex");
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    await ref.update({ attempts: adminApp.firestore.FieldValue.increment(1) });
+    await ref.update({ attempts: Number(data.attempts || 0) + 1 });
     return send(res, 400, { success: false, error: "Code si sahihi. Hakikisha umeandika tarakimu zote." });
   }
 
