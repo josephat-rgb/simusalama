@@ -101,6 +101,10 @@ export default function Login() {
     setError("");
     try {
       const userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        if (!userCred.user.emailVerified) {
+          window.location.href = "/verify-email";
+          return;
+        }
         const snap = await getDoc(doc(db, "users", userCred.user.uid));
         if (snap.exists() && snap.data().blocked) {
           await auth.signOut();

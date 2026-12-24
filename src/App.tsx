@@ -6,6 +6,7 @@ import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Home = lazy(() => import("./pages/Home"));
 const CheckIMEI = lazy(() => import("./pages/CheckIMEI"));
 const ReportLostPhone = lazy(() => import("./pages/ReportLostPhone"));
@@ -68,8 +69,9 @@ export default function App() {
   if (path === "/command-center/api") return <Suspense fallback={<PageLoading />}><AdminApiSettings /></Suspense>;
   if (path === "/command-center/payments") return <Suspense fallback={<PageLoading />}><AdminApprovePayments /></Suspense>;
 
+  if (path === "/verify-email") return user ? <Suspense fallback={<PageLoading />}><VerifyEmail /></Suspense> : <Suspense fallback={<PageLoading />}><Login /></Suspense>;
   if (path === "/login") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Login /></Suspense>;
-  if (path === "/register") return user ? withHeartbeat(<Dashboard />) : <Suspense fallback={<PageLoading />}><Register /></Suspense>;
+  if (path === "/register") return <Suspense fallback={<PageLoading />}><Register /></Suspense>;
   if (!user) return <Suspense fallback={<PageLoading />}><Login /></Suspense>;
   if (path === "/dashboard") return withHeartbeat(<Dashboard />);
   if (path === "/profile") return withHeartbeat(<Profile />);
