@@ -96,13 +96,17 @@ async function sendCode(req, res, adminApp, user) {
   let reserved = false;
   const releaseReservation = async () => {
     if (!reserved) return;
-    await codeRef.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
     await db.runTransaction(async (tx) => {
-      const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
+      const [emailSnap, uidSnap, codeSnap] = await Promise.all([
+        tx.get(emailRateRef), tx.get(uidRateRef), tx.get(codeRef),
+      ]);
       for (const [ref, snap] of [[emailRateRef, emailSnap], [uidRateRef, uidSnap]]) {
         if (snap.exists && snap.data()?.pendingAttemptId === attemptId) {
           tx.set(ref, { pendingAttemptId: null, pendingAt: 0, updatedAt: Date.now() }, { merge: true });
         }
+      }
+      if (codeSnap.exists && codeSnap.data()?.sendAttemptId === attemptId) {
+        tx.set(codeRef, { codeHash: null, expiresAt: 0 }, { merge: true });
       }
     }).catch((error) => console.error("OTP reservation rollback failed:", error?.code || "unknown"));
   };
@@ -149,6 +153,7 @@ async function sendCode(req, res, adminApp, user) {
       expiresAt: now + CODE_TTL_MS,
       attempts: 0,
       email: normalizedEmail,
+      sendAttemptId: attemptId,
     });
 
     const message = "Code yako ya uthibitisho wa SimuSalama ni: " + code +
