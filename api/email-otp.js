@@ -93,7 +93,9 @@ async function sendCode(req, res, adminApp, user) {
       : `Umefikia kikomo cha code 8 ndani ya saa 24. Jaribu tena baada ya dakika ${minutes}.`;
   };
   let delivered = false;
+  let reserved = false;
   const releaseReservation = async () => {
+    if (!reserved) return;
     await codeRef.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
     await db.runTransaction(async (tx) => {
       const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
@@ -138,6 +140,7 @@ async function sendCode(req, res, adminApp, user) {
         }, { merge: true });
       }
     });
+    reserved = true;
 
     // Save the one-time code before delivery; failed delivery clears it and releases
     // the reservation so a failed EmailJS request does not consume a daily send.
@@ -192,7 +195,7 @@ async function sendCode(req, res, adminApp, user) {
     });
     return send(res, 200, { success: true, message: "Code imetumwa. Angalia Inbox na Spam/Junk. Code inaisha baada ya dakika 5." });
   } catch (error) {
-    if (!delivered) await releaseReservation();
+    if (!delivered && reserved) await releaseReservation();
     if (error.statusCode) return send(res, error.statusCode, { success: false, error: error.message });
     console.error("OTP send failed:", error?.code || "unknown", String(error?.message || "").slice(0, 200));
     if (delivered) {
