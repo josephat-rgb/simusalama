@@ -366,7 +366,44 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     id: document.name.split("/").pop(),
     ...decodeFields(document.fields || {}),
   }));
-  const stats = { scanned: records.length, queued: candidates.length, approved: 0, held: 0, paymentReviews: 0 };
+  const stats = { scanned: records.length, queued: candidates.length, approved: 0, held: 0, paymentReviews: 0, phoneRegistrationsApproved: 0 };
+
+  // Phone registration is a separate permission from live tracking. Iris may
+  // approve the registration record without silently enabling GPS tracking.
+  for (const phone of registeredPhones.filter((item) =>
+    String(item.status || "").toLowerCase() === "registered" &&
+    item.registrationStatus !== "approved"
+  ).slice(0, 100)) {
+    const ownerId = String(phone.userId || phone.ownerId || "").trim();
+    if (!ownerId || !/^\\d{15}$/.test(String(phone.imei || "").replace(/\\D/g, ""))) continue;
+    const ownerDoc = await firestoreRequest(projectId, token, `users/${encodeURIComponent(ownerId)}`);
+    const owner = ownerDoc ? decodeFields(ownerDoc.fields || {}) : null;
+    let ownerAuth = null;
+    try { ownerAuth = await lookupAuthUser(projectId, token, ownerId); } catch { /* hold silently; next run can retry */ }
+    if (!owner || owner.blocked === true || !ownerAuth || ownerAuth.emailVerified !== true) continue;
+    const approvedAt = new Date().toISOString();
+    await writeDocument(projectId, token, `phones/${encodeURIComponent(phone.id)}`, {
+      registrationStatus: "approved",
+      registrationApprovedAt: approvedAt,
+      registrationApprovedBy: "iris-agent-policy",
+      registrationAccess: "active",
+      updatedAt: approvedAt,
+    });
+    await writeDocument(projectId, token, `notifications/iris_phone_registration_${encodeURIComponent(phone.id)}`, {
+      userId: ownerId, ownerId,
+      title: "Usajili wa simu umeidhinishwa na Iris",
+      message: "Iris Agent imeidhinisha usajili wa kifaa. Ruhusa ya live location/tracking ni tofauti na usajili na itawashwa kupitia ombi lake.",
+      type: "device_registration", source: "system", sender: "SimuSalama Iris Agent",
+      read: false, createdAt: approvedAt,
+    });
+    await addLog(projectId, token, phone.id, "phone_registration_approved",
+      "Usajili wa simu umeidhinishwa baada ya kuthibitisha akaunti, IMEI na hali ya akaunti.", "success", {
+        runId, category: "permission", subjectType: "phone", subjectId: phone.id, userId: ownerId,
+        details: { decision: "approved", permission: "device_registration", imeiLast4: String(phone.imei).replace(/\\D/g, "").slice(-4) },
+        reportData: { accountEmail: ownerAuth.email || phone.userEmail || null, requestStatus: "approved", agentProcessedAt: approvedAt, requiredAdminAction: "Hakuna; usajili wa simu umeidhinishwa. Tracking inahitaji ombi tofauti." },
+      });
+    stats.phoneRegistrationsApproved += 1;
+  }
 
   for (const record of candidates) {
     const requestId = record.id;
