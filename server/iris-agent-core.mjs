@@ -155,7 +155,8 @@ async function addLog(projectId, token, requestId, action, reason, outcome, cont
   const now = new Date().toISOString();
   const runId = context.runId || "unassigned";
   const subjectId = context.subjectId || requestId;
-  const logId = `event_${encodeURIComponent(runId)}_${encodeURIComponent(action)}_${encodeURIComponent(subjectId)}`;
+  const dedupeKey = context.details?.reasonCode || outcome;
+  const logId = `event_${encodeURIComponent(action)}_${encodeURIComponent(subjectId)}_${encodeURIComponent(dedupeKey)}`;
   await writeDocument(projectId, token, `irisAgentLogs/${logId}`, {
     requestId, runId, action,
     category: context.category || "protection_request",
@@ -354,7 +355,16 @@ export const handler = async (event, context) => {
     const token = await getAccessToken(serviceAccount);
     projectIdForFailureLog = projectId;
     tokenForFailureLog = token;
-    const alertDelivery = await processPendingSecurityAlerts(projectId, token, runId);
+    // Alert email delivery is an independent queue. A delivery/configuration
+    // failure must never prevent the Agent from reviewing protection requests.
+    let alertDelivery = { scanned: 0, queued: 0, sent: 0, failed: 0, skipped: 0 };
+    try {
+      alertDelivery = await processPendingSecurityAlerts(projectId, token, runId);
+    } catch (alertError) {
+      alertDelivery.failed = 1;
+      alertDelivery.error = alertError instanceof Error ? alertError.message.slice(0, 500) : "Alert delivery processing failed.";
+      console.error("Iris alert delivery queue failed independently:", alertDelivery.error);
+    }
     const documents = await listProtectionRequests(projectId, token);
     const requests = documents.map((document) => ({
       id: document.name.split("/").pop(),
