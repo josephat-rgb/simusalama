@@ -393,8 +393,8 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     await writeDocument(projectId, token, `notifications/iris_phone_registration_${encodeURIComponent(phone.id)}`, {
       userId: ownerId, ownerId,
       title: "Usajili wa simu umeidhinishwa na Iris",
-      message: "Iris Agent imeidhinisha usajili wa kifaa. Ruhusa ya live location/tracking ni tofauti na usajili na itawashwa kupitia ombi lake.",
-      type: "device_registration", source: "system", sender: "SimuSalama Iris Agent",
+      message: "Mfumo wa SimuSalama umeidhinisha usajili wa kifaa. Ruhusa ya live location/tracking ni tofauti na usajili na itawashwa kupitia ombi lake.",
+      type: "device_registration", source: "system", sender: "SimuSalama System",
       read: false, createdAt: approvedAt,
     });
     await addLog(projectId, token, phone.id, "phone_registration_approved",
@@ -525,9 +525,9 @@ async function processPendingTrackingRequests(projectId, token, runId) {
 
     await writeDocument(projectId, token, `notifications/iris_tracking_${encodeURIComponent(requestId)}`, {
       userId, ownerId: userId,
-      title: "Tracking imeidhinishwa na Iris Agent",
-      message: "Iris Agent imeidhinisha tracking baada ya kuthibitisha mmiliki, kifaa na malipo/ruhusa. GPS itatumwa tu kifaa kikiwa online na ruhusa ya location ipo.",
-      type: "tracking", source: "system", sender: "SimuSalama Iris Agent",
+      title: "Ruhusa ya ufuatiliaji imeidhinishwa",
+      message: "SimuSalama Security Center imeidhinisha ruhusa ya ufuatiliaji baada ya kuthibitisha mmiliki, kifaa na malipo/ruhusa. GPS itatumwa tu kifaa kikiwa online na ruhusa ya location ipo.",
+      type: "tracking", source: "system", sender: "SimuSalama Security Center",
       read: false, createdAt: now,
     });
     await addLog(projectId, token, requestId, "tracking_request_approved",
@@ -755,10 +755,10 @@ export const handler = async (event, context) => {
           userId,
           ownerId: userId,
           title: "Ombi la Ulinzi limeidhinishwa",
-          message: "Iris Agent imeidhinisha ombi lako kwa kufuata sera za uthibitishaji wa SimuSalama.",
+          message: "SimuSalama Security Center imeidhinisha ombi lako la ulinzi baada ya kukamilisha ukaguzi wa usalama.",
           type: "protection",
           source: "system",
-          sender: "SimuSalama Iris Agent",
+          sender: "SimuSalama Security Center",
           read: false,
           createdAt: new Date().toISOString(),
         },
