@@ -30,4 +30,4 @@ jobs:
           curl --fail-with-body --silent --show-error --max-time 45 \
             --retry 2 --retry-delay 5 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
-            "https://simusalama-jacobsilondwa10-6282.vercel.app/api/iris-agent"
+            "https://simusalama-beta.vercel.app/api/iris-agent"
