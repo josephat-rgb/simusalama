@@ -14,6 +14,10 @@ type AgentLog = {
   alertsScanned?: number;
   alertsQueued?: number;
   alertsSkipped?: number;
+  trackingScanned?: number;
+  trackingApproved?: number;
+  trackingHeld?: number;
+  paymentReviews?: number;
   runId?: string;
   requestId?: string;
   category?: string;
@@ -33,7 +37,7 @@ type AgentReport = {
   automatic?: boolean;
   schedule?: string;
   latestRun?: AgentLog | null;
-  totals?: { reports?: number; successful?: number; heldByPolicy?: number };
+  totals?: { reports?: number; successful?: number; heldByPolicy?: number; trackingApprovals?: number; trackingHeld?: number; paymentReviews?: number; alertFailures?: number };
   logs?: AgentLog[];
   error?: string;
 };
@@ -84,7 +88,7 @@ export default function IrisAgent() {
     <section className="mt-4 max-w-3xl space-y-4 rounded-2xl border border-cyan-700 bg-zinc-950 p-4 text-white">
       <div>
         <h2 className="text-xl font-bold">🤖 Iris Agent • Automatic Backend Security</h2>
-        <p className="mt-1 text-sm text-zinc-400">Iris Agent huendesha kazi zake automatically kupitia Vercel Cron. Admin haitoi ruhusa ya kuanza kazi; Admin anaweza kuomba na kusoma ripoti tu.</p>
+        <p className="mt-1 text-sm text-zinc-400">Iris Agent huendesha kazi zake automatically: inaweza kuidhinisha Ulinzi na Tracking kwa kufuata sera, huku malipo yakibaki kwa uthibitisho wa Admin. Admin anaweza kusoma maamuzi na sababu zote.</p>
       </div>
       <div className="rounded-xl border border-cyan-900 bg-zinc-900 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -99,6 +103,9 @@ export default function IrisAgent() {
           <p>Yaliyochunguzwa: <strong>{latest.scanned ?? 0}</strong></p>
           <p>Yaliyoidhinishwa: <strong>{latest.approved ?? 0}</strong></p>
           <p>Yaliyosimamishwa: <strong>{latest.held ?? 0}</strong></p>
+          <p>Tracking imeidhinishwa: <strong className="text-emerald-300">{latest.trackingApproved ?? 0}</strong></p>
+          <p>Tracking imesimamishwa: <strong>{latest.trackingHeld ?? 0}</strong></p>
+          <p>Malipo yanahitaji Admin: <strong>{latest.paymentReviews ?? 0}</strong></p>
           <p>Muda: <strong>{typeof latest.durationMs === "number" ? Math.round(latest.durationMs / 1000) + " sek." : "—"}</strong></p>
           <p>Alerts zilizotumwa: <strong className="text-emerald-300">{latest.alertsSent ?? 0}</strong></p>
           <p>Alerts zilizoshindwa: <strong className="text-red-300">{latest.alertsFailed ?? 0}</strong></p>
@@ -128,6 +135,9 @@ export default function IrisAgent() {
               security_alert_email_sent: "EmailJS imekubali kutuma tahadhari",
               security_alert_email_failed: "Utumaji wa tahadhari umeshindwa",
               security_alert_skipped: "Tahadhari imerukwa",
+              tracking_request_approved: "Ruhusa ya tracking imeidhinishwa",
+              tracking_review_required: "Ombi la tracking limesimamishwa",
+              payment_verification_required: "Malipo yanasubiri uthibitisho wa Admin",
             } as Record<string, string>)[log.action || ""] || log.action || "Agent activity"}</span>
               <span className={log.outcome === "success" ? "text-xs text-emerald-300" : "text-xs text-amber-300"}>{log.outcome || "unknown"}</span>
             </div>
@@ -161,7 +171,7 @@ export default function IrisAgent() {
         </div>
       </div>}
       {!loading && !error && logs.length === 0 && <p className="rounded-lg border border-amber-900 bg-amber-950/40 p-3 text-sm text-amber-200">Bado hakuna ripoti iliyorekodiwa. Thibitisha Vercel Cron na CRON_SECRET; Agent itajaza ripoti baada ya execution ya kwanza.</p>}
-      <p className="text-xs text-zinc-500">Admin anaweza kuomba report pekee. Kazi za Agent zinaendeshwa na ratiba ya backend na matokeo yake yanaandikwa kwenye Iris Agent logs.</p>
+      <p className="text-xs text-zinc-500">Iris inaweza kuidhinisha maombi ya Ulinzi na Tracking tu yakitimiza masharti ya usalama. Haithibitishi wala kuidhinisha miamala ya fedha; malipo yanabaki kwa Admin.</p>
     </section>
   );
 }
