@@ -385,16 +385,29 @@ export default function AdminCommandCenter() {
   // UKWELI: Baada ya Kubali, tunaandika protectedAccounts status=active - ndiyo injini ya auto (autoProtection.ts) inayoicheki kwenye Login.
   // Kama hakuna hii, auto haitafanya kazi - ndiyo maana hii ni muhimu, sio mapambo.
   const approveProtectionRequest = async (req: any) => {
+    const emailsToProtect = [...new Set(
+      (Array.isArray(req.emailsToProtect) && req.emailsToProtect.length
+        ? req.emailsToProtect
+        : [req.emailKulindwa || req.email || ""])
+        .map((value: unknown) => String(value).trim().toLowerCase())
+        .filter(Boolean)
+    )];
+    const emergencyEmail = String(req.emailDharura || req.emergencyEmail || "").trim().toLowerCase();
     await updateDoc(doc(db, "protectionRequests", req.id), { status: "approved", approvedAt: serverTimestamp(), approvedBy: ADMIN_EMAIL, updatedAt: serverTimestamp() });
-    await addDoc(collection(db, "protectedAccounts"), {
+    // Stable request ID prevents duplicate active protection records on repeated approval clicks.
+    await setDoc(doc(db, "protectedAccounts", req.id), {
       userId: req.userId,
-      emailKulindwa: req.emailKulindwa || req.email || req.emailsToProtect?.join(", ") || "",
-      emailsToProtect: req.emailsToProtect || (req.emailKulindwa ? [req.emailKulindwa] : []),
+      userName: req.userName || "",
+      userEmail: String(req.userEmail || "").trim().toLowerCase(),
+      emailKulindwa: emailsToProtect[0] || "",
+      emailsToProtect,
       nambaKulindwa: req.nambaKulindwa || "",
-      emailDharura: req.emailDharura || req.emergencyEmail || "",
+      emailDharura: emergencyEmail,
+      emergencyEmail,
       status: "active",
       sourceRequestId: req.id,
       createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
     // Notification hii tu ndiyo Msimamizi anaituma - ya kumwambia user "Umekubaliwa, sasa Mfumo unafanya kazi". Sio Alert ya usalama.
     await addDoc(collection(db, "notifications"), {
