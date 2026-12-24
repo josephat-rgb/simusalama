@@ -637,7 +637,6 @@ export const handler = async (event, context) => {
         !user.blocked &&
         verified &&
         validEmail(protectedEmail) &&
-        protectedEmail === accountEmail &&
         validEmail(emergencyEmail) &&
         PHONE_RE.test(phone)
       );
@@ -650,8 +649,8 @@ export const handler = async (event, context) => {
             ? "Akaunti imezuiwa."
             : !verified
               ? "Email ya akaunti haijathibitishwa kupitia Firebase Authentication."
-              : !validEmail(protectedEmail) || protectedEmail !== accountEmail
-                ? "Email inayotakiwa kulindwa haijalingana na email iliyothibitishwa ya akaunti."
+              : !validEmail(protectedEmail)
+                ? "Email inayotakiwa kulindwa haijakamilika au si sahihi."
                 : !validEmail(emergencyEmail)
                   ? "Emergency email haijakamilika au si sahihi."
                   : "Namba ya simu haijakamilika au si sahihi.";
@@ -670,8 +669,8 @@ export const handler = async (event, context) => {
             agentProcessedAt: new Date().toISOString(),
             requiredAdminAction: !verified
               ? "Mtumiaji athibitishe email ya akaunti kupitia Firebase Authentication kisha ombi likaguliwe tena."
-              : !validEmail(protectedEmail) || protectedEmail !== accountEmail
-                ? "Admin athibitishe kuwa email iliyosajiliwa kulindwa inalingana na email ya akaunti iliyothibitishwa."
+              : !validEmail(protectedEmail)
+                ? "Admin athibitishe kuwa email ya kulindwa imeandikwa kwa usahihi kwenye ombi."
                 : !validEmail(emergencyEmail)
                   ? "Admin aombe email ya dharura iliyo sahihi."
                   : "Admin akague namba ya simu iliyosajiliwa.",
