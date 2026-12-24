@@ -110,11 +110,11 @@ async function verifyCode(res, adminApp, user, inputCode) {
   if (!snap.exists) return send(res, 400, { success: false, error: "Code haipo au tayari imetumika. Omba code mpya." });
   const data = snap.data();
   if (Number(data.expiresAt) < Date.now()) {
-    await ref.delete();
+    await ref.set({ codeHash: null, expiresAt: 0 }, { merge: true });
     return send(res, 400, { success: false, error: "Code imeisha muda. Omba code mpya." });
   }
   if (Number(data.attempts || 0) >= MAX_ATTEMPTS) {
-    await ref.delete();
+    await ref.set({ codeHash: null, expiresAt: 0 }, { merge: true });
     return send(res, 429, { success: false, error: "Majaribio yamezidi. Omba code mpya." });
   }
 
@@ -126,6 +126,7 @@ async function verifyCode(res, adminApp, user, inputCode) {
   }
 
   await adminApp.auth().updateUser(user.uid, { emailVerified: true });
+  await db.collection("users").doc(user.uid).set({ emailVerified: true, emailVerifiedAt: new Date().toISOString() }, { merge: true });
   await ref.delete();
   return send(res, 200, { success: true, verified: true, message: "Email imethibitishwa kikamilifu." });
 }
