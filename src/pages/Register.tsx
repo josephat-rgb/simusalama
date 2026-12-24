@@ -65,6 +65,27 @@ export default function Register() {
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
 
           {error && <p className="text-red-600 text-sm text-center mb-3">{error}</p>}
+          {error.startsWith("Akaunti imetengenezwa") && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={async () => {
+                if (!auth.currentUser) return;
+                setLoading(true);
+                try {
+                  await sendEmailVerification(auth.currentUser);
+                  setError("Verification email imetumwa sasa. Angalia Inbox au Spam.");
+                } catch (e: any) {
+                  setError("Bado haijatumwa: " + (e?.code || e?.message || "unknown"));
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="w-full mb-3 bg-amber-600 text-white font-bold py-3 rounded-xl"
+            >
+              {loading ? "Inatuma..." : "Tuma tena verification email"}
+            </button>
+          )}
 
           <button type="button" onClick={handleRegister} disabled={loading} className="w-full bg-blue-700 text-white font-bold py-4 rounded-xl">
             {loading ? "Inasajili..." : "Jisajili"}
