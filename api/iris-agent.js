@@ -46,6 +46,7 @@ async function getAgentReport(res) {
         failedActions: recent.filter((item) => item.outcome === "error").length,
         permissionDecisions: recent.filter((item) => item.category === "permission").length,
         trackingApprovals: recent.filter((item) => item.action === "tracking_request_approved").length,
+        phoneRegistrationsApproved: recent.filter((item) => item.action === "phone_registration_approved").length,
         trackingHeld: recent.filter((item) => item.action === "tracking_review_required").length,
         paymentReviews: recent.filter((item) => item.action === "payment_verification_required").length,
         alertFailures: recent.filter((item) => item.action === "security_alert_email_failed").length,
