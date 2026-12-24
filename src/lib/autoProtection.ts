@@ -53,7 +53,7 @@ export async function runAutoProtectionCheck(
   // Emergency contact must be explicitly registered in the protected account.
   // Never silently send security alerts to the ordinary account email.
   const emergencyEmail = String(protection.emailDharura || protection.emergencyEmail || "").trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emergencyEmail)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emergencyEmail)) {
     return { protected: false, reason: "no_emergency_email" };
   }
 
