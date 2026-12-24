@@ -1,12 +1,7 @@
 // src/lib/sendAlert.ts - MFUMO MMOJA KAMILI: Ndani + Nje + Admin + Kikomo
-import emailjs from "@emailjs/browser";
 import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { getVerifiedUserPlan } from "./userPlan";
-
-const EMAILJS_SERVICE = "service_b9hqnt4";
-const EMAILJS_TEMPLATE = "template_jqn8uhe";
-const EMAILJS_PUBLIC_KEY = "BaCQoze6b1hqXdAM1";
 
 // Hii ndiyo kuu - itumie kila mahali badala ya notifySecurityEvent ya zamani
 export async function sendRealAlert(data: {
@@ -71,7 +66,7 @@ export async function sendRealAlert(data: {
 
   // 4. NDANI - Andika kwenye alerts (historia ya user)
   try {
-    await addDoc(collection(db, "alerts"), { ...base, type: data.type || "protection" });
+    await addDoc(collection(db, "alerts"), { ...base, type: data.type || "protection", source: "system", signalOrigin: "browser_app", emailDeliveryStatus: toEmail ? "pending" : "skipped", emailDeliveryAttempts: 0 });
   } catch (e) { console.log("Alerts ndani imeshindikana", e); }
 
   // 5. NDANI - Andika kwenye notifications ya user
@@ -90,22 +85,8 @@ export async function sendRealAlert(data: {
     });
   } catch (e) { console.log("Admin copy imeshindikana", e); }
 
-  // 7. NJE - Tuma Email HALISI kupitia EmailJS
-  let emailStatus = "skipped";
-  if (toEmail) {
-    try {
-      await emailjs.send(
-        EMAILJS_SERVICE,
-        EMAILJS_TEMPLATE,
-        { to_email: toEmail, title: data.title, message: personalizedMessage, name: userName || "Mtumiaji" },
-        EMAILJS_PUBLIC_KEY
-      );
-      emailStatus = "sent";
-    } catch (e) {
-      console.log("EmailJS imeshindikana", e);
-      emailStatus = "failed";
-    }
-  }
+  // 7. NJE - Email hupelekwa na Iris Agent backend queue ili kuwe na retry na audit trail.
+  const emailStatus = toEmail ? "queued" : "skipped";
 
   // 8. NJE - Gmail Token (ConnectGmail) - iko tayari kwa hatua inayofuata
   // Kama user kaunganisha Gmail, token iko kwenye localStorage: gmail_token
