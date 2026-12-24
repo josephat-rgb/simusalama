@@ -92,6 +92,18 @@ async function sendCode(req, res, adminApp, user) {
       ? `Umefikia kikomo cha code 8 ndani ya saa 24. Jaribu tena baada ya saa ${hours} na dakika ${remainder}.`
       : `Umefikia kikomo cha code 8 ndani ya saa 24. Jaribu tena baada ya dakika ${minutes}.`;
   };
+  let delivered = false;
+  const releaseReservation = async () => {
+    await codeRef.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
+    await db.runTransaction(async (tx) => {
+      const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
+      for (const [ref, snap] of [[emailRateRef, emailSnap], [uidRateRef, uidSnap]]) {
+        if (snap.exists && snap.data()?.pendingAttemptId === attemptId) {
+          tx.set(ref, { pendingAttemptId: null, pendingAt: 0, updatedAt: Date.now() }, { merge: true });
+        }
+      }
+    }).catch((error) => console.error("OTP reservation rollback failed:", error?.code || "unknown"));
+  };
 
   try {
     // Reserve a send against BOTH the Firebase UID and normalized email.
@@ -156,19 +168,12 @@ async function sendCode(req, res, adminApp, user) {
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      await codeRef.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
-      await db.runTransaction(async (tx) => {
-        const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
-        for (const [ref, snap] of [[emailRateRef, emailSnap], [uidRateRef, uidSnap]]) {
-          if (snap.exists && snap.data()?.pendingAttemptId === attemptId) {
-            tx.set(ref, { pendingAttemptId: null, pendingAt: 0, updatedAt: Date.now() }, { merge: true });
-          }
-        }
-      }).catch((error) => console.error("OTP reservation rollback failed:", error?.code || "unknown"));
+      await releaseReservation();
       console.error("EmailJS verification send failed:", response.status, detail.slice(0, 300));
       return send(res, 502, { success: false, error: "Tumeshindwa kutuma code. Jaribio halijahesabiwa; jaribu tena baada ya muda mfupi." });
     }
 
+    delivered = true;
     // Count only successful deliveries, independently for this UID and this email.
     await db.runTransaction(async (tx) => {
       const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
@@ -187,9 +192,13 @@ async function sendCode(req, res, adminApp, user) {
     });
     return send(res, 200, { success: true, message: "Code imetumwa. Angalia Inbox na Spam/Junk. Code inaisha baada ya dakika 5." });
   } catch (error) {
+    if (!delivered) await releaseReservation();
     if (error.statusCode) return send(res, error.statusCode, { success: false, error: error.message });
-    console.error("OTP send failed:", error);
-    return send(res, 503, { success: false, error: "Huduma ya kutuma code haipatikani kwa sasa." });
+    console.error("OTP send failed:", error?.code || "unknown", String(error?.message || "").slice(0, 200));
+    if (delivered) {
+      return send(res, 200, { success: true, message: "Code imetumwa. Angalia Inbox na Spam/Junk. Code inaisha baada ya dakika 5." });
+    }
+    return send(res, 503, { success: false, error: "Huduma ya kutuma code haipatikani kwa sasa. Jaribio halijahesabiwa." });
   }
 }
 
