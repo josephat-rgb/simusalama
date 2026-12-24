@@ -250,6 +250,9 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
   const templateId = process.env.EMAILJS_TEMPLATE_ID || "template_jqn8uhe";
   const publicKey = process.env.EMAILJS_PUBLIC_KEY || "";
   const privateKey = process.env.EMAILJS_PRIVATE_KEY || "";
+  if (candidates.length && (!publicKey || !privateKey)) {
+    throw new Error("EmailJS server credentials are incomplete: set EMAILJS_PUBLIC_KEY and EMAILJS_PRIVATE_KEY in Vercel.");
+  }
 
   for (const alert of candidates) {
     const email = String(alert.toEmail || "").trim();
@@ -733,7 +736,12 @@ export const handler = async (event, context) => {
       alertsSent: alertDelivery.sent, alertsFailed: alertDelivery.failed, alertsSkipped: alertDelivery.skipped,
       trackingScanned: trackingReview.scanned, trackingApproved: trackingReview.approved,
       trackingHeld: trackingReview.held, paymentReviews: trackingReview.paymentReviews,
-    }, { runId, startedAt: runStartedAt });
+    }, {
+      runId,
+      startedAt: runStartedAt,
+      outcome: alertDelivery.failed > 0 || trackingReview.error ? "partial" : "success",
+      reason: `Uendeshaji umekamilika: protection approved=${approved}, held=${held}; tracking approved=${trackingReview.approved}, held=${trackingReview.held}; alerts sent=${alertDelivery.sent}, failed=${alertDelivery.failed}.`,
+    });
     console.log(`Iris Agent completed: protectionApproved=${approved}, protectionHeld=${held}, trackingApproved=${trackingReview.approved}, trackingHeld=${trackingReview.held}, paymentReviews=${trackingReview.paymentReviews}, alertsScanned=${alertDelivery.scanned}, alertsQueued=${alertDelivery.queued}, alertsSent=${alertDelivery.sent}, alertsFailed=${alertDelivery.failed}, alertsSkipped=${alertDelivery.skipped}`);
     return jsonResponse(200, {
       success: true,
