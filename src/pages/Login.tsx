@@ -117,7 +117,7 @@ export default function Login() {
         window.location.href = "/dashboard";
       }
     } catch (err: any) {
-      if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(err?.code)) {
+      if (["auth/invalid-credential", "auth/invalid-login-credentials", "auth/wrong-password", "auth/user-not-found"].includes(err?.code)) {
         await reportFailedLoginAttempt(email);
       }
       if (err.code === "auth/email-already-in-use") setError("Hii Email imeshajisajili. Bonyeza Ingia badala yake.");
