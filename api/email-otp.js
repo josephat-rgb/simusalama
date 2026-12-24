@@ -4,6 +4,7 @@ import { getAdminApp } from "../server/iris-backend.mjs";
 const SERVICE_ID = process.env.EMAILJS_SERVICE_ID || "service_b9hqnt4";
 const TEMPLATE_ID = process.env.EMAILJS_VERIFICATION_TEMPLATE_ID || "template_jqn8uhe";
 const PUBLIC_KEY = process.env.EMAILJS_PUBLIC_KEY || "BaCQoze6b1hqXdAM1";
+const PRIVATE_KEY = process.env.EMAILJS_PRIVATE_KEY;
 const CODE_TTL_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_SENDS_PER_DAY = 8;
@@ -38,6 +39,10 @@ async function authenticate(req, adminApp) {
 
 async function sendCode(req, res, adminApp, user) {
   if (user.emailVerified) return send(res, 200, { success: true, alreadyVerified: true });
+  if (!PRIVATE_KEY) {
+    console.error("EMAILJS_PRIVATE_KEY is not configured for the Preview environment.");
+    return send(res, 503, { success: false, error: "Huduma ya kutuma code haijakamilisha mipangilio. Tafadhali jaribu tena baadaye." });
+  }
   const db = adminApp.firestore();
   const ref = db.collection("emailVerificationCodes").doc(user.uid);
   const now = Date.now();
@@ -76,6 +81,7 @@ async function sendCode(req, res, adminApp, user) {
         service_id: SERVICE_ID,
         template_id: TEMPLATE_ID,
         user_id: PUBLIC_KEY,
+        accessToken: PRIVATE_KEY,
         template_params: {
           to_email: user.email,
           title: "Code ya uthibitisho wa SimuSalama",
