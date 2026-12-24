@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { getAdminApp } from "../server/iris-backend.mjs";
 
 const SERVICE_ID = process.env.EMAILJS_SERVICE_ID || "service_b9hqnt4";
@@ -61,36 +61,83 @@ async function sendCode(req, res, adminApp, user) {
     return send(res, 503, { success: false, error: "Huduma ya kutuma code haijakamilisha mipangilio. Tafadhali jaribu tena baadaye." });
   }
   const db = adminApp.firestore();
-  const ref = db.collection("emailVerificationCodes").doc(user.uid);
+  const codeRef = db.collection("emailVerificationCodes").doc(user.uid);
+  const normalizedEmail = user.email.trim().toLowerCase();
+  const emailKey = createHash("sha256").update(normalizedEmail).digest("hex");
+  const emailRateRef = db.collection("emailVerificationRateLimitsByEmail").doc(emailKey);
+  const uidRateRef = db.collection("emailVerificationRateLimitsByUid").doc(user.uid);
   const now = Date.now();
+  const attemptId = randomUUID();
   const code = String(randomInt(0, 1000000)).padStart(6, "0");
   const digest = codeDigest(user.uid, code);
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const PENDING_TTL_MS = 2 * 60 * 1000;
+
+  const windowState = (data) => {
+    const start = Number(data?.windowStart || now);
+    const expired = now - start >= DAY_MS;
+    return {
+      windowStart: expired ? now : start,
+      successfulSends: expired ? 0 : Number(data?.successfulSends || 0),
+      lastSentAt: Number(data?.lastSentAt || 0),
+      pendingAt: Number(data?.pendingAt || 0),
+      pendingAttemptId: data?.pendingAttemptId || null,
+    };
+  };
+  const formatWait = (retryAt) => {
+    const minutes = Math.max(1, Math.ceil((retryAt - Date.now()) / 60000));
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return hours > 0
+      ? `Umefikia kikomo cha code 8 ndani ya saa 24. Jaribu tena baada ya saa ${hours} na dakika ${remainder}.`
+      : `Umefikia kikomo cha code 8 ndani ya saa 24. Jaribu tena baada ya dakika ${minutes}.`;
+  };
 
   try {
+    // Reserve a send against BOTH the Firebase UID and normalized email.
+    // This prevents account recreation from bypassing the email-level quota.
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      const data = snap.exists ? snap.data() : {};
-      const windowStart = Number(data?.windowStart || now);
-      const sends = now - windowStart >= 24 * 60 * 60 * 1000 ? 0 : Number(data?.sends || 0);
-      if (Number(data?.lastSentAt || 0) + RESEND_COOLDOWN_MS > now) {
-        const error = new Error("Subiri dakika moja kabla ya kuomba code nyingine."); error.statusCode = 429; throw error;
+      const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
+      const states = [
+        { ref: emailRateRef, state: windowState(emailSnap.exists ? emailSnap.data() : {}) },
+        { ref: uidRateRef, state: windowState(uidSnap.exists ? uidSnap.data() : {}) },
+      ];
+      for (const { state } of states) {
+        if (state.pendingAttemptId && state.pendingAt + PENDING_TTL_MS > now) {
+          const error = new Error("Ombi la kutuma code linaendelea. Subiri kidogo kisha jaribu tena."); error.statusCode = 429; throw error;
+        }
+        if (state.lastSentAt + RESEND_COOLDOWN_MS > now) {
+          const seconds = Math.max(1, Math.ceil((state.lastSentAt + RESEND_COOLDOWN_MS - now) / 1000));
+          const error = new Error(`Subiri sekunde ${seconds} kabla ya kuomba code nyingine.`); error.statusCode = 429; throw error;
+        }
+        if (state.successfulSends >= MAX_SENDS_PER_DAY) {
+          const error = new Error(formatWait(state.windowStart + DAY_MS)); error.statusCode = 429; throw error;
+        }
       }
-      if (sends >= MAX_SENDS_PER_DAY) {
-        const error = new Error("Umefikia kikomo cha kutuma code kwa sasa. Jaribu tena baada ya saa 24."); error.statusCode = 429; throw error;
+      for (const { ref, state } of states) {
+        tx.set(ref, {
+          windowStart: state.windowStart,
+          successfulSends: state.successfulSends,
+          lastSentAt: state.lastSentAt,
+          pendingAttemptId: attemptId,
+          pendingAt: now,
+          email: normalizedEmail,
+          updatedAt: now,
+        }, { merge: true });
       }
-      tx.set(ref, {
-        codeHash: digest,
-        expiresAt: now + CODE_TTL_MS,
-        attempts: 0,
-        lastSentAt: now,
-        sends: sends + 1,
-        windowStart: sends === 0 ? now : windowStart,
-        email: user.email.toLowerCase(),
-      });
+    });
+
+    // Save the one-time code before delivery; failed delivery clears it and releases
+    // the reservation so a failed EmailJS request does not consume a daily send.
+    await codeRef.set({
+      codeHash: digest,
+      expiresAt: now + CODE_TTL_MS,
+      attempts: 0,
+      email: normalizedEmail,
     });
 
     const message = "Code yako ya uthibitisho wa SimuSalama ni: " + code +
-      "\n\nCode hii inaisha baada ya dakika 10 na inaweza kutumika mara moja tu. Usimpe mtu mwingine.\n\n- SimuSalama";
+      "\n\nCode hii inaisha baada ya dakika 5 na inaweza kutumika mara moja tu. Usimpe mtu mwingine.\n\n- SimuSalama";
     const response = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -109,11 +156,36 @@ async function sendCode(req, res, adminApp, user) {
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      await ref.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
+      await codeRef.set({ codeHash: null, expiresAt: 0 }, { merge: true }).catch(() => {});
+      await db.runTransaction(async (tx) => {
+        const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
+        for (const [ref, snap] of [[emailRateRef, emailSnap], [uidRateRef, uidSnap]]) {
+          if (snap.exists && snap.data()?.pendingAttemptId === attemptId) {
+            tx.set(ref, { pendingAttemptId: null, pendingAt: 0, updatedAt: Date.now() }, { merge: true });
+          }
+        }
+      }).catch((error) => console.error("OTP reservation rollback failed:", error?.code || "unknown"));
       console.error("EmailJS verification send failed:", response.status, detail.slice(0, 300));
-      return send(res, 502, { success: false, error: "Tumeshindwa kutuma code kwenye email. Jaribu tena baada ya muda." });
+      return send(res, 502, { success: false, error: "Tumeshindwa kutuma code. Jaribio halijahesabiwa; jaribu tena baada ya muda mfupi." });
     }
-    return send(res, 200, { success: true, message: "Ombi la kutuma code limekubaliwa. Angalia Inbox na Spam/Junk." });
+
+    // Count only successful deliveries, independently for this UID and this email.
+    await db.runTransaction(async (tx) => {
+      const [emailSnap, uidSnap] = await Promise.all([tx.get(emailRateRef), tx.get(uidRateRef)]);
+      for (const [ref, snap] of [[emailRateRef, emailSnap], [uidRateRef, uidSnap]]) {
+        if (snap.exists && snap.data()?.pendingAttemptId === attemptId) {
+          const data = snap.data();
+          tx.set(ref, {
+            successfulSends: Number(data.successfulSends || 0) + 1,
+            lastSentAt: Date.now(),
+            pendingAttemptId: null,
+            pendingAt: 0,
+            updatedAt: Date.now(),
+          }, { merge: true });
+        }
+      }
+    });
+    return send(res, 200, { success: true, message: "Code imetumwa. Angalia Inbox na Spam/Junk. Code inaisha baada ya dakika 5." });
   } catch (error) {
     if (error.statusCode) return send(res, error.statusCode, { success: false, error: error.message });
     console.error("OTP send failed:", error);
