@@ -68,7 +68,6 @@ export async function notifySecurityEvent(
     });
   } catch (e) {
     console.log("Alerts history imeshindikana", e);
-    throw e;
   }
 
   return { sent: true, email: toEmail ? "queued" : "skipped" };
