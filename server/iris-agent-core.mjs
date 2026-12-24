@@ -445,16 +445,21 @@ async function processPendingTrackingRequests(projectId, token, runId) {
         || String(payment.imei || "").replace(/\D/g, "") === imei;
       return paymentOwner === userId && linked && ["paid", "approved"].includes(paymentStatus);
     });
+    const requestKind = String(record.requestType || record.type || record.accessType || "").toLowerCase();
+    const isFreeAccessRequest = ["free-access", "free_access", "tracking-free", "free-tracking", "live-location-free"].includes(requestKind);
     const hasAdminGrant = user.plan === "admin_granted" || user.trackingAccess === "admin_granted";
-    if (!hasPaidTracking && !hasAdminGrant) {
-      await hold("payment_not_verified", "Tracking inahitaji malipo yaliyothibitishwa au ruhusa maalumu ya Admin; Iris haithibitishi miamala ya fedha.", "Admin ahakiki muamala wa malipo kwenye rekodi ya payments au atoe ruhusa maalumu.");
+    if (!hasPaidTracking && !hasAdminGrant && !isFreeAccessRequest) {
+      await hold("payment_not_verified", "Tracking inahitaji malipo yaliyothibitishwa au ombi la ufikiaji wa bure lililosajiliwa.", "Malipo yakamilishwe au mtumiaji atume ombi rasmi la ufikiaji wa bure.");
       continue;
     }
 
     const now = new Date().toISOString();
+    const grantType = hasPaidTracking ? "paid" : hasAdminGrant ? "admin" : "free";
     const approvedFields = {
       status: "tracking",
       trackingStatus: "active",
+      trackingAccess: grantType,
+      trackingAccessStatus: "active",
       trackingApprovedAt: now,
       trackingApprovedBy: "iris-agent-policy",
       updatedAt: now,
@@ -480,9 +485,9 @@ async function processPendingTrackingRequests(projectId, token, runId) {
       read: false, createdAt: now,
     });
     await addLog(projectId, token, requestId, "tracking_request_approved",
-      "Tracking imeidhinishwa baada ya kuthibitisha mmiliki, IMEI na malipo au ruhusa ya Admin.", "success", {
+      "Tracking imeidhinishwa baada ya kuthibitisha mmiliki, IMEI na malipo, ruhusa ya Admin au ombi la bure.", "success", {
         runId, category: "permission", subjectType: "tracking_request", subjectId: requestId, userId,
-        details: { decision: "approved", permission: "tracking_activation", requestCollection: record.collection, imeiLast4: imei.slice(-4), paymentVerified: hasPaidTracking, adminGrant: hasAdminGrant },
+        details: { decision: "approved", permission: "tracking_activation", grantType, requestCollection: record.collection, imeiLast4: imei.slice(-4), paymentVerified: hasPaidTracking, adminGrant: hasAdminGrant, freeAccessRequest: isFreeAccessRequest },
         reportData: {
           userName: record.userName || user.displayName || user.name || null,
           accountEmail: authUser.email || record.userEmail || null,
