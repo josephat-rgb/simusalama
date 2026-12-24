@@ -263,7 +263,7 @@ export default async function irisChat(req, res) {
       unavailableCollections.length
         ? `Makusanyo haya hayakusomeka: ${unavailableCollections.map((item) => item.name).join(", ")}. Usibuni data yake.`
         : "Makusanyo yote yaliyotajwa yamesomeka.",
-      "Unaweza kuchambua na kupendekeza hatua. Usidai kuwa umefanya mabadiliko. Vitendo vyote lazima vipitie endpoint ya backend yenye allowlist na uthibitishaji wa Admin.",
+      "Iris Agent ya kiotomatiki imepewa mamlaka ya kuidhinisha maombi ya Ulinzi na Tracking pale tu sera za usalama zinapotimia; maamuzi hayo hufanywa na policy runner ya backend na kuandikwa kwenye audit logs. Malipo ya fedha hayaruhusiwi kuidhinishwa na AI; yanahitaji Admin kuthibitisha muamala. Chat hii ya Iris ni read-only: inaweza kuchambua, kueleza sera na kuonyesha matokeo, lakini isidai kuwa imebadilisha Firestore au kutoa ruhusa moja kwa moja.",
       "Muktadha uliosafishwa wa mfumo. totals.verifiedUsers na totals.unverifiedUsers ni hesabu za Firebase Auth; collections.protectionRequests ni muhtasari wa maombi:",
       JSON.stringify(context),
       recentConversation ? `Mazungumzo ya hivi karibuni:\n${recentConversation}` : "",
