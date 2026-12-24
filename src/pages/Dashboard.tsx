@@ -138,8 +138,20 @@ export default function Dashboard() {
     if (!user || !paywallPhone) return;
     setRequestLoading(true);
     try {
+      // Persist a first-class request so Iris can process and audit it automatically.
+      await addDoc(collection(db, "trackingRequests"), {
+        userId: user.uid,
+        ownerId: user.uid,
+        userEmail: user.email || "",
+        phoneId: paywallPhone.id,
+        imei: paywallPhone.imei || "",
+        requestType: "free-access",
+        accessType: "live-location",
+        status: "pending",
+        createdAt: serverTimestamp(),
+      });
       await notifyAdmin("Ombi la ufikiaji wa bure", `Mtumiaji ameomba ufikiaji wa bure kwa simu ${paywallPhone.brand || ""} ${paywallPhone.model || ""}.`, { ownerId: user.uid, userId: user.uid, phoneId: paywallPhone.id, requestType: "free-access" });
-      setPaywallPhone(null); alert("Ombi limepokelewa. Mfumo unahakiki - utapata taarifa mara ukihakikiwa.");
+      setPaywallPhone(null); alert("Ombi limepokelewa. Iris italikagua na kutoa ruhusa likitimiza masharti.");
     } catch (e) { setError(e instanceof Error ? e.message : "Imeshindikana."); }
     finally { setRequestLoading(false); }
   };
