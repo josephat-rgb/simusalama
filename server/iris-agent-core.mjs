@@ -183,6 +183,8 @@ async function recordRun(projectId, token, stats, run = {}) {
     alertsScanned: stats.alertsScanned || 0, alertsQueued: stats.alertsQueued || 0,
     alertsSent: stats.alertsSent || 0, alertsFailed: stats.alertsFailed || 0,
     alertsSkipped: stats.alertsSkipped || 0,
+    trackingScanned: stats.trackingScanned || 0, trackingApproved: stats.trackingApproved || 0,
+    trackingHeld: stats.trackingHeld || 0, paymentReviews: stats.paymentReviews || 0,
     createdAt: finishedAt, updatedAt: finishedAt,
   });
 }
@@ -191,7 +193,7 @@ function validEmail(value) {
   return typeof value === "string" && EMAIL_RE.test(value.trim());
 }
 
-async function listProtectionRequests(projectId, token) {
+async function listCollectionDocuments(projectId, token, collectionName) {
   const documents = [];
   let pageToken = "";
   let pages = 0;
@@ -201,7 +203,7 @@ async function listProtectionRequests(projectId, token) {
     const result = await firestoreRequest(
       projectId,
       token,
-      `protectionRequests?${query.toString()}`,
+      `${collectionName}?${query.toString()}`,
     );
     if (!result) break;
     documents.push(...(result.documents || []));
@@ -209,6 +211,10 @@ async function listProtectionRequests(projectId, token) {
     pages += 1;
   } while (pageToken && pages < 5);
   return documents;
+}
+
+async function listProtectionRequests(projectId, token) {
+  return listCollectionDocuments(projectId, token, "protectionRequests");
 }
 
 async function processPendingSecurityAlerts(projectId, token, runId) {
@@ -325,6 +331,174 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
   return stats;
 }
 
+
+async function processPendingTrackingRequests(projectId, token, runId) {
+  const [lostDocuments, trackingDocuments, paymentDocuments] = await Promise.all([
+    listCollectionDocuments(projectId, token, "lostPhones"),
+    listCollectionDocuments(projectId, token, "trackingRequests"),
+    listCollectionDocuments(projectId, token, "payments"),
+  ]);
+  const records = [
+    ...lostDocuments.map((document) => ({
+      collection: "lostPhones",
+      id: document.name.split("/").pop(),
+      ...decodeFields(document.fields || {}),
+    })),
+    ...trackingDocuments.map((document) => ({
+      collection: "trackingRequests",
+      id: document.name.split("/").pop(),
+      ...decodeFields(document.fields || {}),
+    })),
+  ];
+  const candidates = records.filter((record) =>
+    record.status === "pending" ||
+    (record.status === "lost" && record.trackingStatus === "pending")
+  ).slice(0, 100);
+  const payments = paymentDocuments.map((document) => ({
+    id: document.name.split("/").pop(),
+    ...decodeFields(document.fields || {}),
+  }));
+  const stats = { scanned: records.length, queued: candidates.length, approved: 0, held: 0, paymentReviews: 0 };
+
+  for (const record of candidates) {
+    const requestId = record.id;
+    const userId = String(record.userId || record.ownerId || "").trim();
+    const imei = String(record.imei || "").replace(/\D/g, "");
+    const phoneId = String(record.phoneId || "").trim();
+    const hold = async (reasonCode, reason, requiredAdminAction) => {
+      stats.held += 1;
+      await addLog(projectId, token, requestId, "tracking_review_required", reason, "held_for_admin", {
+        runId, category: "permission", subjectType: "tracking_request", subjectId: requestId, userId: userId || null,
+        details: { decision: "held", reasonCode, requestCollection: record.collection, imeiLast4: imei.slice(-4) || null },
+        reportData: {
+          userName: record.userName || null,
+          accountEmail: record.userEmail || null,
+          requestStatus: record.status || "pending",
+          submittedAt: record.createdAt || null,
+          agentProcessedAt: new Date().toISOString(),
+          requiredAdminAction,
+        },
+      });
+    };
+
+    if (!userId) {
+      await hold("missing_owner", "Ombi la tracking halina mmiliki aliyethibitishwa.", "Admin athibitishe mmiliki wa simu kabla ya kuidhinisha tracking.");
+      continue;
+    }
+    if (!/^\d{15}$/.test(imei)) {
+      await hold("invalid_imei", "IMEI haijakamilika au si halali.", "Admin athibitishe IMEI ya tarakimu 15 kwenye rekodi ya simu.");
+      continue;
+    }
+
+    const userDocument = await firestoreRequest(projectId, token, `users/${encodeURIComponent(userId)}`);
+    const user = userDocument ? decodeFields(userDocument.fields || {}) : null;
+    let authUser = null;
+    try {
+      authUser = await lookupAuthUser(projectId, token, userId);
+    } catch (error) {
+      await hold("auth_lookup_failed", "Firebase Authentication haikuweza kuthibitisha mmiliki; tracking haijaidhinishwa.", "Admin akague Firebase Authentication na ruhusa za service account.");
+      console.error("Iris could not verify tracking owner:", error.message);
+      continue;
+    }
+    if (!user || !authUser || authUser.emailVerified !== true || user.blocked === true) {
+      await hold("owner_not_eligible", "Akaunti ya mmiliki haipo, haijathibitishwa au imezuiwa.", "Admin athibitishe akaunti na hali ya mmiliki kabla ya kutoa ruhusa ya tracking.");
+      continue;
+    }
+
+    let phoneDocument = null;
+    let phone = null;
+    if (phoneId) {
+      phoneDocument = await firestoreRequest(projectId, token, `phones/${encodeURIComponent(phoneId)}`);
+      phone = phoneDocument ? decodeFields(phoneDocument.fields || {}) : null;
+      if (!phone || String(phone.userId || phone.ownerId || "") !== userId || String(phone.imei || "").replace(/\D/g, "") !== imei) {
+        await hold("phone_owner_mismatch", "Rekodi ya simu haijalingana na mmiliki au IMEI ya ombi.", "Admin alinganishe rekodi ya simu, IMEI na akaunti ya mmiliki.");
+        continue;
+      }
+    }
+
+    const alreadyClosed = ["found", "recovered", "blocked", "rejected"].includes(String(record.status || "").toLowerCase())
+      || ["found", "recovered", "blocked", "rejected"].includes(String(phone?.status || "").toLowerCase());
+    if (alreadyClosed) {
+      await hold("case_not_trackable", "Simu imepatikana, imezuiwa au ombi limekataliwa; tracking haijawashwa.", "Hakuna hatua ya tracking inayohitajika; Admin akague hali ya kesi.");
+      continue;
+    }
+
+    const hasPaidTracking = payments.some((payment) => {
+      const paymentOwner = String(payment.userId || payment.ownerId || "");
+      const paymentStatus = String(payment.status || "").toLowerCase();
+      const linked = String(payment.phoneId || payment.lostPhoneId || "") === (phoneId || requestId)
+        || String(payment.imei || "").replace(/\D/g, "") === imei;
+      return paymentOwner === userId && linked && ["paid", "approved"].includes(paymentStatus);
+    });
+    const hasAdminGrant = user.plan === "admin_granted" || user.trackingAccess === "admin_granted";
+    if (!hasPaidTracking && !hasAdminGrant) {
+      await hold("payment_not_verified", "Tracking inahitaji malipo yaliyothibitishwa au ruhusa maalumu ya Admin; Iris haithibitishi miamala ya fedha.", "Admin ahakiki muamala wa malipo kwenye rekodi ya payments au atoe ruhusa maalumu.");
+      continue;
+    }
+
+    const now = new Date().toISOString();
+    const approvedFields = {
+      status: "tracking",
+      trackingStatus: "active",
+      trackingApprovedAt: now,
+      trackingApprovedBy: "iris-agent-policy",
+      updatedAt: now,
+    };
+    await writeDocument(projectId, token, `${record.collection}/${encodeURIComponent(requestId)}`, approvedFields);
+    if (phoneId && phoneDocument) {
+      await writeDocument(projectId, token, `phones/${encodeURIComponent(phoneId)}`, approvedFields);
+    }
+    if (record.collection === "trackingRequests") {
+      const linkedReport = lostDocuments.map((document) => ({
+        id: document.name.split("/").pop(), ...decodeFields(document.fields || {}),
+      })).find((item) => item.id === record.lostPhoneId || item.phoneId === phoneId || String(item.imei || "").replace(/\D/g, "") === imei);
+      if (linkedReport) {
+        await writeDocument(projectId, token, `lostPhones/${encodeURIComponent(linkedReport.id)}`, approvedFields);
+      }
+    }
+
+    await writeDocument(projectId, token, `notifications/iris_tracking_${encodeURIComponent(requestId)}`, {
+      userId, ownerId: userId,
+      title: "Tracking imeidhinishwa na Iris Agent",
+      message: "Iris Agent imeidhinisha tracking baada ya kuthibitisha mmiliki, kifaa na malipo/ruhusa. GPS itatumwa tu kifaa kikiwa online na ruhusa ya location ipo.",
+      type: "tracking", source: "system", sender: "SimuSalama Iris Agent",
+      read: false, createdAt: now,
+    });
+    await addLog(projectId, token, requestId, "tracking_request_approved",
+      "Tracking imeidhinishwa baada ya kuthibitisha mmiliki, IMEI na malipo au ruhusa ya Admin.", "success", {
+        runId, category: "permission", subjectType: "tracking_request", subjectId: requestId, userId,
+        details: { decision: "approved", permission: "tracking_activation", requestCollection: record.collection, imeiLast4: imei.slice(-4), paymentVerified: hasPaidTracking, adminGrant: hasAdminGrant },
+        reportData: {
+          userName: record.userName || user.displayName || user.name || null,
+          accountEmail: authUser.email || record.userEmail || null,
+          requestStatus: "approved",
+          submittedAt: record.createdAt || null,
+          agentProcessedAt: now,
+          requiredAdminAction: "Hakuna hatua inayohitajika; tracking imewashwa. Upatikanaji wa GPS unategemea simu kuwa online na location permission.",
+        },
+      });
+    stats.approved += 1;
+  }
+
+  for (const payment of payments.filter((item) => String(item.status || "").toLowerCase() === "pending").slice(0, 100)) {
+    stats.paymentReviews += 1;
+    await addLog(projectId, token, payment.id, "payment_verification_required",
+      "Ombi la malipo linasubiri uthibitisho wa muamala; Iris haiwezi kuthibitisha kupokelewa kwa fedha.", "held_for_admin", {
+        runId, category: "payment", subjectType: "payment", subjectId: payment.id,
+        userId: payment.userId || payment.ownerId || null,
+        details: { decision: "held", reasonCode: "manual_payment_review", paymentStatus: "pending" },
+        reportData: {
+          accountEmail: payment.userEmail || null,
+          requestStatus: payment.status || "pending",
+          submittedAt: payment.createdAt || null,
+          agentProcessedAt: new Date().toISOString(),
+          requiredAdminAction: "Admin athibitishe muamala kwenye chanzo cha malipo kabla ya kubadilisha status kuwa paid.",
+        },
+      });
+  }
+  return stats;
+}
+
 export const handler = async (event, context) => {
   let projectIdForFailureLog = "";
   let tokenForFailureLog = "";
@@ -366,28 +540,19 @@ export const handler = async (event, context) => {
       alertDelivery.error = alertError instanceof Error ? alertError.message.slice(0, 500) : "Alert delivery processing failed.";
       console.error("Iris alert delivery queue failed independently:", alertDelivery.error);
     }
+    let trackingReview = { scanned: 0, queued: 0, approved: 0, held: 0, paymentReviews: 0 };
+    try {
+      trackingReview = await processPendingTrackingRequests(projectId, token, runId);
+    } catch (trackingError) {
+      trackingReview.error = trackingError instanceof Error ? trackingError.message.slice(0, 500) : "Tracking request review failed.";
+      console.error("Iris tracking request review failed independently:", trackingReview.error);
+    }
     const documents = await listProtectionRequests(projectId, token);
     const requests = documents.map((document) => ({
       id: document.name.split("/").pop(),
       ...decodeFields(document.fields || {}),
     }));
     const pending = requests.filter((request) => request.status === "pending");
-
-    if (pending.length === 0) {
-      await recordRun(projectId, token, {
-        scanned: requests.length, approved: 0, held: 0,
-        alertsScanned: alertDelivery.scanned, alertsQueued: alertDelivery.queued,
-        alertsSent: alertDelivery.sent, alertsFailed: alertDelivery.failed, alertsSkipped: alertDelivery.skipped,
-      }, { runId, startedAt: runStartedAt });
-      return jsonResponse(200, {
-        success: true,
-        message: "Automatic Iris Agent run completed; no pending protection requests.",
-        scanned: requests.length,
-        approved: 0,
-        held: 0,
-        alertDelivery,
-      });
-    }
 
     let approved = 0;
     let held = 0;
@@ -566,8 +731,10 @@ export const handler = async (event, context) => {
       scanned: requests.length, approved, held,
       alertsScanned: alertDelivery.scanned, alertsQueued: alertDelivery.queued,
       alertsSent: alertDelivery.sent, alertsFailed: alertDelivery.failed, alertsSkipped: alertDelivery.skipped,
+      trackingScanned: trackingReview.scanned, trackingApproved: trackingReview.approved,
+      trackingHeld: trackingReview.held, paymentReviews: trackingReview.paymentReviews,
     }, { runId, startedAt: runStartedAt });
-    console.log(`Iris Agent completed: approved=${approved}, held=${held}`);
+    console.log(`Iris Agent completed: protectionApproved=${approved}, protectionHeld=${held}, trackingApproved=${trackingReview.approved}, trackingHeld=${trackingReview.held}, paymentReviews=${trackingReview.paymentReviews}, alertsScanned=${alertDelivery.scanned}, alertsQueued=${alertDelivery.queued}, alertsSent=${alertDelivery.sent}, alertsFailed=${alertDelivery.failed}, alertsSkipped=${alertDelivery.skipped}`);
     return jsonResponse(200, {
       success: true,
       message: "Iris Agent run completed",
@@ -575,6 +742,7 @@ export const handler = async (event, context) => {
       pending: pending.length,
       approved,
       held,
+      trackingReview,
       alertDelivery,
     });
   } catch (error) {
