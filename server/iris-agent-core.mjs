@@ -185,6 +185,7 @@ async function recordRun(projectId, token, stats, run = {}) {
     alertsSkipped: stats.alertsSkipped || 0,
     trackingScanned: stats.trackingScanned || 0, trackingApproved: stats.trackingApproved || 0,
     trackingHeld: stats.trackingHeld || 0, paymentReviews: stats.paymentReviews || 0,
+    phoneRegistrationsApproved: stats.phoneRegistrationsApproved || 0,
     createdAt: finishedAt, updatedAt: finishedAt,
   });
 }
@@ -502,6 +503,14 @@ async function processPendingTrackingRequests(projectId, token, runId) {
       updatedAt: now,
     };
     await writeDocument(projectId, token, `${record.collection}/${encodeURIComponent(requestId)}`, approvedFields);
+    await writeDocument(projectId, token, `users/${encodeURIComponent(userId)}`, {
+      liveLocationAccess: true,
+      trackingAccess: grantType,
+      trackingAccessStatus: "active",
+      trackingAccessGrantedAt: now,
+      trackingAccessGrantedBy: "iris-agent-policy",
+      updatedAt: now,
+    });
     if (phoneId && phone) {
       await writeDocument(projectId, token, `phones/${encodeURIComponent(phoneId)}`, approvedFields);
     }
@@ -789,13 +798,14 @@ export const handler = async (event, context) => {
       alertsSent: alertDelivery.sent, alertsFailed: alertDelivery.failed, alertsSkipped: alertDelivery.skipped,
       trackingScanned: trackingReview.scanned, trackingApproved: trackingReview.approved,
       trackingHeld: trackingReview.held, paymentReviews: trackingReview.paymentReviews,
+      phoneRegistrationsApproved: trackingReview.phoneRegistrationsApproved,
     }, {
       runId,
       startedAt: runStartedAt,
       outcome: alertDelivery.failed > 0 || trackingReview.error ? "partial" : "success",
       reason: `Uendeshaji umekamilika: protection approved=${approved}, held=${held}; tracking approved=${trackingReview.approved}, held=${trackingReview.held}; alerts sent=${alertDelivery.sent}, failed=${alertDelivery.failed}.`,
     });
-    console.log(`Iris Agent completed: protectionApproved=${approved}, protectionHeld=${held}, trackingApproved=${trackingReview.approved}, trackingHeld=${trackingReview.held}, paymentReviews=${trackingReview.paymentReviews}, alertsScanned=${alertDelivery.scanned}, alertsQueued=${alertDelivery.queued}, alertsSent=${alertDelivery.sent}, alertsFailed=${alertDelivery.failed}, alertsSkipped=${alertDelivery.skipped}`);
+    console.log(`Iris Agent completed: protectionApproved=${approved}, protectionHeld=${held}, trackingApproved=${trackingReview.approved}, trackingHeld=${trackingReview.held}, paymentReviews=${trackingReview.paymentReviews}, phoneRegistrationsApproved=${trackingReview.phoneRegistrationsApproved}, alertsScanned=${alertDelivery.scanned}, alertsQueued=${alertDelivery.queued}, alertsSent=${alertDelivery.sent}, alertsFailed=${alertDelivery.failed}, alertsSkipped=${alertDelivery.skipped}`);
     return jsonResponse(200, {
       success: true,
       message: "Iris Agent run completed",
