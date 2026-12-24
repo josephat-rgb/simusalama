@@ -164,6 +164,7 @@ async function addLog(projectId, token, requestId, action, reason, outcome, cont
     subjectType: context.subjectType || "protection_request",
     subjectId, userId: context.userId || null,
     details: context.details || {},
+    reportData: context.reportData || {},
     createdAt: now, updatedAt: now,
   });
 }
@@ -400,7 +401,15 @@ export const handler = async (event, context) => {
         await addLog(
           projectId, token, requestId, "review_required",
           "Ombi halina userId halali.", "held_for_admin",
-          { runId, details: { decision: "held", reasonCode: "missing_user_id" } },
+          { runId, details: { decision: "held", reasonCode: "missing_user_id" }, reportData: {
+            userName: request.userName || request.name || null,
+            accountEmail: request.userEmail || null,
+            protectedEmail: request.emailKulindwa || request.email || request.emailsToProtect?.[0] || null,
+            requestStatus: request.status || "pending",
+            submittedAt: request.createdAt || null,
+            agentProcessedAt: new Date().toISOString(),
+            requiredAdminAction: "Kagua taarifa za ombi na uhusiano wake na akaunti ya mtumiaji.",
+          } },
         );
         continue;
       }
@@ -418,7 +427,15 @@ export const handler = async (event, context) => {
         await addLog(
           projectId, token, requestId, "review_required",
           "Firebase Authentication haikuweza kuthibitisha email ya mtumiaji; hakuna idhini iliyotolewa.",
-          "held_for_admin", { runId, userId, details: { decision: "held", reasonCode: "auth_lookup_failed" } },
+          "held_for_admin", { runId, userId, details: { decision: "held", reasonCode: "auth_lookup_failed" }, reportData: {
+            userName: request.userName || request.name || null,
+            accountEmail: request.userEmail || null,
+            protectedEmail: request.emailKulindwa || request.email || request.emailsToProtect?.[0] || null,
+            requestStatus: request.status || "pending",
+            submittedAt: request.createdAt || null,
+            agentProcessedAt: new Date().toISOString(),
+            requiredAdminAction: "Kagua Firebase Authentication na ruhusa za service account; Iris haikutoa idhini.",
+          } },
         );
         console.error("Iris Agent could not verify Firebase Auth user:", authError.message);
         continue;
@@ -460,7 +477,25 @@ export const handler = async (event, context) => {
                   : "Namba ya simu haijakamilika au si sahihi.";
         await addLog(
           projectId, token, requestId, "review_required", reason, "held_for_admin",
-          { runId, userId, details: { decision: "held", reasonCode: "policy_check_failed", emailVerified: verified, accountBlocked: Boolean(user?.blocked) } },
+          { runId, userId, details: { decision: "held", reasonCode: "policy_check_failed", emailVerified: verified, accountBlocked: Boolean(user?.blocked) }, reportData: {
+            userName: request.userName || user?.displayName || user?.name || null,
+            accountEmail: accountEmail || request.userEmail || null,
+            protectedEmail,
+            emergencyEmail,
+            protectedPhoneLast4: phone.replace(/\D/g, "").slice(-4) || null,
+            emailVerified: verified,
+            accountBlocked: Boolean(user?.blocked),
+            requestStatus: request.status || "pending",
+            submittedAt: request.createdAt || null,
+            agentProcessedAt: new Date().toISOString(),
+            requiredAdminAction: !verified
+              ? "Mtumiaji athibitishe email ya akaunti kupitia Firebase Authentication kisha ombi likaguliwe tena."
+              : !validEmail(protectedEmail) || protectedEmail !== accountEmail
+                ? "Admin athibitishe kuwa email iliyosajiliwa kulindwa inalingana na email ya akaunti iliyothibitishwa."
+                : !validEmail(emergencyEmail)
+                  ? "Admin aombe email ya dharura iliyo sahihi."
+                  : "Admin akague namba ya simu iliyosajiliwa.",
+          } },
         );
         continue;
       }
@@ -511,7 +546,18 @@ export const handler = async (event, context) => {
         "Ombi la ulinzi limeidhinishwa baada ya kuthibitisha email, hali ya akaunti na taarifa za dharura.",
         "success",
         { runId, category: "permission", subjectType: "user", subjectId: userId, userId,
-          details: { decision: "approved", permission: "protected_account_activation", requestId, emailVerified: true, accountBlocked: false } },
+          details: { decision: "approved", permission: "protected_account_activation", requestId, emailVerified: true, accountBlocked: false },
+          reportData: {
+            userName: request.userName || user?.displayName || user?.name || null,
+            accountEmail,
+            protectedEmail,
+            emailVerified: true,
+            accountBlocked: false,
+            requestStatus: "approved",
+            submittedAt: request.createdAt || null,
+            agentProcessedAt: new Date().toISOString(),
+            requiredAdminAction: "Hakuna hatua inayohitajika; ombi limeidhinishwa na ulinzi umewezeshwa.",
+          } },
       );
       approved += 1;
     }

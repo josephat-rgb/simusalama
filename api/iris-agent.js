@@ -47,7 +47,7 @@ async function getAgentReport(res) {
         permissionDecisions: recent.filter((item) => item.category === "permission").length,
         alertFailures: recent.filter((item) => item.action === "security_alert_email_failed").length,
       },
-      logs: recent,
+      logs: recent.map((item) => ({ ...item, reportData: item.reportData && typeof item.reportData === "object" ? item.reportData : {} })),
     });
   } catch (error) {
     console.error("Iris Agent report failed:", error);
