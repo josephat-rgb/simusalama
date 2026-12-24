@@ -31,6 +31,11 @@ function getApp() {
   return app;
 }
 
+// Shared Firebase Admin app for trusted server-side endpoints.
+export function getAdminApp() {
+  return getApp();
+}
+
 // Shared initialized Firebase Admin app for trusted backend-only endpoints.
 export function getAdminApp() {
   return getApp();
