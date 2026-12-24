@@ -336,10 +336,11 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
 
 
 async function processPendingTrackingRequests(projectId, token, runId) {
-  const [lostDocuments, trackingDocuments, paymentDocuments] = await Promise.all([
+  const [lostDocuments, trackingDocuments, paymentDocuments, phoneDocuments] = await Promise.all([
     listCollectionDocuments(projectId, token, "lostPhones"),
     listCollectionDocuments(projectId, token, "trackingRequests"),
     listCollectionDocuments(projectId, token, "payments"),
+    listCollectionDocuments(projectId, token, "phones"),
   ]);
   const records = [
     ...lostDocuments.map((document) => ({
@@ -357,6 +358,10 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     record.status === "pending" ||
     (record.status === "lost" && record.trackingStatus === "pending")
   ).slice(0, 100);
+  const registeredPhones = phoneDocuments.map((document) => ({
+    id: document.name.split("/").pop(),
+    ...decodeFields(document.fields || {}),
+  }));
   const payments = paymentDocuments.map((document) => ({
     id: document.name.split("/").pop(),
     ...decodeFields(document.fields || {}),
@@ -367,7 +372,12 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     const requestId = record.id;
     const userId = String(record.userId || record.ownerId || "").trim();
     const imei = String(record.imei || "").replace(/\D/g, "");
-    const phoneId = String(record.phoneId || "").trim();
+    const requestedPhoneId = String(record.phoneId || "").trim();
+    const matchedPhone = registeredPhones.find((item) =>
+      String(item.userId || item.ownerId || "") === userId &&
+      String(item.imei || "").replace(/\D/g, "") === imei
+    );
+    const phoneId = requestedPhoneId || matchedPhone?.id || "";
     const hold = async (reasonCode, reason, requiredAdminAction) => {
       stats.held += 1;
       await addLog(projectId, token, requestId, "tracking_review_required", reason, "held_for_admin", {
@@ -411,8 +421,10 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     let phoneDocument = null;
     let phone = null;
     if (phoneId) {
-      phoneDocument = await firestoreRequest(projectId, token, `phones/${encodeURIComponent(phoneId)}`);
-      phone = phoneDocument ? decodeFields(phoneDocument.fields || {}) : null;
+      phoneDocument = requestedPhoneId
+        ? await firestoreRequest(projectId, token, `phones/${encodeURIComponent(phoneId)}`)
+        : null;
+      phone = phoneDocument ? decodeFields(phoneDocument.fields || {}) : (matchedPhone || null);
       if (!phone || String(phone.userId || phone.ownerId || "") !== userId || String(phone.imei || "").replace(/\D/g, "") !== imei) {
         await hold("phone_owner_mismatch", "Rekodi ya simu haijalingana na mmiliki au IMEI ya ombi.", "Admin alinganishe rekodi ya simu, IMEI na akaunti ya mmiliki.");
         continue;
@@ -448,7 +460,7 @@ async function processPendingTrackingRequests(projectId, token, runId) {
       updatedAt: now,
     };
     await writeDocument(projectId, token, `${record.collection}/${encodeURIComponent(requestId)}`, approvedFields);
-    if (phoneId && phoneDocument) {
+    if (phoneId && phone) {
       await writeDocument(projectId, token, `phones/${encodeURIComponent(phoneId)}`, approvedFields);
     }
     if (record.collection === "trackingRequests") {
