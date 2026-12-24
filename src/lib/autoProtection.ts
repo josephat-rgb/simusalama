@@ -34,19 +34,34 @@ export async function runAutoProtectionCheck(
     return { protected: false, reason: "no_active_protection" };
   }
 
-  const protection = snap.docs[0].data();
+  const timestampMillis = (value: any): number => {
+    if (value?.toMillis) return value.toMillis();
+    if (value?.toDate) return value.toDate().getTime();
+    const parsed = Date.parse(String(value || ""));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  // Older approvals may have created duplicate records. Prefer the newest active
+  // record that has an explicitly configured emergency destination.
+  const protections = snap.docs
+    .map((item) => item.data())
+    .sort((a, b) => timestampMillis(b.updatedAt || b.createdAt) - timestampMillis(a.updatedAt || a.createdAt));
+  const protection = protections.find((item) =>
+    typeof (item.emailDharura || item.emergencyEmail) === "string"
+    && String(item.emailDharura || item.emergencyEmail).trim()
+  ) || protections[0];
+
   // Emergency contact must be explicitly registered in the protected account.
   // Never silently send security alerts to the ordinary account email.
-  const emergencyEmail: string | undefined =
-    protection.emailDharura || protection.emergencyEmail;
-
-  if (!emergencyEmail) {
+  const emergencyEmail = String(protection.emailDharura || protection.emergencyEmail || "").trim().toLowerCase();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emergencyEmail)) {
     return { protected: false, reason: "no_emergency_email" };
   }
 
-  const protectedEmails: string[] = Array.isArray(protection.emailsToProtect) && protection.emailsToProtect.length > 0
-    ? protection.emailsToProtect
-    : [protection.emailKulindwa].filter(Boolean);
+  const protectedEmails: string[] = (
+    Array.isArray(protection.emailsToProtect) && protection.emailsToProtect.length > 0
+      ? protection.emailsToProtect
+      : [protection.emailKulindwa].filter(Boolean)
+  ).map((value: unknown) => String(value).trim().toLowerCase());
 
   const title =
     eventType === "new_device"
