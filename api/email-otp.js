@@ -148,10 +148,50 @@ async function verifyCode(res, adminApp, user, inputCode) {
     return send(res, 400, { success: false, error: "Code si sahihi. Hakikisha umeandika tarakimu zote." });
   }
 
-  await adminApp.auth().updateUser(user.uid, { emailVerified: true });
-  await db.collection("users").doc(user.uid).set({ emailVerified: true, emailVerifiedAt: new Date().toISOString() }, { merge: true });
-  await ref.delete();
-  return send(res, 200, { success: true, verified: true, message: "Email imethibitishwa kikamilifu." });
+  // Firebase Authentication is the source of truth for email verification.
+  // Do not turn a successful Auth update into a failed verification merely because
+  // the optional Firestore mirror or OTP cleanup encounters a transient error.
+  try {
+    await adminApp.auth().updateUser(user.uid, { emailVerified: true });
+  } catch (error) {
+    console.error("Email OTP Auth update failed:", {
+      code: error?.code || "unknown",
+      message: String(error?.message || "").slice(0, 240),
+      projectId: adminApp.options?.projectId || "unknown",
+    });
+    error.statusCode = 503;
+    error.publicMessage = error?.code === "auth/user-not-found"
+      ? "Akaunti haikupatikana kwenye Firebase Authentication. Wasiliana na msaada."
+      : "Firebase imeshindwa kuthibitisha akaunti kwa sasa. Jaribu tena.";
+    throw error;
+  }
+
+  try {
+    await db.collection("users").doc(user.uid).set({
+      emailVerified: true,
+      emailVerifiedAt: new Date().toISOString()
+    }, { merge: true });
+  } catch (error) {
+    console.error("Email OTP Firestore profile sync failed:", {
+      code: error?.code || "unknown",
+      message: String(error?.message || "").slice(0, 240),
+      projectId: adminApp.options?.projectId || "unknown",
+    });
+    // Auth is already verified; keep the user from being incorrectly told it failed.
+  }
+
+  await ref.delete().catch((error) => {
+    console.error("Email OTP cleanup failed:", {
+      code: error?.code || "unknown",
+      message: String(error?.message || "").slice(0, 200),
+    });
+  });
+  return send(res, 200, {
+    success: true,
+    verified: true,
+    profileSyncPending: false,
+    message: "Email imethibitishwa kikamilifu."
+  });
 }
 
 export default async function emailOtp(req, res) {
