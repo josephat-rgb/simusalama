@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, hasAppCheckToken } from "../firebase";
@@ -31,6 +32,7 @@ function getDeviceInfo(deviceId: string) {
 }
 
 export default function RegisterPhone() {
+  const { t } = useLanguage();
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [imei, setImei] = useState("");
@@ -177,9 +179,9 @@ export default function RegisterPhone() {
     return (
       <main className="min-h-screen bg-white p-4">
         <div className="max-w-md mx-auto pt-8 space-y-4">
-          <h1 className="text-2xl font-bold text-green-700">Simu imesajiliwa</h1>
-          <p className="bg-green-50 p-4 rounded-xl">IMEI imethibitishwa kwa muundo wa tarakimu 15 na Luhn. Hii si uthibitisho wa GSMA.</p>
-          <button onClick={installApp} className="w-full bg-blue-800 text-white font-bold text-lg py-5 rounded-2xl">Install SIMU YANGU App - BURE</button>
+          <h1 className="text-2xl font-bold text-green-700">{t("Simu imesajiliwa")}</h1>
+          <p className="bg-green-50 p-4 rounded-xl">{t("IMEI imethibitishwa kwa muundo wa tarakimu 15 na Luhn. Hii si uthibitisho wa GSMA.")}</p>
+          <button onClick={installApp} className="w-full bg-blue-800 text-white font-bold text-lg py-5 rounded-2xl">{t("Install SIMU YANGU App - BURE")}</button>
           <p className="text-sm text-gray-700">Kwenye menyu ya kivinjari chagua “Install app” au “Add to Home screen”. App hii hutumia akaunti na Firebase ileile ya tovuti.</p>
           <div className="bg-amber-50 p-4 rounded-xl">
             <p className="font-bold">Ruhusu location ili tukulinde simu yako ikipotea</p>
@@ -190,7 +192,7 @@ export default function RegisterPhone() {
           </div>
           {error && <p className="text-sm text-amber-800">{error}</p>}
           <p className="text-sm text-gray-600">Bila ku-install App, location haita-update yenyewe. Account + App iliyosakinishwa + Location Permission + Internet vinahitajika.</p>
-          <button onClick={() => { window.location.href = "/dashboard"; }} className="w-full bg-gray-100 font-bold py-3 rounded-xl">Rudi Dashboard</button>
+          <button onClick={() => { window.location.href = "/dashboard"; }} className="w-full bg-gray-100 font-bold py-3 rounded-xl">{t("Rudi Dashboard")}</button>
         </div>
       </main>
     );
@@ -200,10 +202,10 @@ export default function RegisterPhone() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Sajili Simu</h1>
-          <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Sajili Simu")}</h1>
+          <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
-        <p className="text-gray-500 mt-1">Hakuna uthibitisho wa GSMA unaofanywa na mfumo huu.</p>
+        <p className="text-gray-500 mt-1">{t("Hakuna uthibitisho wa GSMA unaofanywa na mfumo huu.")}</p>
         <p className="text-xs text-gray-500 mt-2">Taarifa za kivinjari na kifaa huhifadhiwa kama fingerprint dhaifu tu; si uthibitisho wa utambulisho wa simu.</p>
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={brand} onChange={(event) => setBrand(event.target.value)} placeholder="Brand - Mfano Samsung" className="w-full p-4 rounded-xl border-2 border-blue-200 mb-3 bg-white" />
