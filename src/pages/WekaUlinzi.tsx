@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { addDoc, collection, serverTimestamp, query, where, onSnapshot } from "firebase/firestore";
 import { db, auth } from "../firebase";
 
 export default function WekaUlinzi() {
+  const { t } = useLanguage();
   const [emailKulindwa, setEmailKulindwa] = useState("");
   const [emailDharura, setEmailDharura] = useState("");
   const [nambaKulindwa, setNambaKulindwa] = useState("");
@@ -65,19 +67,19 @@ export default function WekaUlinzi() {
     finally { setLoading(false); }
   };
 
-  if (checking) return <div style={{ padding: 16, textAlign: "center" }}>Mfumo unahakiki ulinzi wako...</div>;
+  if (checking) return <div style={{ padding: 16, textAlign: "center" }}>{t("Mfumo unahakiki ulinzi wako...")}</div>;
 
   if (isActive) {
     return (
       <div style={{ padding: 16, maxWidth: 500, margin: "0 auto", paddingBottom: 80 }}>
-        <h2>Weka Ulinzi - Active Securing</h2>
+        <h2>{t("Weka Ulinzi - Active Securing")}</h2>
         <div style={{ background: "#dcfce7", padding: 12, borderRadius: 8, marginBottom: 12, border: "1px solid #16a34a" }}>
           <b>✅ Ulinzi ACTIVE - Mfumo unafanya kazi AUTO</b>
           <p style={{ fontSize: 13, margin: "6px 0" }}>Mfumo umekubali ombi lako. Kuanzia sasa, Mfumo utarekodi tahadhari ndani ya App na kujaribu kutuma Email kwa {activeInfo?.emailDharura || activeInfo?.emergencyEmail || emailDharura || "Email ya Dharura"} tukio la usalama likitokea (kifaa kipya / eneo jipya / majaribio mengi). Huna haja ya kubonyeza chochote tena.</p>
         </div>
-        <p><b>Email inayolindwa:</b> {activeInfo?.emailKulindwa || activeInfo?.emailsToProtect?.join(", ") || "-"}</p>
-        <p><b>Namba inayolindwa:</b> {activeInfo?.nambaKulindwa || "-"}</p>
-        <p><b>Email ya Dharura:</b> {activeInfo?.emailDharura || activeInfo?.emergencyEmail || "-"}</p>
+        <p><b>{t("Email inayolindwa:")}</b> {activeInfo?.emailKulindwa || activeInfo?.emailsToProtect?.join(", ") || "-"}</p>
+        <p><b>{t("Namba inayolindwa:")}</b> {activeInfo?.nambaKulindwa || "-"}</p>
+        <p><b>{t("Email ya Dharura:")}</b> {activeInfo?.emailDharura || activeInfo?.emergencyEmail || "-"}</p>
         <p style={{ fontSize: 12, opacity: 0.7 }}>Sender wa Alerts: SimuSalama System (Mfumo Otomatiki, sio mtu).</p>
         <button onClick={() => (window.location.href = "/dashboard")} style={{ padding: 10, width: "100%", background: "#eee", border: 0, borderRadius: 8, marginTop: 10 }}>
           Rudi Dashboard
@@ -88,8 +90,8 @@ export default function WekaUlinzi() {
 
   return (
     <div style={{ padding: 16, maxWidth: 500, margin: "0 auto", paddingBottom: 80 }}>
-      <h2>Weka Ulinzi - Active Securing</h2>
-      <p>Linda Email na Namba yako dhidi ya vitisho. Mfumo unaweza kurekodi tahadhari ndani ya App na kujaribu kutuma Email kulingana na usanidi uliopo. SMS bado haijawashwa; itaunganishwa baada ya kuweka API key salama ya mtoa huduma.</p>
+      <h2>{t("Weka Ulinzi - Active Securing")}</h2>
+      <p>{t("Linda Email na Namba yako dhidi ya vitisho. Mfumo unaweza kurekodi tahadhari ndani ya App na kujaribu kutuma Email kulingana na usanidi uliopo. SMS bado haijawashwa; itaunganishwa baada ya kuweka API key salama ya mtoa huduma.")}</p>
 
       <div style={{ background: "#fef3c7", padding: 12, borderRadius: 8, marginBottom: 12, border: "1px solid #f59e0b" }}>
         <b>🔒 Mfumo Unahakiki Ulinzi Wako</b>
@@ -100,16 +102,16 @@ export default function WekaUlinzi() {
         </p>
       </div>
 
-      <label>Email ya kulindwa</label>
+      <label>{t("Email ya kulindwa")}</label>
       <input placeholder="Email ya kulindwa" value={emailKulindwa} onChange={(e) => setEmailKulindwa(e.target.value)} style={{ display: "block", width: "100%", marginBottom: 8, padding: 10, border: "1px solid #ccc", borderRadius: 8 }} />
 
-      <label>Email ya dharura (ya kupokea alert)</label>
+      <label>{t("Email ya dharura (ya kupokea alert)")}</label>
       <input placeholder="Email ya dharura" value={emailDharura} onChange={(e) => setEmailDharura(e.target.value)} style={{ display: "block", width: "100%", marginBottom: 8, padding: 10, border: "1px solid #ccc", borderRadius: 8 }} />
 
-      <label>Namba ya kulindwa</label>
+      <label>{t("Namba ya kulindwa")}</label>
       <input placeholder="Namba ya kulindwa (mf. 0758...)" value={nambaKulindwa} onChange={(e) => setNambaKulindwa(e.target.value)} style={{ display: "block", width: "100%", marginBottom: 8, padding: 10, border: "1px solid #ccc", borderRadius: 8 }} />
 
-      <label>Namba ya dharura (ya kupokea SMS)</label>
+      <label>{t("Namba ya dharura (ya kupokea SMS)")}</label>
       <input placeholder="Namba ya dharura" value={nambaDharura} onChange={(e) => setNambaDharura(e.target.value)} style={{ display: "block", width: "100%", marginBottom: 8, padding: 10, border: "1px solid #ccc", borderRadius: 8 }} />
 
       <button onClick={requestPermission} disabled={loading || alreadyRequested} style={{ padding: 12, width: "100%", background: alreadyRequested ? "#888" : "#f59e0b", color: "#fff", border: 0, borderRadius: 8, fontWeight: "bold" }}>
