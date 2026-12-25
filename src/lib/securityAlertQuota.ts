@@ -1,41 +1,36 @@
-import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { db } from "../firebase";
-import { getVerifiedUserPlan } from "./userPlan";
-
-function tanzaniaDayKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
+import { auth, getAppCheckToken } from "../firebase";
 
 export type SecurityAlertCreateResult =
   | { created: true; alertId: string }
-  | { created: false; reason: "alerts_off" | "free_limit" | "duplicate" };
+  | { created: false; reason: "alerts_off" | "free_limit" | "duplicate" | "unauthorized" | "service_unavailable" };
 
 export async function createQuotaControlledSecurityAlert(
   alertId: string, data: Record<string, any>, profile: Record<string, any> = {},
 ): Promise<SecurityAlertCreateResult> {
   if (profile.securityAlertsOn === false) return { created: false, reason: "alerts_off" };
-  const userId = String(data.userId || data.ownerId || "").trim();
-  if (!userId) throw new Error("Security alert requires a valid userId.");
-  const plan = await getVerifiedUserPlan(userId, profile);
-  const day = tanzaniaDayKey();
-  const alertRef = doc(db, "alerts", alertId);
-  const quotaRef = doc(db, "securityAlertQuotas", `${userId}_${day}`);
+  const user = auth.currentUser;
+  if (!user) return { created: false, reason: "unauthorized" };
 
-  return runTransaction(db, async (transaction) => {
-    const [existing, quota] = await Promise.all([transaction.get(alertRef), transaction.get(quotaRef)]);
-    if (existing.exists()) return { created: false, reason: "duplicate" } as const;
-    const count = Number(quota.data()?.count || 0);
-    if (plan === "free" && count >= 3) return { created: false, reason: "free_limit" } as const;
-    transaction.set(alertRef, {
-      ...data, userId, ownerId: userId,
-      emailDeliveryAttempts: Number(data.emailDeliveryAttempts || 0),
-      createdAt: serverTimestamp(),
-    });
-    transaction.set(quotaRef, { userId, day, count: count + 1, updatedAt: serverTimestamp() });
-    return { created: true, alertId } as const;
+  const [idToken, appCheckToken] = await Promise.all([
+    user.getIdToken(),
+    getAppCheckToken().catch(() => null),
+  ]);
+  const response = await fetch("/api/security-alert-create", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+      ...(appCheckToken ? { "X-Firebase-AppCheck": appCheckToken } : {}),
+    },
+    body: JSON.stringify({ alertId, data }),
   });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok && result.reason !== "free_limit" && result.reason !== "alerts_off") {
+    return { created: false, reason: "service_unavailable" };
+  }
+  if (result.created === true) return { created: true, alertId: String(result.alertId || alertId) };
+  const reason = ["alerts_off", "free_limit", "duplicate", "unauthorized"].includes(result.reason)
+    ? result.reason
+    : "service_unavailable";
+  return { created: false, reason };
 }
