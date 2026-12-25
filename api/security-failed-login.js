@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { getAdminApp } from "../server/iris-backend.mjs";
+import { countExistingSecurityAlertsForDay, tanzaniaDayKey } from "../server/security-alert-quota.mjs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WINDOW_MS = 15 * 60 * 1000;
@@ -16,13 +17,6 @@ function digest(secret, value) {
   return createHmac("sha256", secret).update(value).digest("hex");
 }
 
-function tanzaniaDayKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
 
 export default async function securityFailedLogin(req, res) {
   if (req.method !== "POST") {
@@ -125,11 +119,15 @@ export default async function securityFailedLogin(req, res) {
       const notificationRef = db.collection("notifications").doc(alertId);
       const day = tanzaniaDayKey(new Date(now));
       const quotaRef = db.collection("securityAlertQuotas").doc(`${userId}_${day}`);
+      const quotaSnapshot = await quotaRef.get();
+      const initialCount = quotaSnapshot.exists
+        ? Number(quotaSnapshot.data().count || 0)
+        : await countExistingSecurityAlertsForDay(db, userId, day);
 
       await db.runTransaction(async (tx) => {
         const [existing, quota] = await Promise.all([tx.get(alertRef), tx.get(quotaRef)]);
         if (existing.exists) return;
-        const count = Number(quota.exists ? quota.data().count || 0 : 0);
+        const count = Number(quota.exists ? quota.data().count || 0 : initialCount);
         if (!paidPlan && count >= 3) return;
 
         const title = "Majaribio mengi ya kuingia yaliyoshindikana";
