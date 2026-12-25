@@ -141,3 +141,46 @@ export async function listDocuments(projectId, collectionName, limit = 10) {
 
   return documents;
 }
+
+ 
+// Keep dashboard/report reads bounded and reuse successful snapshots briefly.
+// A small worker pool prevents each endpoint from opening every collection stream
+// at once. Failed reads are never cached, so a later manual refresh can recover.
+const collectionReadCache = new Map();
+
+export async function readCollections(collectionLimits, options = {}) {
+  const concurrency = Math.max(1, Math.min(Number(options.concurrency) || 2, 4));
+  const cacheMs = Math.max(0, Number(options.cacheMs ?? 30000));
+  const entries = Object.entries(collectionLimits);
+  const results = new Array(entries.length);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= entries.length) return;
+      const [name, maxDocuments] = entries[index];
+      const cacheKey = `${name}:${maxDocuments}`;
+      const cached = collectionReadCache.get(cacheKey);
+      if (cached && cacheMs > 0 && Date.now() - cached.cachedAt < cacheMs) {
+        results[index] = [name, { documents: cached.documents, error: null, cached: true }];
+        continue;
+      }
+
+      try {
+        const documents = await listDocuments(getProjectId(), name, maxDocuments);
+        if (cacheMs > 0) collectionReadCache.set(cacheKey, { documents, cachedAt: Date.now() });
+        results[index] = [name, { documents, error: null, cached: false }];
+      } catch (error) {
+        results[index] = [name, {
+          documents: [],
+          error: error instanceof Error ? error.message : "Firestore read failed.",
+          cached: false,
+        }];
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, () => worker()));
+  return results;
+}
