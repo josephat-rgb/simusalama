@@ -63,8 +63,8 @@ export default function Profile() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900"{t("Wasifu Wangu")}/h1>
-          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold"{t("← Dashboard")}/button>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Wasifu Wangu")}</h1>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
 
         <div className="flex flex-col items-center mt-6">
