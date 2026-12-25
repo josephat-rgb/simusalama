@@ -1,5 +1,5 @@
 // FILE: api/iris-mfumo-data.js - VERCEL - INAFANYA KAZI
-import { getProjectId, listDocuments, verifySystemRequest } from "../server/iris-backend.mjs";
+import { readCollections, verifySystemRequest } from "../server/iris-backend.mjs";
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -42,16 +42,11 @@ export default async function irisMfumoData(req, res) {
   }
 
   try {
-    const projectId = getProjectId();
-    const entries = await Promise.all(Object.entries(COLLECTIONS).map(async ([name, pages]) => {
-      try {
-        return [name, { documents: await listDocuments(projectId, name, pages), error: null }];
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "Firestore read failed.";
-        console.error(`Iris data endpoint could not read ${name}:`, message);
-        return [name, { documents: [], error: message }];
-      }
-    }));
+    // Reads are bounded and shared briefly within this serverless instance.
+    const entries = await readCollections(COLLECTIONS, { concurrency: 2, cacheMs: 30000 });
+    entries.filter(([, result]) => result.error).forEach(([name, result]) => {
+      console.error(`Iris data endpoint could not read ${name}:`, result.error);
+    });
     const collections = Object.fromEntries(entries.map(([name, result]) => [name, result.documents]));
     const collectionErrors = entries
       .filter(([, result]) => result.error)

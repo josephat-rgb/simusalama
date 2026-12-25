@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
@@ -69,6 +69,7 @@ export default function AdminCommandCenter() {
   useEffect(() => {
     let timer: number | undefined;
     let stopped = false;
+    let loadingData = false;
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       if (timer !== undefined) window.clearInterval(timer);
       if (!user || user.email !== ADMIN_EMAIL) {
@@ -78,6 +79,8 @@ export default function AdminCommandCenter() {
       setIsAdmin(true);
 
       const loadData = async () => {
+        if (loadingData || stopped) return;
+        loadingData = true;
         const collectionNames = [
           "users", "lostPhones", "phones", "blockedShops", "live_locations",
           "payments", "protectedAccounts", "alerts", "protectionRequests",
@@ -85,6 +88,7 @@ export default function AdminCommandCenter() {
         ];
         let serverCollections: Record<string, any[]> = {};
         const failedOnServer = new Set<string>();
+        const serverErrorMessages: string[] = [];
         let backendError = "";
 
         try {
@@ -100,7 +104,10 @@ export default function AdminCommandCenter() {
             collectionNames.forEach((name) => failedOnServer.add(name));
           } else {
             serverCollections = result.collections || {};
-            (result.collectionErrors || []).forEach((item: any) => failedOnServer.add(item.name));
+            (result.collectionErrors || []).forEach((item: any) => {
+              failedOnServer.add(item.name);
+              serverErrorMessages.push(`${item.name}: ${item.error || "Firestore read failed."}`);
+            });
             collectionNames.forEach((name) => {
               if (!Array.isArray(serverCollections[name])) failedOnServer.add(name);
             });
@@ -110,41 +117,34 @@ export default function AdminCommandCenter() {
           collectionNames.forEach((name) => failedOnServer.add(name));
         }
 
-        // Preserve the Admin dashboard's original authenticated Firestore access
-        // whenever the server service account cannot read a collection.
-        const clientErrors: string[] = [];
-        const fallbackEntries = await Promise.all([...failedOnServer].map(async (name) => {
-          try {
-            const snapshot = await getDocs(collection(db, name));
-            return [name, snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))] as [string, any[]];
-          } catch (error) {
-            const message = error instanceof Error ? error.message : "Firestore read failed.";
-            clientErrors.push(`${name}: ${message}`);
-            return [name, []] as [string, any[]];
-          }
-        }));
-        const merged: Record<string, any[]> = { ...serverCollections };
-        fallbackEntries.forEach(([name, rows]) => { merged[name] = rows; });
-
-        if (stopped) return;
-        const rows = (name: string) => Array.isArray(merged[name]) ? merged[name] : [];
-        setUsers(rows("users"));
-        setPhones(rows("lostPhones"));
-        setRegisteredPhones(rows("phones"));
-        setShops(rows("blockedShops"));
-        setLiveLocationDocs(rows("live_locations"));
-        setPayments(rows("payments"));
-        setProtectedList(rows("protectedAccounts"));
-        setAlerts(rows("alerts").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
-        setProtectionRequests(rows("protectionRequests").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
-        setDataErrors(clientErrors.length
-          ? [...(backendError ? [`Backend: ${backendError}`] : []), ...clientErrors]
-          : []);
+        // Do not retry failed server reads through the browser SDK. During a
+        // Firestore quota incident that fallback multiplies reads and worsens
+        // the outage. Keep the last successful snapshot for failed collections.
+        if (stopped) {
+          loadingData = false;
+          return;
+        }
+        const rows = (name: string) => Array.isArray(serverCollections[name]) ? serverCollections[name] : [];
+        if (!failedOnServer.has("users")) setUsers(rows("users"));
+        if (!failedOnServer.has("lostPhones")) setPhones(rows("lostPhones"));
+        if (!failedOnServer.has("phones")) setRegisteredPhones(rows("phones"));
+        if (!failedOnServer.has("blockedShops")) setShops(rows("blockedShops"));
+        if (!failedOnServer.has("live_locations")) setLiveLocationDocs(rows("live_locations"));
+        if (!failedOnServer.has("payments")) setPayments(rows("payments"));
+        if (!failedOnServer.has("protectedAccounts")) setProtectedList(rows("protectedAccounts"));
+        if (!failedOnServer.has("alerts")) setAlerts(rows("alerts").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
+        if (!failedOnServer.has("protectionRequests")) setProtectionRequests(rows("protectionRequests").sort((x: any, y: any) => createdAtMillis(y.createdAt) - createdAtMillis(x.createdAt)));
+        setDataErrors([
+          ...(backendError ? [`Backend: ${backendError}`] : []),
+          ...serverErrorMessages,
+          ...([...failedOnServer].filter((name) => !serverErrorMessages.some((message) => message.startsWith(`${name}:`))).map((name) => `${name}: data haikupatikana.`)),
+        ]);
         setLoading(false);
+        loadingData = false;
       };
 
       void loadData();
-      timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadData(); }, 60000);
+      timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadData(); }, 300000);
     });
     return () => {
       stopped = true;

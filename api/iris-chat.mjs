@@ -1,4 +1,4 @@
-import { getAdminApp, getProjectId, listDocuments, verifyAdminRequest } from "../server/iris-backend.mjs";
+import { getAdminApp, getProjectId, readCollections, verifyAdminRequest } from "../server/iris-backend.mjs";
 
 const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"];
 
@@ -26,14 +26,10 @@ async function loadAdminContext(projectId) {
     foundPhones: 200, payments: 500, notifications: 200, settings: 100,
     irisAgentLogs: 300, alerts: 200, protectionRequests: 500,
   };
-  const results = await Promise.all(Object.entries(collectionLimits).map(async ([name, maxDocuments]) => {
-    try {
-      return [name, { documents: await listDocuments(projectId, name, maxDocuments), error: null }];
-    } catch (error) {
-      console.error(`Iris backend could not read ${name}:`, error);
-      return [name, { documents: [], error: error instanceof Error ? error.message : "Read failed." }];
-    }
-  }));
+  const results = await readCollections(collectionLimits, { concurrency: 2, cacheMs: 30000 });
+  results.filter(([, value]) => value.error).forEach(([name, value]) => {
+    console.error(`Iris backend could not read ${name}:`, value.error);
+  });
   const data = Object.fromEntries(results);
   const cases = data.lostPhones.documents;
   const users = data.users.documents;
