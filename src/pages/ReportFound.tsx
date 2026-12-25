@@ -63,6 +63,7 @@ export default function ReportFound() {
           try {
             const emailResult = await sendFoundEmail({
               to_name: ownerData.ownerName || ownerData.userEmail,
+              userId: ownerData.userId,
               to_email: ownerData.userEmail,
               phone_model: ownerData.phoneModel || `${ownerData.brand || ""} ${ownerData.model || ""}`.trim() || "Simu yako",
               imei: imei.trim(),

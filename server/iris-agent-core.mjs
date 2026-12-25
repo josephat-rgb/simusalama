@@ -243,6 +243,18 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
     scanned: documents.length,
     groups: shapeSummary,
   }));
+  // Permanently remove exhausted legacy alerts so the queue does not retain
+  // records that have already failed the maximum number of delivery attempts.
+  for (const document of documents) {
+    const alert = decodeFields(document.fields || {});
+    const attempts = Number(alert.emailDeliveryAttempts || 0);
+    if (attempts >= 5 && ["failed_final", "failed"].includes(String(alert.emailDeliveryStatus || ""))) {
+      const id = document.name.split("/").pop();
+      await firestoreRequest(projectId, token, `alerts/${encodeURIComponent(id)}`, { method: "DELETE" });
+      console.log("Iris removed exhausted security alert:", id);
+    }
+  }
+
   const candidates = documents.map((document) => ({
     id: document.name.split("/").pop(),
     ...decodeFields(document.fields || {}),
@@ -293,6 +305,12 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
     });
 
     try {
+      const alertOwnerId = String(alert.userId || alert.ownerId || "").trim();
+      const ownerDocument = alertOwnerId ? await firestoreRequest(projectId, token, "users/" + encodeURIComponent(alertOwnerId)) : null;
+      const ownerProfile = ownerDocument ? decodeFields(ownerDocument.fields || {}) : {};
+      const english = ownerProfile.lang === "English";
+      const alertTitle = english && alert.eventType === "failed_attempts" ? "Multiple failed sign-in attempts detected" : (alert.title || (english ? "SimuSalama security alert" : "Tahadhari ya usalama ya SimuSalama"));
+      const alertMessage = english && alert.eventType === "failed_attempts" ? "SimuSalama detected three or more failed sign-in attempts using your protected email within a short period. If this was not you, change your password through the official service and enable two-step verification." : (alert.message || (english ? "A security event was detected on your account." : "Tukio la usalama limegunduliwa kwenye akaunti yako."));
       const response = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -304,9 +322,9 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
           private_key: privateKey,
           template_params: {
             to_email: email,
-            title: alert.title || "Tahadhari ya usalama ya SimuSalama",
-            message: alert.message || "Tukio la usalama limegunduliwa kwenye akaunti yako.",
-            name: alert.userName || "Mtumiaji",
+            title: alertTitle,
+            message: alertMessage,
+            name: alert.userName || (english ? "Customer" : "Mtumiaji"),
             alert_id: alert.id,
           },
         }),
@@ -339,6 +357,10 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
         userId: alert.userId || alert.ownerId || null,
         details: { alertId: alert.id, deliveryStatus: attempts >= 5 ? "failed_final" : "failed", attempt: attempts, recipient: email.replace(/^(.).+(@.+)$/, "$1***$2"), error: message.slice(0, 500) },
       });
+      if (attempts >= 5) {
+        await firestoreRequest(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, { method: "DELETE" });
+        console.log("Iris removed security alert after five failed attempts:", alert.id);
+      }
       console.error("Iris security alert delivery failed:", alert.id, message);
     }
   }
@@ -402,8 +424,8 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     });
     await writeDocument(projectId, token, `notifications/iris_phone_registration_${encodeURIComponent(phone.id)}`, {
       userId: ownerId, ownerId,
-      title: "Usajili wa simu umeidhinishwa na Iris",
-      message: "Mfumo wa SimuSalama umeidhinisha usajili wa kifaa. Ruhusa ya live location/tracking ni tofauti na usajili na itawashwa kupitia ombi lake.",
+      title: owner?.lang === "English" ? "Phone registration approved by Iris" : "Usajili wa simu umeidhinishwa na Iris",
+      message: owner?.lang === "English" ? "SimuSalama has approved your device registration. Live location/tracking permission is separate from registration and must be requested separately." : "Mfumo wa SimuSalama umeidhinisha usajili wa kifaa. Ruhusa ya live location/tracking ni tofauti na usajili na itawashwa kupitia ombi lake.",
       type: "device_registration", source: "system", sender: "SimuSalama System",
       read: false, createdAt: approvedAt,
     });
@@ -535,8 +557,8 @@ async function processPendingTrackingRequests(projectId, token, runId) {
 
     await writeDocument(projectId, token, `notifications/iris_tracking_${encodeURIComponent(requestId)}`, {
       userId, ownerId: userId,
-      title: "Ruhusa ya ufuatiliaji imeidhinishwa",
-      message: "SimuSalama Security Center imeidhinisha ruhusa ya ufuatiliaji baada ya kuthibitisha mmiliki, kifaa na malipo/ruhusa. GPS itatumwa tu kifaa kikiwa online na ruhusa ya location ipo.",
+      title: user.lang === "English" ? "Tracking permission approved" : "Ruhusa ya ufuatiliaji imeidhinishwa",
+      message: user.lang === "English" ? "SimuSalama Security Center approved tracking permission after verifying the owner, device, and payment or access grant. GPS updates are sent only when the device is online and location permission is enabled." : "SimuSalama Security Center imeidhinisha ruhusa ya ufuatiliaji baada ya kuthibitisha mmiliki, kifaa na malipo/ruhusa. GPS itatumwa tu kifaa kikiwa online na ruhusa ya location ipo.",
       type: "tracking", source: "system", sender: "SimuSalama Security Center",
       read: false, createdAt: now,
     });
@@ -764,8 +786,8 @@ export const handler = async (event, context) => {
         {
           userId,
           ownerId: userId,
-          title: "Ombi la Ulinzi limeidhinishwa",
-          message: "SimuSalama Security Center imeidhinisha ombi lako la ulinzi baada ya kukamilisha ukaguzi wa usalama.",
+          title: user?.lang === "English" ? "Protection request approved" : "Ombi la Ulinzi limeidhinishwa",
+          message: user?.lang === "English" ? "SimuSalama Security Center approved your protection request after completing the security review." : "SimuSalama Security Center imeidhinisha ombi lako la ulinzi baada ya kukamilisha ukaguzi wa usalama.",
           type: "protection",
           source: "system",
           sender: "SimuSalama Security Center",

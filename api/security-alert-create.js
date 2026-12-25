@@ -49,8 +49,29 @@ export default async function createSecurityAlert(req, res) {
       return send(res, 200, { created: false, reason: "alerts_off" });
     }
 
-    const emergencyEmail = clean(input.toEmail, 254).trim().toLowerCase();
-    const recipient = EMAIL_RE.test(emergencyEmail) ? emergencyEmail : "";
+    // Resolve the recipient from the user's active protection record only.
+    // Never trust a browser-supplied email or fall back to the Firebase account email.
+    const requestedProtectionId = clean(input.protectionId, 180);
+    let selectedProtection = null;
+    if (/^[A-Za-z0-9_-]{1,180}$/.test(requestedProtectionId)) {
+      const protectionSnapshot = await db.collection("protectedAccounts").doc(requestedProtectionId).get();
+      if (protectionSnapshot.exists) {
+        const candidate = protectionSnapshot.data();
+        if (candidate.userId === decoded.uid && candidate.status === "active") selectedProtection = candidate;
+      }
+    }
+    if (!selectedProtection) {
+      const activeProtections = await db.collection("protectedAccounts")
+        .where("userId", "==", decoded.uid)
+        .where("status", "==", "active")
+        .limit(50)
+        .get();
+      selectedProtection = activeProtections.docs
+        .map((document) => document.data())
+        .find((protection) => EMAIL_RE.test(String(protection.emailDharura || protection.emergencyEmail || "").trim())) || null;
+    }
+    const emergencyCandidate = String(selectedProtection?.emailDharura || selectedProtection?.emergencyEmail || "").trim().toLowerCase();
+    const recipient = EMAIL_RE.test(emergencyCandidate) ? emergencyCandidate : "";
     const payments = await db.collection("payments").where("userId", "==", decoded.uid).limit(100).get();
     const paid = profile.plan === "admin_granted" || payments.docs.some((payment) =>
       ["paid", "approved"].includes(String(payment.data().status || "").toLowerCase())

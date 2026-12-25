@@ -1,7 +1,7 @@
 // src/lib/email.ts - REKEBISHO: Sasa ni sehemu ya mfumo MMOJA, sio tofauti
 // HAKUNA password hapa - ni Public Key tu, ni salama
 import emailjs from '@emailjs/browser';
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 
 const SERVICE_ID = "service_b9hqnt4";
@@ -57,18 +57,16 @@ async function writeFoundAlert(data: FoundEmailData, title: string, message: str
  * Itumie kwenye ReportFound.tsx baada ya ku-save Firestore
  */
 export async function sendFoundEmail(data: FoundEmailData) {
-  const title = "Simu yako imepatikana!";
-  const message = `Habari ${data.to_name},\n\nSimu yako ${data.phone_model} yenye IMEI ${data.imei} imepatikana na ${data.finder_name}. Mawasiliano: ${data.finder_contact}. Location: ${data.location || "Haijulikani"}.\nMuda: ${new Date().toLocaleString("sw-TZ")}\n\n- SimuSalama`;
-  // 1. NDANI - Andika Firestore + Admin copy
+  const ownerSnapshot = data.userId ? await getDoc(doc(db, "users", data.userId)).catch(() => null) : null;
+  const english = ownerSnapshot?.data()?.lang === "English";
+  const locale = english ? "en-GB" : "sw-TZ";
+  const title = english ? "Your phone has been found!" : "Simu yako imepatikana!";
+  const message = english
+    ? `Hello ${data.to_name},\n\nYour ${data.phone_model} phone with IMEI ${data.imei} has been found by ${data.finder_name}. Contact: ${data.finder_contact}. Location: ${data.location || "Unknown"}.\nTime: ${new Date().toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" })}\n\n- SimuSalama`
+    : `Habari ${data.to_name},\n\nSimu yako ${data.phone_model} yenye IMEI ${data.imei} imepatikana na ${data.finder_name}. Mawasiliano: ${data.finder_contact}. Location: ${data.location || "Haijulikani"}.\nMuda: ${new Date().toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" })}\n\n- SimuSalama`;
   await writeFoundAlert(data, title, message);
-  // 2. NJE - Tuma Email halisi - params sawa na sendRealAlert
   try {
-    const result = await emailjs.send(SERVICE_ID, TEMPLATE_ID, {
-      to_email: data.to_email,
-      title,
-      message,
-      name: data.to_name,
-    });
+    const result = await emailjs.send(SERVICE_ID, TEMPLATE_ID, { to_email: data.to_email, title, message, name: data.to_name });
     console.log("Email imetumwa:", result.text);
     return { success: true, email: "sent" };
   } catch (error: any) {
@@ -82,18 +80,16 @@ export async function sendFoundEmail(data: FoundEmailData) {
  * Itumie kwenye ReportLostPhone.tsx
  */
 export async function sendLostAlertEmail(data: FoundEmailData) {
-  const title = "TAARIFA: Simu imepotea";
-  const message = `TAARIFA: Simu ya ${data.to_name} - ${data.phone_model} IMEI ${data.imei} imeripotiwa kupotea. Kama umeiona wasiliana na: ${data.finder_contact}. Location: ${data.location || "Haijulikani"}.\nMuda: ${new Date().toLocaleString("sw-TZ")}\n\n- SimuSalama`;
-  // 1. NDANI - Andika Firestore + Admin copy
+  const ownerSnapshot = data.userId ? await getDoc(doc(db, "users", data.userId)).catch(() => null) : null;
+  const english = ownerSnapshot?.data()?.lang === "English";
+  const locale = english ? "en-GB" : "sw-TZ";
+  const title = english ? "NOTICE: Phone reported lost" : "TAARIFA: Simu imepotea";
+  const message = english
+    ? `NOTICE: ${data.to_name} phone ${data.phone_model}, IMEI ${data.imei}, has been reported lost. If you have seen it, contact: ${data.finder_contact}. Location: ${data.location || "Unknown"}.\nTime: ${new Date().toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" })}\n\n- SimuSalama`
+    : `TAARIFA: Simu ya ${data.to_name} - ${data.phone_model} IMEI ${data.imei} imeripotiwa kupotea. Kama umeiona wasiliana na: ${data.finder_contact}. Location: ${data.location || "Haijulikani"}.\nMuda: ${new Date().toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" })}\n\n- SimuSalama`;
   await writeFoundAlert(data, title, message);
-  // 2. NJE - Tuma Email halisi
   try {
-    const result = await emailjs.send(SERVICE_ID, TEMPLATE_ID, {
-      to_email: data.to_email,
-      title,
-      message,
-      name: data.to_name,
-    });
+    const result = await emailjs.send(SERVICE_ID, TEMPLATE_ID, { to_email: data.to_email, title, message, name: data.to_name });
     return { success: true, email: "sent", result };
   } catch (error: any) {
     console.error("Lost alert imeshindwa:", error?.text || error);

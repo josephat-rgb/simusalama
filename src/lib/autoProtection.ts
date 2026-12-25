@@ -46,7 +46,7 @@ export async function runAutoProtectionCheck(
   // Older approvals may have created duplicate records. Prefer the newest active
   // record that has an explicitly configured emergency destination.
   const protections = snap.docs
-    .map((item) => item.data())
+    .map((item): any => ({ id: item.id, ...item.data() }))
     .sort((a, b) => timestampMillis(b.updatedAt || b.createdAt) - timestampMillis(a.updatedAt || a.createdAt));
   const protection = protections.find((item) =>
     typeof (item.emailDharura || item.emergencyEmail) === "string"
@@ -66,27 +66,61 @@ export async function runAutoProtectionCheck(
       : [protection.emailKulindwa].filter(Boolean)
   ).map((value: unknown) => String(value).trim().toLowerCase());
 
-  const title =
-    eventType === "new_device"
+  // Each account receives security alerts in its own saved language preference.
+  // The preference is stored on users/{uid}.lang by LanguageContext.
+  const isEnglish = profile?.lang === "English";
+  const eventTitle = isEnglish
+    ? eventType === "new_device"
+      ? "A new browser or app signed in to your account"
+      : eventType === "new_location"
+        ? "Sign-in from a new location"
+        : "A security event was detected"
+    : eventType === "new_device"
       ? "Browser au app mpya imeingia kwenye akaunti yako"
       : eventType === "new_location"
         ? "Kuingia kutoka eneo jipya"
         : "Tukio la usalama limegunduliwa";
 
-  const message =
-    `Habari ${profile?.name || "Mteja"},\n\n` +
-    `Mfumo wa SimuSalama umegundua: ${detail}.\n\n` +
-    `Emails zilizolindwa: ${protectedEmails.join(", ") || "-"}\n` +
-    `Muda: ${new Date().toLocaleString("sw-TZ")}\n\n` +
-    `Kama sio wewe, badilisha Password yako haraka.\n\n` +
-    `- SimuSalama System (Mfumo Otomatiki, sio mtu)`;
+  // Avoid embedding the login page's hard-coded Swahili detail in English alerts.
+  const eventDetail = isEnglish
+    ? eventType === "new_device"
+      ? "A browser or app fingerprint was detected that has not been seen on this account before. This indicates a new device or browser, but does not prove the physical device identity."
+      : eventType === "new_location"
+        ? "A sign-in was detected from a location different from the previous sign-in. Exact location details are not included in this alert."
+        : "The system detected unusual security activity on your account."
+    : detail;
+
+  const dateLocale = isEnglish ? "en-GB" : "sw-TZ";
+  const formattedTime = new Date().toLocaleString(dateLocale, { timeZone: "Africa/Dar_es_Salaam" });
+  const title = eventTitle;
+  const message = isEnglish
+    ? `Hello ${profile?.name || "there"},
+
+SimuSalama detected: ${eventDetail}.
+
+Protected emails: ${protectedEmails.join(", ") || "-"}
+Time: ${formattedTime}
+
+If this wasn't you, change your password immediately.
+
+- SimuSalama System (Automated message, not a person)`
+    : `Habari ${profile?.name || "Mteja"},
+
+Mfumo wa SimuSalama umegundua: ${eventDetail}.
+
+Emails zilizolindwa: ${protectedEmails.join(", ") || "-"}
+Muda: ${formattedTime}
+
+Kama sio wewe, badilisha Password yako haraka.
+
+- SimuSalama System (Mfumo Otomatiki, sio mtu)`;
 
   // 2. Persist a deterministic alert key in a 10-minute bucket.
   // This prevents duplicate browser events/tabs from spamming the same user.
   const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
   const alertId = `auto_${userId}_${eventType}_${bucket}`;
   const createdResult = await createQuotaControlledSecurityAlert(alertId, {
-    userId, ownerId: userId,
+    userId, ownerId: userId, protectionId: protection.id,
     userName: profile?.name || profile?.displayName || "",
     userEmail: profile?.email || "",
     type: "auto_protection", eventType, eventKey: alertId,

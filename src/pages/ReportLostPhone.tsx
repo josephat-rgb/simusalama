@@ -144,6 +144,7 @@ export default function ReportLostPhone() {
         try {
           await sendLostAlertEmail({
             to_name: user.displayName || user.email || "Mteja",
+            userId: user.uid,
             to_email: user.email || "",
             phone_model: phoneModel,
             imei: imei.trim(),
