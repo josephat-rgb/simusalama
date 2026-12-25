@@ -133,6 +133,7 @@ export default function Dashboard() {
     try {
       const payment = await addDoc(collection(db, "payments"), { userId: user.uid, ownerId: user.uid, phoneId: paywallPhone.id, imei: paywallPhone.imei || "", phone: paymentContact.trim(), amount: PAYMENT_AMOUNT, paymentNumber: PAYMENT_NUMBER, status: "pending", createdAt: serverTimestamp() });
       await notifyAdmin("Uthibitisho wa malipo unasubiri", `Mtumiaji ameomba kuthibitisha malipo ya TSh ${PAYMENT_AMOUNT}.`, { paymentId: payment.id, ownerId: user.uid, userId: user.uid });
+       await addDoc(collection(db, "notifications"), { userId: user.uid, ownerId: user.uid, type: "payment", source: "system", title: "Uthibitisho wa malipo umetumwa", message: "Tumepokea taarifa yako ya malipo. Timu itahakiki malipo na kukujulisha yakithibitishwa.", paymentId: payment.id, read: false, createdAt: serverTimestamp() });
       setPaywallPhone(null); setPaymentContact(""); alert(t("Ombi limepokelewa. Mfumo unahakiki malipo yako - utapata taarifa mara ukihakikiwa."));
     } catch (e) { setError(e instanceof Error ? e.message : "Imeshindikana kutuma."); }
     finally { setRequestLoading(false); }
@@ -142,7 +143,7 @@ export default function Dashboard() {
     setRequestLoading(true);
     try {
       // Persist a first-class request so Iris can process and audit it automatically.
-      await addDoc(collection(db, "trackingRequests"), {
+      const requestRef = await addDoc(collection(db, "trackingRequests"), {
         userId: user.uid,
         ownerId: user.uid,
         userEmail: user.email || "",
@@ -153,7 +154,8 @@ export default function Dashboard() {
         status: "pending",
         createdAt: serverTimestamp(),
       });
-      await notifyAdmin("Ombi la ufikiaji wa bure", `Mtumiaji ameomba ufikiaji wa bure kwa simu ${paywallPhone.brand || ""} ${paywallPhone.model || ""}.`, { ownerId: user.uid, userId: user.uid, phoneId: paywallPhone.id, requestType: "free-access" });
+      await notifyAdmin("Ombi la ufikiaji wa bure", `Mtumiaji ameomba ufikiaji wa bure kwa simu ${paywallPhone.brand || ""} ${paywallPhone.model || ""}.`, { ownerId: user.uid, userId: user.uid, phoneId: paywallPhone.id, requestType: "free-access", requestId: requestRef.id });
+      await addDoc(collection(db, "notifications"), { userId: user.uid, ownerId: user.uid, type: "tracking", source: "system", title: "Ombi la ufikiaji wa bure limepokelewa", message: "Tumepokea ombi lako la ufikiaji wa tracking bila malipo. Mfumo utalikagua na kukujulisha uamuzi utakapofanyika.", requestId: requestRef.id, phoneId: paywallPhone.id, read: false, createdAt: serverTimestamp() });
       setPaywallPhone(null); alert(t("Ombi limepokelewa. Iris italikagua na kutoa ruhusa likitimiza masharti."));
     } catch (e) { setError(e instanceof Error ? e.message : "Imeshindikana."); }
     finally { setRequestLoading(false); }
