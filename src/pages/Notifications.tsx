@@ -32,7 +32,7 @@ export default function Notifications() {
   const getTime = (n: any) => {
     if (!n.createdAt) return "";
     const d = n.createdAt.toDate ? n.createdAt.toDate() : new Date(n.createdAt);
-    return d.toLocaleString("sw-TZ", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString(language === "English" ? "en-GB" : "sw-TZ", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dar_es_Salaam" });
   };
 
   const getColor = (type: string) => {
@@ -67,18 +67,18 @@ export default function Notifications() {
               <p className="text-sm text-gray-700 mt-1">{n.message || n.desc}</p>
               <p className="text-xs text-gray-500 mt-1">{getTime(n)}</p>
               {n.type === "found" && n.emailDeliveryStatus === "sent" && (
-                <p className="text-xs font-bold text-green-700 mt-1">📧 Email imetumwa kwa mwenye simu.</p>
+                <p className="text-xs font-bold text-green-700 mt-1">{t("Email imetumwa kwa mwenye simu.")}</p>
               )}
               {n.type === "found" && n.emailDeliveryStatus === "failed" && (
-                <p className="text-xs font-bold text-amber-700 mt-1">Email haikuweza kutumwa; arifa ya ndani imehifadhiwa.</p>
+                <p className="text-xs font-bold text-amber-700 mt-1">{t("Email haikuweza kutumwa; arifa ya ndani imehifadhiwa.")}</p>
               )}
               {n.type === "found" && n.emailDeliveryStatus === "pending" && (
-                <p className="text-xs text-gray-600 mt-1">Email inasubiri matokeo ya kutumwa.</p>
+                <p className="text-xs text-gray-600 mt-1">{t("Email inasubiri matokeo ya kutumwa.")}</p>
               )}
               {n.type === "found" && n.emailDeliveryStatus === "not_configured" && (
-                <p className="text-xs text-gray-600 mt-1">Hakuna email ya mmiliki iliyosajiliwa.</p>
+                <p className="text-xs text-gray-600 mt-1">{t("Hakuna email ya mmiliki iliyosajiliwa.")}</p>
               )}
-              {n.phoneId && <button onClick={() => window.location.href = `/track/${n.phoneId}`} className="mt-2 bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl">Fuatilia Simu</button>}
+              {n.phoneId && <button onClick={() => window.location.href = `/track/${n.phoneId}`} className="mt-2 bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl">{t("Fuatilia Simu")}</button>}
             </div>
           ); })}
         </div>
