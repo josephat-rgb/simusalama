@@ -806,7 +806,8 @@ export default function AdminCommandCenter() {
   );
 }
 
-function AttestationLabel({ phone }: { phone: any }) {\n  const { t } = useLanguage();
+function AttestationLabel({ phone }: { phone: any }) {
+  const { t } = useLanguage();
   const hasPwaMetadata = phone.attestationType === "pwa-fingerprint"
     || phone.attestationLevel === "weak"
     || phone.deviceAttestation === "weak - PWA";
@@ -819,7 +820,8 @@ function AttestationLabel({ phone }: { phone: any }) {\n  const { t } = useLangu
   );
 }
 
-function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: string }) {\n  const { t } = useLanguage();
+function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: string }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const [points, setPoints] = useState<any[]>([]);
   const [error, setError] = useState("");
