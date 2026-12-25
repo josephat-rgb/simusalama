@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
