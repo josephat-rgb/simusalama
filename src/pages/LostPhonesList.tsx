@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
 import { db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
 export default function LostPhonesList() {
+  const { t } = useLanguage();
   const [lost, setLost] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -27,17 +29,17 @@ export default function LostPhonesList() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Simu Zilizopotea</h1>
-          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Simu Zilizopotea")}</h1>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
-        <p className="text-gray-500 mt-1">Umeona mojawapo? Msaidia Aipate</p>
+        <p className="text-gray-500 mt-1">{t("Umeona mojawapo? Msaidia Aipate")}</p>
 
         {loading && <SimuSalamaLoader />}
         {!loading && lost.length === 0 && (
           <div className="text-center bg-blue-50 rounded-2xl p-6 mt-6">
             <p className="text-4xl">🎉</p>
-            <p className="font-bold mt-2">Hakuna simu iliyoripotiwa kupotea</p>
-            <p className="text-sm text-gray-500 mt-1">Habari njema! Hakuna mtu aliyepoteza simu sasa.</p>
+            <p className="font-bold mt-2">{t("Hakuna simu iliyoripotiwa kupotea")}</p>
+            <p className="text-sm text-gray-500 mt-1">{t("Habari njema! Hakuna mtu aliyepoteza simu sasa.")}</p>
           </div>
         )}
 
@@ -50,7 +52,7 @@ export default function LostPhonesList() {
               </div>
               <p className="text-sm text-gray-600 mt-1">Ilipotea: {p.location || "-"}</p>
               <p className="text-xs text-gray-500">Tarehe: {getDate(p)}</p>
-              <button onClick={() => window.location.href = `/found?imei=${p.imei || ""}`} className="w-full mt-3 bg-blue-700 text-white font-bold py-3 rounded-xl text-sm">Nimeiona Simu Hii</button>
+              <button onClick={() => window.location.href = `/found?imei=${p.imei || ""}`} className="w-full mt-3 bg-blue-700 text-white font-bold py-3 rounded-xl text-sm">{t("Nimeiona Simu Hii")}</button>
             </div>
           ))}
         </div>
