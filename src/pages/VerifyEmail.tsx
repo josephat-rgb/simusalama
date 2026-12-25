@@ -65,8 +65,8 @@ export default function VerifyEmail() {
   return (
     <div className="min-h-screen bg-white p-4 flex items-center justify-center">
       <div className="max-w-md w-full bg-blue-50 rounded-2xl p-6 shadow text-center">
-        <h1 className="text-2xl font-bold text-blue-900"{t("Thibitisha Email Yako")}/h1>
-        <p className="text-gray-700 mt-3"{t("Code imetumwa kwa:")}/p>
+        <h1 className="text-2xl font-bold text-blue-900">{t("Thibitisha Email Yako")}</h1>
+        <p className="text-gray-700 mt-3">{t("Code imetumwa kwa:")}</p>
         <p className="font-bold text-blue-900 break-all mt-1">{email}</p>
         <p className="text-sm text-gray-600 mt-3">Fungua Gmail, angalia Inbox au Spam/Junk, kisha ingiza code hapa chini. Code inaisha baada ya dakika 5.</p>
         <input
@@ -86,7 +86,7 @@ export default function VerifyEmail() {
         <button onClick={resend} disabled={loading} className="w-full mt-3 border-2 border-blue-700 text-blue-800 font-bold py-3 rounded-xl disabled:opacity-50">
           Tuma code tena
         </button>
-        <a href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener noreferrer" className="block mt-4 text-blue-700 font-bold underline"{t("Fungua Gmail")}/a>
+        <a href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener noreferrer" className="block mt-4 text-blue-700 font-bold underline">{t("Fungua Gmail")}</a>
       </div>
     </div>
   );
