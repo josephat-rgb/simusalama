@@ -6,6 +6,7 @@ import { auth, db } from "../firebase";
 import { notifyAdmin } from "../lib/notifications";
 import { getVerifiedUserPlan, isPaidPlan, type UserPlan } from "../lib/userPlan";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
+import { localizeNotification } from "../lib/notificationLanguage";
 import InstallAppButton from "../components/InstallAppButton";
 
 const PAYMENT_NUMBER = "0758077649";
@@ -32,7 +33,7 @@ function formatTime(v: any) {
 }
 
 export default function Dashboard() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [phones, setPhones] = useState<any[]>([]);
   const [lostReports, setLostReports] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -132,7 +133,7 @@ export default function Dashboard() {
     try {
       const payment = await addDoc(collection(db, "payments"), { userId: user.uid, ownerId: user.uid, phoneId: paywallPhone.id, imei: paywallPhone.imei || "", phone: paymentContact.trim(), amount: PAYMENT_AMOUNT, paymentNumber: PAYMENT_NUMBER, status: "pending", createdAt: serverTimestamp() });
       await notifyAdmin("Uthibitisho wa malipo unasubiri", `Mtumiaji ameomba kuthibitisha malipo ya TSh ${PAYMENT_AMOUNT}.`, { paymentId: payment.id, ownerId: user.uid, userId: user.uid });
-      setPaywallPhone(null); setPaymentContact(""); alert("Ombi limepokelewa. Mfumo unahakiki malipo yako - utapata taarifa mara ukihakikiwa.");
+      setPaywallPhone(null); setPaymentContact(""); alert(t("Ombi limepokelewa. Mfumo unahakiki malipo yako - utapata taarifa mara ukihakikiwa."));
     } catch (e) { setError(e instanceof Error ? e.message : "Imeshindikana kutuma."); }
     finally { setRequestLoading(false); }
   };
@@ -153,7 +154,7 @@ export default function Dashboard() {
         createdAt: serverTimestamp(),
       });
       await notifyAdmin("Ombi la ufikiaji wa bure", `Mtumiaji ameomba ufikiaji wa bure kwa simu ${paywallPhone.brand || ""} ${paywallPhone.model || ""}.`, { ownerId: user.uid, userId: user.uid, phoneId: paywallPhone.id, requestType: "free-access" });
-      setPaywallPhone(null); alert("Ombi limepokelewa. Iris italikagua na kutoa ruhusa likitimiza masharti.");
+      setPaywallPhone(null); alert(t("Ombi limepokelewa. Iris italikagua na kutoa ruhusa likitimiza masharti."));
     } catch (e) { setError(e instanceof Error ? e.message : "Imeshindikana."); }
     finally { setRequestLoading(false); }
   };
@@ -191,7 +192,7 @@ export default function Dashboard() {
         {phones.length === 0 && <p className="bg-gray-50 p-4 rounded-xl">{t("Hujasajili simu bado.")}</p>}
         <button onClick={() => window.location.href = "/register-phone"} className="w-full mt-2 bg-blue-700 text-white font-bold py-3 rounded-xl">{t("+ Sajili Simu")}</button></section>
       <section className="mt-6"><h2 className="font-bold text-lg">{t("2. Ripoti Zangu za Simu Zilizopotea")}</h2>{lostReports.map((r) => <article key={r.id} className="bg-red-50 rounded-xl p-4 mt-2"><p className="font-bold">{r.brand} {r.model || r.phoneModel}</p><p className="text-sm">Hali: {r.status || "pending"} • {r.location || r.lastLocation || "Mahali hapajatajwa"}</p><p className="text-xs text-gray-500">{formatTime(r.createdAt)}</p></article>)}{!lostReports.length && <p className="bg-gray-50 p-4 rounded-xl">{t("Huna ripoti.")}</p>}<button onClick={() => window.location.href = "/report"} className="w-full mt-3 bg-red-600 text-white font-bold py-3 rounded-xl">{t("Ripoti Simu Iliyopotea")}</button></section>
-      <section className="mt-6"><h2 className="font-bold text-lg">{t("3. Arifa Zangu - Zangu tu, sio za wote")}</h2>{notifications.slice(0, 10).map((n: any) => <article key={n.id} className="bg-gray-50 rounded-xl p-3 mt-2"><p className="font-bold text-sm">{n.title || "Arifa"}</p><p className="text-sm">{n.message || n.desc || ""}</p><p className="text-xs text-gray-500">{formatTime(n.createdAt)}</p></article>)}{!notifications.length && <p className="bg-gray-50 p-4 rounded-xl">{t("Hakuna arifa bado.")}</p>}<button onClick={() => window.location.href = "/notifications"} className="mt-2 text-blue-700 underline text-sm">{t("Tazama arifa zote")}</button></section>
+      <section className="mt-6"><h2 className="font-bold text-lg">{t("3. Arifa Zangu - Zangu tu, sio za wote")}</h2>{notifications.slice(0, 10).map((raw: any) => { const n = localizeNotification(raw, language); return <article key={n.id} className="bg-gray-50 rounded-xl p-3 mt-2"><p className="font-bold text-sm">{n.title || "Arifa"}</p><p className="text-sm">{n.message || n.desc || ""}</p><p className="text-xs text-gray-500">{formatTime(n.createdAt)}</p></article>; })}{!notifications.length && <p className="bg-gray-50 p-4 rounded-xl">{t("Hakuna arifa bado.")}</p>}<button onClick={() => window.location.href = "/notifications"} className="mt-2 text-blue-700 underline text-sm">{t("Tazama arifa zote")}</button></section>
       <section className="mt-6 bg-green-50 rounded-2xl p-4"><h2 className="font-bold text-lg">{t("4. Hali ya Tracking")}</h2>{trackingPhones.map((p) => <div key={p.id} className="mt-3 bg-white p-3 rounded-xl"><p className="font-bold">{p.brand} {p.model || p.phoneModel} • {p.imei}</p><p className="text-sm">{p.trackingStatus === "active" ? "Tracking imewashwa na Mfumo" : "Mfumo unahakiki tracking..."}</p></div>)}{!trackingPhones.length && <p className="text-sm mt-2">Hakuna simu iliyoidhinishwa kwa tracking bado.</p>}</section>
       <section className="mt-6 border border-amber-300 bg-amber-50 rounded-2xl p-4"><h2 className="font-bold text-lg">{t("5. Tahadhari za Usalama")}</h2><button onClick={toggleSecurityAlerts} className={`mt-2 px-4 py-2 rounded-xl font-bold text-white ${securityAlertsEnabled ? "bg-green-700" : "bg-gray-500"}`}>Niarifu kuhusu hatari ya Email / Namba yangu: {securityAlertsEnabled ? "ON" : "OFF"}</button>{notifications.filter((n: any) => n.type === "security").slice(0, 5).map((a: any) => <p key={a.id} className="mt-2 p-3 bg-white rounded-xl text-sm">{a.title}: {a.message} • {formatTime(a.createdAt)}</p>)}<p className="text-xs text-gray-600 mt-2">Mpango BURE: hadi arifa 3 za usalama kwa siku. Paid: bila kikomo.</p></section>
       <div className="grid grid-cols-2 gap-3 mt-6"><button onClick={() => window.location.href = "/found"} className="bg-gray-100 font-bold py-3 rounded-xl">Ripoti Nimeikuta</button><button onClick={() => window.location.href = "/search"} className="bg-gray-100 font-bold py-3 rounded-xl">Tafuta IMEI</button></div>
