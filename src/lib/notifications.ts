@@ -1,5 +1,6 @@
 // src/lib/notify.ts - MFUMO MMOJA: Ndani + Nje + Admin Copy
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, serverTimestamp } from "firebase/firestore";
+import { createQuotaControlledSecurityAlert } from "./securityAlertQuota";
 import { db } from "../firebase";
 
 export async function notifyAdmin(title: string, message: string, data: Record<string, unknown> = {}) {
@@ -21,54 +22,26 @@ export async function notifySecurityEvent(
   message: string,
   extra: { location?: string; device?: string; dangerType?: string } = {}
 ) {
-  // 1. Kama user amezima alerts - stop kabisa, hata ndani hatutumi
   if (profile.securityAlertsOn === false) return { sent: false, reason: "alerts_off" };
-
-  // Payment imezimwa kwa sasa: arifa za usalama hazizuiwi kwa quota ya Free.
-  // 3. NDANI - Andika notification ya User
-  const event = {
-    type: "security",
-    title,
-    message,
-    read: false,
-    userId,
-    createdAt: serverTimestamp(),
-  };
+  const toEmail = String(profile.emergencyEmail || profile.emailDharura || profile.email || "").trim();
+  const alertRef = doc(collection(db, "alerts"));
+  const created = await createQuotaControlledSecurityAlert(alertRef.id, {
+    userId, ownerId: userId, type: "security", source: "system",
+    signalOrigin: "browser_app", title, message, toEmail,
+    toPhone: profile.phone || profile.emergencyPhone || "",
+    userName: profile.name || "", dangerType: extra.dangerType || "",
+    location: extra.location || "", device: extra.device || "",
+    emailDeliveryStatus: toEmail ? "pending" : "skipped",
+    emailDeliveryAttempts: 0, read: false,
+  }, profile);
+  if (!created.created) return { sent: false, reason: created.reason };
+  const event = { type: "security", title, message, read: false, userId,
+    relatedAlertId: alertRef.id, createdAt: serverTimestamp() };
   await addDoc(collection(db, "notifications"), event);
-
-  // 4. NDANI - Copy kwa Admin
   await addDoc(collection(db, "notifications"), {
-    ...event,
-    recipientRole: "admin",
-    ownerId: userId,
+    ...event, recipientRole: "admin", ownerId: userId,
     title: `Tahadhari ya usalama: ${profile.name || profile.email || "Mtumiaji"}`,
   });
-
-  // 5. NDANI + NJE - Hifadhi alert kama pending; Iris Agent backend ndiyo itatuma email.
-  const toEmail = String(profile.email || profile.emergencyEmail || "").trim();
-  try {
-    await addDoc(collection(db, "alerts"), {
-      userId,
-      ownerId: userId,
-      type: "security",
-      source: "system",
-      signalOrigin: "browser_app",
-      title,
-      message,
-      toEmail,
-      toPhone: profile.phone || profile.emergencyPhone || "",
-      userName: profile.name || "",
-      dangerType: extra.dangerType || "",
-      location: extra.location || "",
-      device: extra.device || "",
-      emailDeliveryStatus: toEmail ? "pending" : "skipped",
-      emailDeliveryAttempts: 0,
-      createdAt: serverTimestamp(),
-      read: false,
-    });
-  } catch (e) {
-    console.log("Alerts history imeshindikana", e);
-  }
 
   return { sent: true, email: toEmail ? "queued" : "skipped" };
 }
