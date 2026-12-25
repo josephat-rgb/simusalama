@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import {
   addDoc,
   collection,
@@ -16,6 +17,7 @@ import { notifyAdmin } from "../lib/notifications";
 import { sendLostAlertEmail } from "../lib/email";
 
 export default function ReportLostPhone() {
+  const { t } = useLanguage();
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
   const [imei, setImei] = useState("");
@@ -166,10 +168,10 @@ export default function ReportLostPhone() {
   return (
     <div className="max-w-md mx-auto bg-white p-4 min-h-screen pb-24">
       <div className="flex justify-between items-center mt-4">
-        <h1 className="text-xl font-bold text-red-600">Ripoti Simu Iliopotea</h1>
-        <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+        <h1 className="text-xl font-bold text-red-600">{t("Ripoti Simu Iliopotea")}</h1>
+        <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
       </div>
-      <p className="text-sm text-gray-600 mt-2">GPS hutumwa tu na app iliyo kwenye simu husika ikiwa online na ruhusa ya location ipo; hakuna tracking ya carrier.</p>
+      <p className="text-sm text-gray-600 mt-2">{t("GPS hutumwa tu na app iliyo kwenye simu husika ikiwa online na ruhusa ya location ipo; hakuna tracking ya carrier.")}</p>
       <input value={brand} onChange={(event) => setBrand(event.target.value)} placeholder="Brand - Mfano Samsung" className="w-full p-4 rounded-xl border-2 mt-4 mb-3" />
       <input value={model} onChange={(event) => setModel(event.target.value)} placeholder="Model - Mfano A32" className="w-full p-4 rounded-xl border-2 mb-3" />
       <input value={imei} onChange={(event) => setImei(event.target.value)} placeholder="IMEI ya simu" className="w-full p-4 rounded-xl border-2 mb-3" />
