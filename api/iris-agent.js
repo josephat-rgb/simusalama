@@ -1,3 +1,4 @@
+import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { handler as runIrisAgent } from "../server/iris-agent-core.mjs";
 import { getProjectId, listDocuments, verifyAdminRequest } from "../server/iris-backend.mjs";
 
@@ -6,6 +7,49 @@ function send(res, status, payload) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   res.end(JSON.stringify(payload));
+}
+
+async function verifyGitHubActionsSchedulerToken(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return false;
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (header.alg !== "ES256" || typeof header.kid !== "string") return false;
+
+    const now = Math.floor(Date.now() / 1000);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (
+      claims.iss !== "https://token.actions.githubusercontent.com" ||
+      !audiences.includes("simusalama-iris-agent") ||
+      !Number.isFinite(claims.exp) || claims.exp <= now ||
+      (Number.isFinite(claims.nbf) && claims.nbf > now) ||
+      claims.repository !== "josephat-rgb/simusalama" ||
+      claims.ref !== "refs/heads/main" ||
+      claims.workflow_ref !== "josephat-rgb/simusalama/.github/workflows/iris-agent.yml@refs/heads/main"
+    ) return false;
+
+    const response = await fetch("https://token.actions.githubusercontent.com/.well-known/jwks", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return false;
+    const jwks = await response.json();
+    const jwk = Array.isArray(jwks.keys) ? jwks.keys.find((key) => key.kid === header.kid && key.kty === "EC" && key.crv === "P-256") : null;
+    if (!jwk) return false;
+
+    const publicKey = createPublicKey({ key: jwk, format: "jwk" });
+    const signature = Buffer.from(parts[2], "base64url");
+    return verifySignature(
+      "sha256",
+      Buffer.from(parts[0] + "." + parts[1]),
+      { key: publicKey, dsaEncoding: "ieee-p1363" },
+      signature,
+    );
+  } catch (error) {
+    console.error("Iris Agent GitHub scheduler token verification failed:", error instanceof Error ? error.message : "Unknown verification error");
+    return false;
+  }
 }
 
 async function executeScheduledAgent(res) {
@@ -65,8 +109,16 @@ export default async function irisAgent(req, res) {
     return send(res, 405, { success: false, error: "Iris Agent huendeshwa automatically. Admin anaweza kuomba report tu." });
   }
 
+  const authorization = req.headers.authorization || req.headers.Authorization || "";
   const secret = process.env.CRON_SECRET;
-  if (secret && req.headers.authorization === `Bearer ${secret}`) {
+  if (secret && authorization === `Bearer ${secret}`) {
+    return executeScheduledAgent(res);
+  }
+
+  // GitHub Actions uses short-lived OIDC tokens bound to this repository,
+  // main branch, and this exact workflow. No long-lived GitHub secret is needed.
+  const bearerToken = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (await verifyGitHubActionsSchedulerToken(bearerToken)) {
     return executeScheduledAgent(res);
   }
 
