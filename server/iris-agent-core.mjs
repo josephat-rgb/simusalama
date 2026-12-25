@@ -243,6 +243,18 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
     scanned: documents.length,
     groups: shapeSummary,
   }));
+  // Permanently remove exhausted legacy alerts so the queue does not retain
+  // records that have already failed the maximum number of delivery attempts.
+  for (const document of documents) {
+    const alert = decodeFields(document.fields || {});
+    const attempts = Number(alert.emailDeliveryAttempts || 0);
+    if (attempts >= 5 && ["failed_final", "failed"].includes(String(alert.emailDeliveryStatus || ""))) {
+      const id = document.name.split("/").pop();
+      await firestoreRequest(projectId, token, `alerts/${encodeURIComponent(id)}`, { method: "DELETE" });
+      console.log("Iris removed exhausted security alert:", id);
+    }
+  }
+
   const candidates = documents.map((document) => ({
     id: document.name.split("/").pop(),
     ...decodeFields(document.fields || {}),
@@ -339,6 +351,10 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
         userId: alert.userId || alert.ownerId || null,
         details: { alertId: alert.id, deliveryStatus: attempts >= 5 ? "failed_final" : "failed", attempt: attempts, recipient: email.replace(/^(.).+(@.+)$/, "$1***$2"), error: message.slice(0, 500) },
       });
+      if (attempts >= 5) {
+        await firestoreRequest(projectId, token, `alerts/${encodeURIComponent(alert.id)}`, { method: "DELETE" });
+        console.log("Iris removed security alert after five failed attempts:", alert.id);
+      }
       console.error("Iris security alert delivery failed:", alert.id, message);
     }
   }
