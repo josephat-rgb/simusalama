@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
@@ -6,6 +7,7 @@ import SimuSalamaLoader from "../components/SimuSalamaLoader";
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminApiSettings() {
+  const { t } = useLanguage();
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -55,7 +57,7 @@ export default function AdminApiSettings() {
   };
 
   if (loading) return <SimuSalamaLoader />;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">{t("Huna ruhusa ya kufikia ukurasa huu.")}</div>;
 
   return (
     <div className="min-h-screen bg-black text-white p-4">
@@ -65,18 +67,18 @@ export default function AdminApiSettings() {
             <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
             <p className="text-xs text-gray-400">Access Level: OMEGA • Settings • LIVE</p>
           </div>
-          <button onClick={() => window.location.href = "/command-center"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
+          <button onClick={() => window.location.href = "/command-center"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">{t("← Rudi")}</button>
         </div>
 
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mt-6">
           <h2 className="font-bold">🔐 Gemini AI • Server-side</h2>
-          <p className="text-sm text-gray-300 mt-2">Gemini API Key inasomwa na backend kutoka Vercel Environment Variables. Haihitaji kuwekwa kwenye simu, localStorage, au frontend.</p>
+          <p className="text-sm text-gray-300 mt-2">{t("Gemini API Key inasomwa na backend kutoka Vercel Environment Variables. Haihitaji kuwekwa kwenye simu, localStorage, au frontend.")}</p>
         </div>
 
         {/* EMAILJS - MPYA, KWA USALAMA WA EMAIL */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mt-4">
-          <h2 className="font-bold">📧 EmailJS - Kutuma Email Automatically</h2>
-          <p className="text-sm text-gray-400 mt-2">Hizi zinakaa kwenye localStorage ya kifaa hiki tu, si GitHub. Usiziweke kwenye code.</p>
+          <h2 className="font-bold">{t("📧 EmailJS - Kutuma Email Automatically")}</h2>
+          <p className="text-sm text-gray-400 mt-2">{t("Hizi zinakaa kwenye localStorage ya kifaa hiki tu, si GitHub. Usiziweke kwenye code.")}</p>
           <div className="flex items-center gap-2 mt-4 bg-zinc-950 p-3 rounded-xl text-sm">
             <span className={`w-3 h-3 rounded-full ${hasEmail ? "bg-green-400" : "bg-red-500"}`}></span>
             <span>{hasEmail ? "EmailJS ipo - Email zitatumwa automatically" : "Hakuna EmailJS bado"}</span>
