@@ -1,5 +1,5 @@
 // FILE: api/iris-mfumo-data.js - VERCEL - INAFANYA KAZI
-import { getProjectId, readCollections, verifySystemRequest } from "../server/iris-backend.mjs";
+import { readCollections, verifySystemRequest } from "../server/iris-backend.mjs";
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -42,7 +42,7 @@ export default async function irisMfumoData(req, res) {
   }
 
   try {
-    const projectId = getProjectId();
+    // Reads are bounded and shared briefly within this serverless instance.
     const entries = await readCollections(COLLECTIONS, { concurrency: 2, cacheMs: 30000 });
     entries.filter(([, result]) => result.error).forEach(([name, result]) => {
       console.error(`Iris data endpoint could not read ${name}:`, result.error);
