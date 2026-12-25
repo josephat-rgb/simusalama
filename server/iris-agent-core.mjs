@@ -233,6 +233,16 @@ async function processPendingSecurityAlerts(projectId, token, runId) {
   } while (pageToken && pages < 5);
 
   const now = Date.now();
+  const shapeSummary = {};
+  for (const document of documents) {
+    const alert = decodeFields(document.fields || {});
+    const key = `${alert.source || "(missing-source)"}|${alert.signalOrigin || "(missing-origin)"}|${alert.emailDeliveryStatus || "(missing-status)"}`;
+    shapeSummary[key] = (shapeSummary[key] || 0) + 1;
+  }
+  console.log("Iris alert queue diagnostics:", JSON.stringify({
+    scanned: documents.length,
+    groups: shapeSummary,
+  }));
   const candidates = documents.map((document) => ({
     id: document.name.split("/").pop(),
     ...decodeFields(document.fields || {}),
