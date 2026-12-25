@@ -206,8 +206,6 @@ const translations: Record<string, string> = {
   "3. Arifa Zangu - Zangu tu, sio za wote": "3. My Notifications - Only mine, not everyone else's",
   "4. Hali ya Tracking": "4. Tracking Status",
   "5. Tahadhari za Usalama": "5. Security Alerts",
-  "Mahali (Location)": "Location",
-  "Arifa (Notifications)": "Notifications",
 };
 
 interface LanguageContextValue {
