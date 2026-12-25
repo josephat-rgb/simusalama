@@ -34,7 +34,7 @@ export async function notifySecurityEvent(
     emailDeliveryStatus: toEmail ? "pending" : "skipped",
     emailDeliveryAttempts: 0, read: false,
   }, profile);
-  if (!created.created) return { sent: false, reason: created.reason };
+  if (created.created === false) return { sent: false, reason: created.reason };
   const event = { type: "security", title, message, read: false, userId,
     relatedAlertId: alertRef.id, createdAt: serverTimestamp() };
   await addDoc(collection(db, "notifications"), event);
