@@ -4,9 +4,10 @@ import { collection, query, where, orderBy, getDocs, updateDoc, doc } from "fire
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
+import { localizeNotification } from "../lib/notificationLanguage";
 
 export default function Notifications() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [notifs, setNotifs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -45,22 +46,22 @@ export default function Notifications() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Arifa</h1>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Arifa")}</h1>
           <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
-        <p className="text-sm text-gray-500 mt-1">Taarifa Mpya Kuhusu Simu Zako</p>
+        <p className="text-sm text-gray-500 mt-1">{t("Taarifa Mpya Kuhusu Simu Zako")}</p>
 
         {loading && <SimuSalamaLoader />}
         {!loading && notifs.length === 0 && (
           <div className="text-center bg-blue-50 rounded-2xl p-6 mt-6">
             <p className="text-4xl">🔔</p>
-            <p className="font-bold mt-2">Hakuna arifa bado</p>
-            <p className="text-sm text-gray-500 mt-1">Ukiripoti simu na timu ya SimuSalama ikichukua hatua, arifa zitakuja hapa.</p>
+            <p className="font-bold mt-2">{t("Hakuna arifa bado")}</p>
+            <p className="text-sm text-gray-500 mt-1">{t("Ukiripoti simu na timu ya SimuSalama ikichukua hatua, arifa zitakuja hapa.")}</p>
           </div>
         )}
 
         <div className="mt-6 space-y-3">
-          {notifs.map((n) => (
+          {notifs.map((raw) => { const n = localizeNotification(raw, language); return (
             <div key={n.id} className={`${getColor(n.type)} rounded-2xl p-4 shadow`}>
               <p className="font-bold text-blue-900">{n.title}</p>
               <p className="text-sm text-gray-700 mt-1">{n.message || n.desc}</p>
@@ -79,7 +80,7 @@ export default function Notifications() {
               )}
               {n.phoneId && <button onClick={() => window.location.href = `/track/${n.phoneId}`} className="mt-2 bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl">Fuatilia Simu</button>}
             </div>
-          ))}
+          ); })}
         </div>
 
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
