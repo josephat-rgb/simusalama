@@ -13,7 +13,7 @@ import { db } from "../firebase";
 export type AutoEventType = "new_device" | "new_location" | "failed_attempts";
 
 export type AutoProtectionResult =
-  | { protected: false; reason: "no_active_protection" | "no_emergency_email" }
+  | { protected: false; reason: "no_active_protection" | "no_emergency_email" | "alerts_off" | "free_limit" }
   | { protected: true; email: "queued" | "duplicate_suppressed"; alertId: string };
 
 export async function runAutoProtectionCheck(
@@ -22,7 +22,7 @@ export async function runAutoProtectionCheck(
   eventType: AutoEventType,
   detail: string
 ): Promise<AutoProtectionResult> {
-  if (profile?.securityAlertsOn === false) return { protected: false, reason: "no_active_protection" };
+  if (profile?.securityAlertsOn === false) return { protected: false, reason: "alerts_off" };
 
   // 1. UKWELI: Angalia Firestore kweli - huyu user ana Ulinzi ACTIVE?
   // Hii inaandikwa na Admin akikubali ombi kwenye protectionRequests.
@@ -99,6 +99,9 @@ export async function runAutoProtectionCheck(
   const created = createdResult.created;
 
   if (!created) {
+    if (createdResult.reason === "free_limit" || createdResult.reason === "alerts_off") {
+      return { protected: false, reason: createdResult.reason };
+    }
     return { protected: true, email: "duplicate_suppressed", alertId };
   }
 
