@@ -29,14 +29,15 @@ export async function notifySecurityEvent(
     where("status", "==", "active"),
   ));
   const emergencyDestinations = protectionSnapshot.docs
-    .map((item) => item.data())
-    .map((item) => String(item.emailDharura || item.emergencyEmail || "").trim().toLowerCase())
-    .filter((value) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value));
-  const toEmail = emergencyDestinations[0] || "";
+    .map((item) => ({ id: item.id, ...item.data() }))
+    .map((item) => ({ id: item.id, email: String(item.emailDharura || item.emergencyEmail || "").trim().toLowerCase() }))
+    .filter((item) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email));
+  const toEmail = emergencyDestinations[0]?.email || "";
+  const protectionId = emergencyDestinations[0]?.id || "";
   if (!toEmail) return { sent: false, reason: "no_emergency_email" };
   const alertRef = doc(collection(db, "alerts"));
   const created = await createQuotaControlledSecurityAlert(alertRef.id, {
-    userId, ownerId: userId, type: "security", source: "system",
+    userId, ownerId: userId, protectionId, type: "security", source: "system",
     signalOrigin: "browser_app", title, message, toEmail,
     toPhone: profile.phone || profile.emergencyPhone || "",
     userName: profile.name || "", dangerType: extra.dangerType || "",
