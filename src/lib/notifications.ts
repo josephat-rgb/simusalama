@@ -1,5 +1,5 @@
 // src/lib/notify.ts - MFUMO MMOJA: Ndani + Nje + Admin Copy
-import { addDoc, collection, doc, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { createQuotaControlledSecurityAlert } from "./securityAlertQuota";
 import { db } from "../firebase";
 
@@ -23,7 +23,17 @@ export async function notifySecurityEvent(
   extra: { location?: string; device?: string; dangerType?: string } = {}
 ) {
   if (profile.securityAlertsOn === false) return { sent: false, reason: "alerts_off" };
-  const toEmail = String(profile.emergencyEmail || profile.emailDharura || profile.email || "").trim();
+  const protectionSnapshot = await getDocs(query(
+    collection(db, "protectedAccounts"),
+    where("userId", "==", userId),
+    where("status", "==", "active"),
+  ));
+  const emergencyDestinations = protectionSnapshot.docs
+    .map((item) => item.data())
+    .map((item) => String(item.emailDharura || item.emergencyEmail || "").trim().toLowerCase())
+    .filter((value) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value));
+  const toEmail = emergencyDestinations[0] || "";
+  if (!toEmail) return { sent: false, reason: "no_emergency_email" };
   const alertRef = doc(collection(db, "alerts"));
   const created = await createQuotaControlledSecurityAlert(alertRef.id, {
     userId, ownerId: userId, type: "security", source: "system",
