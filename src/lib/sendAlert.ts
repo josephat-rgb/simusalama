@@ -20,7 +20,7 @@ export async function sendRealAlert(data: {
   const userId = data.userId || "unknown";
   const profile = data.profile || {};
   const userName = data.userName || profile.name || "";
-  const toEmail = data.toEmail || profile.email || profile.emergencyEmail || "";
+  const toEmail = data.toEmail || profile.emailDharura || profile.emergencyEmail || "";
   const toPhone = data.toPhone || profile.phone || profile.emergencyPhone || "";
   if (!userId || userId === "unknown") return { sent: false, reason: "missing_user_id", email: "skipped" };
 
