@@ -453,17 +453,17 @@ export default function AdminCommandCenter() {
   if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">{t("Huna ruhusa. akaunti yenye ruhusa maalum pekee.")}</div>;
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "overview", label: "📊 Dashboard ya Admin" },
-    { id: "iris", label: "💬 Iris Admin" },
-    { id: "agent", label: "🤖 Iris Agent" },
-    { id: "mfumo", label: "🛡️ SimuSalama Command Center" },
-    { id: "live", label: "Live Locations" },
-    { id: "cases", label: "All Cases" },
-    { id: "users", label: "Users" },
-    { id: "shops", label: "Shops" },
-    { id: "payments", label: "Payments" },
-    { id: "protection", label: `Ulinzi wa Email${pendingProtection ? ` (${pendingProtection})` : ""}` },
-    { id: "alerts", label: `Alerts (${alerts.length})` },
+    { id: "overview", label: t("📊 Dashboard ya Admin") },
+    { id: "iris", label: t("💬 Iris Admin") },
+    { id: "agent", label: t("🤖 Iris Agent") },
+    { id: "mfumo", label: t("🛡️ SimuSalama Command Center") },
+    { id: "live", label: t("Live Locations") },
+    { id: "cases", label: t("All Cases") },
+    { id: "users", label: t("Users") },
+    { id: "shops", label: t("Shops") },
+    { id: "payments", label: t("Payments") },
+    { id: "protection", label: `${t("Ulinzi wa Email")}${pendingProtection ? ` (${pendingProtection})` : ""}` },
+    { id: "alerts", label: `${t("Alerts")} (${alerts.length})` },
   ];
 
   const tabIcons: Record<Tab, string> = {
@@ -479,10 +479,10 @@ export default function AdminCommandCenter() {
             <div className="simu-admin-brand-mark">✦</div>
             <div>
               <strong>SimuSalama</strong>
-              <span>SECURITY PLATFORM</span>
+              <span>{t("SECURITY PLATFORM")}</span>
             </div>
           </div>
-          <div className="simu-admin-sidebar-label">COMMAND MENU</div>
+          <div className="simu-admin-sidebar-label">{t("COMMAND MENU")}</div>
           <nav className="simu-admin-sidebar-nav">
             {tabs.map((item) => (
               <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "active" : ""} aria-current={tab === item.id ? "page" : undefined}>
@@ -494,16 +494,16 @@ export default function AdminCommandCenter() {
           </nav>
           <div className="simu-admin-sidebar-foot">
             <span className="simu-admin-online-dot" />
-            <div><strong>System online</strong><small>SimuSalama v2</small></div>
+            <div><strong>{t("Mfumo unafanya kazi")}</strong><small>SimuSalama v2</small></div>
           </div>
         </aside>
 
         <main className="simu-admin-main">
           <header className="simu-admin-topbar">
-            <div className="simu-admin-breadcrumb"><span>SIMUSALAMA</span><i>/</i> SECURITY COMMAND CENTER</div>
+            <div className="simu-admin-breadcrumb"><span>SIMUSALAMA</span><i>/</i> {t("SECURITY COMMAND CENTER")}</div>
             <div className="simu-admin-top-actions">
               <span className="simu-admin-live-pill"><span className="simu-admin-online-dot" /> {t("Mfumo unafanya kazi")}</span>
-              <button type="button" className="simu-admin-protect-button" onClick={() => (window.location.href = "/weka-ulinzi")}>♢ Weka Ulinzi</button>
+              <button type="button" className="simu-admin-protect-button" onClick={() => (window.location.href = "/weka-ulinzi")}>{t("♢ Weka Ulinzi")}</button>
               <button type="button" className="simu-admin-logout-button" onClick={async () => { await signOut(auth); window.location.href = "/login"; }}>{t("Toka")}</button>
             </div>
           </header>
@@ -526,13 +526,13 @@ export default function AdminCommandCenter() {
           <section className="simu-admin-content">
             <div className="simu-admin-hero">
               <div className="simu-admin-hero-copy">
-                <span className="simu-admin-eyebrow">SECURITY OPERATIONS / LIVE MONITORING</span>
-                <h1>Security Command Center</h1>
+                <span className="simu-admin-eyebrow">{t("SECURITY OPERATIONS / LIVE MONITORING")}</span>
+                <h1>{t("Security Command Center")}</h1>
                 <p>{t("Dhiti, fuatilia na linda mfumo wote wa SimuSalama.")}</p>
               </div>
               <div className="simu-admin-hero-status">
                 <span className="simu-admin-hero-shield">⬡</span>
-                <div><strong>SECURE CONTROL</strong><small>{ADMIN_EMAIL}</small></div>
+                <div><strong>{t("SECURE CONTROL")}</strong><small>{ADMIN_EMAIL}</small></div>
               </div>
             </div>
 
@@ -566,7 +566,7 @@ export default function AdminCommandCenter() {
             </div>
             <div className="simu-admin-protection bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
               <h2 className="font-bold">{t("🛡️ Weka Ulinzi - Active Securing")}</h2>
-              <p className="text-sm text-gray-400 mt-1">Linda Email na Namba yako. Alert inatumwa na Mfumo wenyewe ndani ya App + Email ya Dharura nje. Ulinzi uliowashwa: {protectedList.length}</p>
+              <p className="text-sm text-gray-400 mt-1">{t("Linda Email na Namba yako. Alert inatumwa na Mfumo wenyewe ndani ya App + Email ya Dharura nje. Ulinzi uliowashwa:") } {protectedList.length}</p>
               <button onClick={() => (window.location.href = "/weka-ulinzi")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">{t("Fungua Weka Ulinzi")}</button>
               <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
                 {protectedList.slice(0, 5).map((p) => (
@@ -580,7 +580,7 @@ export default function AdminCommandCenter() {
             </div>
             <div className="simu-admin-lower-grid grid md:grid-cols-2 gap-4 mt-4">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-                <h2 className="font-bold">Live locations</h2>
+                <h2 className="font-bold">{t("Live Locations")}</h2>
                 <p className="text-3xl font-bold text-green-400 mt-2">{liveLocations.length}</p>
                 <button onClick={() => setTab("live")} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">{t("Fungua Live Locations")}</button>
               </div>
@@ -604,7 +604,7 @@ export default function AdminCommandCenter() {
         {tab === "live" && (
           <div className="mt-4">
             <div className="flex flex-col md:flex-row gap-3">
-              <input value={locationSearch} onChange={(e) => setLocationSearch(e.target.value)} placeholder="Tafuta kwa IMEI, jina au modeli" className="flex-1 p-3 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
+              <input value={locationSearch} onChange={(e) => setLocationSearch(e.target.value)} placeholder={t("Tafuta kwa IMEI, jina au modeli")} className="flex-1 p-3 rounded-xl bg-zinc-950 border border-zinc-700 outline-none" />
               <div className="flex gap-2 overflow-x-auto">
                 {(["all", "lost", "tracking", "found", "registered"] as const).map((filter) => (
                   <button key={filter} onClick={() => setLocationFilter(filter)} className={`px-3 py-2 rounded-xl text-xs font-bold ${locationFilter === filter ? "bg-red-600" : "bg-zinc-900 border border-zinc-800"}`}>
@@ -806,7 +806,7 @@ export default function AdminCommandCenter() {
   );
 }
 
-function AttestationLabel({ phone }: { phone: any }) {
+function AttestationLabel({ phone }: { phone: any }) {\n  const { t } = useLanguage();
   const hasPwaMetadata = phone.attestationType === "pwa-fingerprint"
     || phone.attestationLevel === "weak"
     || phone.deviceAttestation === "weak - PWA";
@@ -819,7 +819,7 @@ function AttestationLabel({ phone }: { phone: any }) {
   );
 }
 
-function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: string }) {
+function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: string }) {\n  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const [points, setPoints] = useState<any[]>([]);
   const [error, setError] = useState("");
@@ -841,19 +841,19 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
       setLoadingHistory(false);
     }, (snapshotError) => {
       console.error(`Could not load location history for ${imei || phoneId}`, snapshotError);
-      setError("Historia ya location haikuweza kupakiwa. Jaribu tena.");
+      setError(t("Historia ya location haikuweza kupakiwa. Jaribu tena."));
       setLoadingHistory(false);
     });
   }, [expanded, phoneId, imei]);
 
   const ageText = (value: any) => {
-    if (!value) return "Haijulikani";
+    if (!value) return t("Haijulikani");
     const date = value.toDate ? value.toDate() : new Date(value);
-    if (Number.isNaN(date.getTime())) return "Haijulikani";
+    if (Number.isNaN(date.getTime())) return t("Haijulikani");
     const ageMinutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
-    if (ageMinutes < 60) return `${ageMinutes} dakika`;
+    if (ageMinutes < 60) return `${ageMinutes} ${t("dakika")}`;
     const hours = Math.floor(ageMinutes / 60);
-    if (hours < 24) return `${hours} saa`;
+    if (hours < 24) return `${hours} ${t("saa")}`;
     return `${Math.floor(hours / 24)} siku`;
   };
   const latest = points[0];
@@ -866,7 +866,7 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
   return (
     <div className="simu-admin-history">
       <button type="button" className="simu-admin-history-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-        <span>Location history</span><span>{expanded ? "Ficha −" : "Angalia historia +"}</span>
+        <span>{t("Location history")}</span><span>{expanded ? t("Ficha −") : t("Angalia historia +")}</span>
       </button>
       {expanded && (
         <div className="simu-admin-history-body">
@@ -878,7 +878,7 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
                 ? `Last seen ${ageText(latestDate)} zilizopita • Hali ya kifaa haijathibitishwa`
                 : ageMinutes > 60
                   ? `Offline • Last seen ${ageText(latestDate)} zilizopita`
-                  : "● Location ya karibuni"}
+                  : t("● Location ya karibuni")}
             </p>
           )}
           {!loadingHistory && !error && points.length === 0 && <p className="text-xs text-slate-400">{t("Hakuna location history.")}</p>}
