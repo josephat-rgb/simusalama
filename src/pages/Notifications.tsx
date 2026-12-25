@@ -46,7 +46,7 @@ export default function Notifications() {
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
           <h1 className="text-2xl font-bold text-blue-900">Arifa</h1>
-          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold"{t("← Dashboard")}/button>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
         <p className="text-sm text-gray-500 mt-1">Taarifa Mpya Kuhusu Simu Zako</p>
 
