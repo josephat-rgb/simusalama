@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 
 export default function CheckIMEI() {
+  const { t } = useLanguage();
   const [imei, setImei] = useState("");
   const [result, setResult] = useState("");
   const [isLost, setIsLost] = useState(false);
@@ -46,10 +48,10 @@ export default function CheckIMEI() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Angalia IMEI</h1>
-          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Angalia IMEI")}</h1>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
-        <p className="text-gray-500 mt-1">Kabla Hujainunua Simu, Iangalie Kwanza</p>
+        <p className="text-gray-500 mt-1">{t("Kabla Hujainunua Simu, Iangalie Kwanza")}</p>
 
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={imei} onChange={(e) => setImei(e.target.value)} onKeyDown={(e) => e.key === "Enter" && check()} placeholder="Weka IMEI - Mf: 8675..." className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
@@ -67,11 +69,11 @@ export default function CheckIMEI() {
               <p><b>Simu:</b> {foundPhone.brand || ""} {foundPhone.model || ""}</p>
               <p><b>Mahali ilipopotea:</b> {foundPhone.location || "-"}</p>
               <p><b>Status:</b> {foundPhone.status}</p>
-              <button onClick={() => window.location.href = "/found"} className="w-full mt-3 bg-green-600 text-white font-bold py-3 rounded-xl text-sm">Nimeikuta Simu Hii - Ripoti</button>
+              <button onClick={() => window.location.href = "/found"} className="w-full mt-3 bg-green-600 text-white font-bold py-3 rounded-xl text-sm">{t("Nimeikuta Simu Hii - Ripoti")}</button>
             </div>
           )}
 
-          <p className="text-center text-xs text-gray-500 mt-3">Ili kupata IMEI, piga *#06# kwenye simu</p>
+          <p className="text-center text-xs text-gray-500 mt-3">{t("Ili kupata IMEI, piga *#06# kwenye simu")}</p>
         </div>
 
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
