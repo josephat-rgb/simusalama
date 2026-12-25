@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
@@ -46,6 +47,7 @@ const markerIcon = (status: string) => {
 };
 
 export default function AdminCommandCenter() {
+  const { t } = useLanguage();
   const [users, setUsers] = useState<any[]>([]);
   const [phones, setPhones] = useState<any[]>([]);
   const [registeredPhones, setRegisteredPhones] = useState<any[]>([]);
@@ -448,7 +450,7 @@ export default function AdminCommandCenter() {
   // UKWELI: HAKUNA sendAdminAlert tena - imefutwa kabisa. Alert zinatengenezwa na autoProtection.ts kwenye Login, sio na Admin.
 
   if (loading) return <SimuSalamaLoader />;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa. akaunti yenye ruhusa maalum pekee.</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">{t("Huna ruhusa. akaunti yenye ruhusa maalum pekee.")}</div>;
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: "📊 Dashboard ya Admin" },
@@ -500,15 +502,15 @@ export default function AdminCommandCenter() {
           <header className="simu-admin-topbar">
             <div className="simu-admin-breadcrumb"><span>SIMUSALAMA</span><i>/</i> SECURITY COMMAND CENTER</div>
             <div className="simu-admin-top-actions">
-              <span className="simu-admin-live-pill"><span className="simu-admin-online-dot" /> Mfumo unafanya kazi</span>
+              <span className="simu-admin-live-pill"><span className="simu-admin-online-dot" /> {t("Mfumo unafanya kazi")}</span>
               <button type="button" className="simu-admin-protect-button" onClick={() => (window.location.href = "/weka-ulinzi")}>♢ Weka Ulinzi</button>
-              <button type="button" className="simu-admin-logout-button" onClick={async () => { await signOut(auth); window.location.href = "/login"; }}>Toka</button>
+              <button type="button" className="simu-admin-logout-button" onClick={async () => { await signOut(auth); window.location.href = "/login"; }}>{t("Toka")}</button>
             </div>
           </header>
 
           {dataErrors.length > 0 && (
             <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-700 bg-amber-950/60 p-3 text-xs text-amber-100">
-              <strong>Baadhi ya data haikupatikana kupitia backend:</strong>
+              <strong>{t("Baadhi ya data haikupatikana kupitia backend:")}</strong>
               <ul className="mt-1 list-disc pl-5">{dataErrors.map((item, index) => <li key={index}>{item}</li>)}</ul>
             </div>
           )}
@@ -526,7 +528,7 @@ export default function AdminCommandCenter() {
               <div className="simu-admin-hero-copy">
                 <span className="simu-admin-eyebrow">SECURITY OPERATIONS / LIVE MONITORING</span>
                 <h1>Security Command Center</h1>
-                <p>Dhiti, fuatilia na linda mfumo wote wa SimuSalama.</p>
+                <p>{t("Dhiti, fuatilia na linda mfumo wote wa SimuSalama.")}</p>
               </div>
               <div className="simu-admin-hero-status">
                 <span className="simu-admin-hero-shield">⬡</span>
@@ -553,19 +555,19 @@ export default function AdminCommandCenter() {
             <div className="simu-admin-alert-cards grid md:grid-cols-2 gap-3 mt-3">
               <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
                 <p className="text-3xl font-bold text-amber-400">{pendingProtection}</p>
-                <p className="text-xs text-gray-400 mt-1">Maombi ya Ulinzi wa Email - Pending (Admin anaruhusu)</p>
-                <button onClick={() => setTab("protection")} className="mt-3 bg-amber-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Maombi</button>
+                <p className="text-xs text-gray-400 mt-1">{t("Maombi ya Ulinzi wa Email - Pending (Admin anaruhusu)")}</p>
+                <button onClick={() => setTab("protection")} className="mt-3 bg-amber-600 px-4 py-2 rounded-xl text-sm font-bold">{t("Fungua Maombi")}</button>
               </div>
               <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4">
                 <p className="text-3xl font-bold text-green-400">{systemAlerts}</p>
-                <p className="text-xs text-gray-400 mt-1">Alerts za Mfumo (source = system) - Msimamizi anaangalia tu</p>
-                <button onClick={() => setTab("alerts")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Alerts za Mfumo</button>
+                <p className="text-xs text-gray-400 mt-1">{t("Alerts za Mfumo (source = system) - Msimamizi anaangalia tu")}</p>
+                <button onClick={() => setTab("alerts")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">{t("Fungua Alerts za Mfumo")}</button>
               </div>
             </div>
             <div className="simu-admin-protection bg-zinc-900 border border-green-800 rounded-2xl p-4 mt-4">
-              <h2 className="font-bold">🛡️ Weka Ulinzi - Active Securing</h2>
+              <h2 className="font-bold">{t("🛡️ Weka Ulinzi - Active Securing")}</h2>
               <p className="text-sm text-gray-400 mt-1">Linda Email na Namba yako. Alert inatumwa na Mfumo wenyewe ndani ya App + Email ya Dharura nje. Ulinzi uliowashwa: {protectedList.length}</p>
-              <button onClick={() => (window.location.href = "/weka-ulinzi")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Weka Ulinzi</button>
+              <button onClick={() => (window.location.href = "/weka-ulinzi")} className="mt-3 bg-green-600 px-4 py-2 rounded-xl text-sm font-bold">{t("Fungua Weka Ulinzi")}</button>
               <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
                 {protectedList.slice(0, 5).map((p) => (
                   <div key={p.id} className="bg-zinc-950 p-3 rounded-xl text-sm">
@@ -573,17 +575,17 @@ export default function AdminCommandCenter() {
                     <p className="text-xs text-gray-400">Dharura: {p.emailDharura || "-"} • Status: {p.status || "active"}</p>
                   </div>
                 ))}
-                {protectedList.length === 0 && <p className="text-sm text-gray-500">Hakuna ulinzi uliowashwa bado.</p>}
+                {protectedList.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna ulinzi uliowashwa bado.")}</p>}
               </div>
             </div>
             <div className="simu-admin-lower-grid grid md:grid-cols-2 gap-4 mt-4">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                 <h2 className="font-bold">Live locations</h2>
                 <p className="text-3xl font-bold text-green-400 mt-2">{liveLocations.length}</p>
-                <button onClick={() => setTab("live")} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">Fungua Live Locations</button>
+                <button onClick={() => setTab("live")} className="mt-3 bg-red-600 px-4 py-2 rounded-xl text-sm font-bold">{t("Fungua Live Locations")}</button>
               </div>
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-                <h2 className="font-bold">Kesi za hivi karibuni</h2>
+                <h2 className="font-bold">{t("Kesi za hivi karibuni")}</h2>
                 <div className="mt-3 space-y-2 max-h-64 overflow-y-auto">
                   {allPhones.slice(0, 8).map((phone) => (
                     <div key={phone.id} className="bg-zinc-950 p-3 rounded-xl text-sm">
@@ -592,7 +594,7 @@ export default function AdminCommandCenter() {
                       <AttestationLabel phone={phone} />
                     </div>
                   ))}
-                  {allPhones.length === 0 && <p className="text-sm text-gray-500">Hakuna kesi bado.</p>}
+                  {allPhones.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna kesi bado.")}</p>}
                 </div>
               </div>
             </div>
@@ -613,8 +615,8 @@ export default function AdminCommandCenter() {
             </div>
             <div className="grid gap-4 mt-4">
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-                <h2 className="font-bold">Ramani ya maeneo ndani ya mfumo</h2>
-                <p className="text-sm text-gray-400 mt-1">Lost: nyekundu • Tracking: bluu • Found: kijani • Registered: zambarau</p>
+                <h2 className="font-bold">{t("Ramani ya maeneo ndani ya mfumo")}</h2>
+                <p className="text-sm text-gray-400 mt-1">{t("Lost: nyekundu • Tracking: bluu • Found: kijani • Registered: zambarau")}</p>
                 <div className="h-[420px] mt-3 rounded-xl overflow-hidden">
                   <MapContainer center={[-6.7924, 39.2083]} zoom={6} style={{ height: "100%", width: "100%" }}>
                     <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
@@ -661,7 +663,7 @@ export default function AdminCommandCenter() {
                     ) : null}
                   </div>
                 ))}
-                {filteredLocations.length === 0 && <p className="text-sm text-gray-500 text-center py-8">Hakuna location zinazolingana na kichujio.</p>}
+                {filteredLocations.length === 0 && <p className="text-sm text-gray-500 text-center py-8">{t("Hakuna location zinazolingana na kichujio.")}</p>}
               </div>
             </div>
           </div>
@@ -690,7 +692,7 @@ export default function AdminCommandCenter() {
                   </div>
                 </div>
               ))}
-              {filteredCases.length === 0 && <p className="text-sm text-gray-500">Hakuna kesi.</p>}
+              {filteredCases.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna kesi.")}</p>}
             </div>
           </div>
         )}
@@ -706,10 +708,10 @@ export default function AdminCommandCenter() {
                 <p className="text-sm text-gray-400">Location: {user.lastLocation || user.location || "-"}</p>
                 {user.latitude && user.longitude && <p className="text-xs text-gray-500">Lat/Lng: {user.latitude}, {user.longitude}</p>}
                 <p className="text-xs text-gray-400 mt-1">Plan: {user.plan || "free"} • Malipo: {user.paymentStatus || "pending"}</p>
-                {user.plan !== "admin_granted" && <button onClick={() => void grantFreePlan(user)} className="mt-2 bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">Mpa BURE</button>}
+                {user.plan !== "admin_granted" && <button onClick={() => void grantFreePlan(user)} className="mt-2 bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">{t("Mpa BURE")}</button>}
               </div>
             ))}
-            {users.length === 0 && <p className="text-sm text-gray-500">Hakuna watumiaji.</p>}
+            {users.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna watumiaji.")}</p>}
           </div>
         )}
 
@@ -726,7 +728,7 @@ export default function AdminCommandCenter() {
                   <button onClick={() => toggleShop(shop)} className={`px-3 py-2 rounded-xl text-sm font-bold ${shop.blocked ? "bg-green-600" : "bg-red-600"}`}>{shop.blocked ? "Unblock" : "Block"}</button>
                 </div>
               ))}
-              {shops.length === 0 && <p className="text-sm text-gray-500">Hakuna maduka yaliyofungwa.</p>}
+              {shops.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna maduka yaliyofungwa.")}</p>}
             </div>
           </div>
         )}
@@ -742,7 +744,7 @@ export default function AdminCommandCenter() {
                 {payment.status === "pending" && <button onClick={() => void confirmPayment(payment)} className="mt-3 bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">Thibitisha Malipo</button>}
               </article>
             ))}
-            {!payments.length && <p className="text-sm text-gray-500">Hakuna malipo bado.</p>}
+            {!payments.length && <p className="text-sm text-gray-500">{t("Hakuna malipo bado.")}</p>}
           </div>
         )}
 
@@ -750,11 +752,11 @@ export default function AdminCommandCenter() {
         {tab === "protection" && (
           <div className="mt-4 space-y-3">
             <div className="bg-zinc-900 border border-amber-800 rounded-2xl p-4">
-              <h2 className="font-bold">🛡️ Maombi ya Ulinzi wa Email</h2>
-              <p className="text-sm text-gray-400 mt-1">Mteja anajituma ombi mwenyewe. Wewe unaruhusu tu. Baada ya kukubali, Mfumo unafanya kazi AUTO - wewe unaangalia tu.</p>
+              <h2 className="font-bold">{t("🛡️ Maombi ya Ulinzi wa Email")}</h2>
+              <p className="text-sm text-gray-400 mt-1">{t("Mteja anajituma ombi mwenyewe. Wewe unaruhusu tu. Baada ya kukubali, Mfumo unafanya kazi AUTO - wewe unaangalia tu.")}</p>
               <p className="text-sm text-amber-300 mt-2">Pending: {pendingProtection} • Jumla: {protectionRequests.length} • Active: {protectedList.length}</p>
             </div>
-            {protectionRequests.length === 0 && <p className="text-sm text-gray-500">Hakuna maombi bado. Mteja akituma ombi, litaonekana hapa.</p>}
+            {protectionRequests.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna maombi bado. Mteja akituma ombi, litaonekana hapa.")}</p>}
             {protectionRequests.map((req) => (
               <div key={req.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                 <p className="font-bold">{req.userName || req.userEmail || req.userId || "Mteja"}</p>
@@ -763,12 +765,12 @@ export default function AdminCommandCenter() {
                 <p className="text-sm text-gray-400">Status: {req.status || "pending"} • Muda: {formatTime(req.createdAt)}</p>
                 {req.status === "pending" && (
                   <div className="flex gap-2 mt-3">
-                    <button onClick={() => void approveProtectionRequest(req)} className="bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">✅ Kubali - Washa Auto Protection</button>
-                    <button onClick={() => void rejectProtectionRequest(req)} className="bg-red-700 px-4 py-2 rounded-xl text-sm font-bold">❌ Kataa</button>
+                    <button onClick={() => void approveProtectionRequest(req)} className="bg-green-700 px-4 py-2 rounded-xl text-sm font-bold">{t("✅ Kubali - Washa Auto Protection")}</button>
+                    <button onClick={() => void rejectProtectionRequest(req)} className="bg-red-700 px-4 py-2 rounded-xl text-sm font-bold">{t("❌ Kataa")}</button>
                   </div>
                 )}
-                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">✅ Imekubaliwa - Sasa Mfumo unafanya kazi AUTO, Msimamizi anaangalia tu</p>}
-                {req.status === "rejected" && <p className="text-sm text-red-400 font-bold mt-2">❌ Imekataliwa</p>}
+                {req.status === "approved" && <p className="text-sm text-green-400 font-bold mt-2">{t("✅ Imekubaliwa - Sasa Mfumo unafanya kazi AUTO, Msimamizi anaangalia tu")}</p>}
+                {req.status === "rejected" && <p className="text-sm text-red-400 font-bold mt-2">{t("❌ Imekataliwa")}</p>}
               </div>
             ))}
           </div>
@@ -778,11 +780,11 @@ export default function AdminCommandCenter() {
         {tab === "alerts" && (
           <div className="mt-4 space-y-3">
             <div className="bg-zinc-900 border border-green-800 rounded-2xl p-4">
-              <h2 className="font-bold">🤖 Auto Alerts - Mfumo unafanya kazi</h2>
-              <p className="text-sm text-gray-400 mt-1">Admin hatumi Alert hapa. Alerts hizi zinatengenezwa na Mfumo wenyewe kila tukio la usalama linapotokea (kifaa kipya / eneo jipya / majaribio mengi) baada ya wewe kukubali ombi la Ulinzi. Wewe unaangalia tu.</p>
+              <h2 className="font-bold">{t("🤖 Auto Alerts - Mfumo unafanya kazi")}</h2>
+              <p className="text-sm text-gray-400 mt-1">{t("Admin hatumi Alert hapa. Alerts hizi zinatengenezwa na Mfumo wenyewe kila tukio la usalama linapotokea (kifaa kipya / eneo jipya / majaribio mengi) baada ya wewe kukubali ombi la Ulinzi. Wewe unaangalia tu.")}</p>
               <p className="text-sm text-green-400 mt-2">Alerts za Mfumo: {systemAlerts} • Zote: {alerts.length}</p>
             </div>
-            {alerts.length === 0 && <p className="text-sm text-gray-500">Hakuna alerts bado. Tukio likitokea kwa user mwenye Ulinzi ACTIVE, Alert ya Mfumo itaonekana hapa LIVE.</p>}
+            {alerts.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna alerts bado. Tukio likitokea kwa user mwenye Ulinzi ACTIVE, Alert ya Mfumo itaonekana hapa LIVE.")}</p>}
             {alerts.map((a) => (
               <div key={a.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                 <p className="font-bold text-red-400">{a.title || "Alert"}</p>
@@ -879,13 +881,13 @@ function PhoneLocationTimeline({ phoneId, imei }: { phoneId: string; imei?: stri
                   : "● Location ya karibuni"}
             </p>
           )}
-          {!loadingHistory && !error && points.length === 0 && <p className="text-xs text-slate-400">Hakuna location history.</p>}
+          {!loadingHistory && !error && points.length === 0 && <p className="text-xs text-slate-400">{t("Hakuna location history.")}</p>}
           {points.map((point) => (
             <div key={point.id} className="simu-admin-history-point">
               <strong>{formatHistoryTime(point.capturedAt || point.createdAt)}</strong>
               <span>{point.locationText || "Location text haipo"}</span>
               {point.latitude !== null && point.latitude !== undefined && point.longitude !== null && point.longitude !== undefined && (
-                <a href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noreferrer">Fungua Google Maps</a>
+                <a href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noreferrer">{t("Fungua Google Maps")}</a>
               )}
             </div>
           ))}
