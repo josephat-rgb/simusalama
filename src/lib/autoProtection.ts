@@ -46,7 +46,7 @@ export async function runAutoProtectionCheck(
   // Older approvals may have created duplicate records. Prefer the newest active
   // record that has an explicitly configured emergency destination.
   const protections = snap.docs
-    .map((item) => ({ id: item.id, ...item.data() }))
+    .map((item): any => ({ id: item.id, ...item.data() }))
     .sort((a, b) => timestampMillis(b.updatedAt || b.createdAt) - timestampMillis(a.updatedAt || a.createdAt));
   const protection = protections.find((item) =>
     typeof (item.emailDharura || item.emergencyEmail) === "string"
