@@ -1,4 +1,5 @@
 import { getAdminApp } from "../server/iris-backend.mjs";
+import { countExistingSecurityAlertsForDay, tanzaniaDayKey } from "../server/security-alert-quota.mjs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -9,13 +10,6 @@ function send(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function dayKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return values.year + "-" + values.month + "-" + values.day;
-}
 
 function clean(value, max = 3000) {
   return typeof value === "string" ? value.slice(0, max) : "";
@@ -62,14 +56,18 @@ export default async function createSecurityAlert(req, res) {
       ["paid", "approved"].includes(String(payment.data().status || "").toLowerCase())
     );
 
-    const day = dayKey();
-    const alertRef = db.collection("alerts").doc(alertId);
+    const day = tanzaniaDayKey();
     const quotaRef = db.collection("securityAlertQuotas").doc(decoded.uid + "_" + day);
+    const quotaSnapshot = await quotaRef.get();
+    const initialCount = quotaSnapshot.exists
+      ? Number(quotaSnapshot.data().count || 0)
+      : await countExistingSecurityAlertsForDay(db, decoded.uid, day);
+    const alertRef = db.collection("alerts").doc(alertId);
     const result = await db.runTransaction(async (tx) => {
       const existing = await tx.get(alertRef);
       const quota = await tx.get(quotaRef);
       if (existing.exists) return { created: false, reason: "duplicate" };
-      const count = Number(quota.exists ? quota.data().count || 0 : 0);
+      const count = Number(quota.exists ? quota.data().count || 0 : initialCount);
       if (!paid && count >= 3) return { created: false, reason: "free_limit" };
 
       const alert = {
