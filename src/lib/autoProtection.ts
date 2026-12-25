@@ -96,9 +96,7 @@ export async function runAutoProtectionCheck(
     emailDeliveryStatus: "pending", emailDeliveryAttempts: 0,
     location: detail, device: protectedEmails.join(", "), read: false,
   }, profile);
-  const created = createdResult.created;
-
-  if (!created) {
+  if (createdResult.created === false) {
     if (createdResult.reason === "free_limit" || createdResult.reason === "alerts_off") {
       return { protected: false, reason: createdResult.reason };
     }
