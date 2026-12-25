@@ -44,16 +44,32 @@ export default async function securityFailedLogin(req, res) {
     const rateId = digest(hmacSecret, email);
     const rateRef = db.collection("securityRateLimits").doc(rateId);
 
-    // Find only active protected accounts. Both lookup paths are supported for
-    // older and newer protection records.
-    const [byArray, byPrimaryEmail] = await Promise.all([
+    // Resolve the submitted login email to its Firebase Auth identity first.
+    // Protection belongs to the account owner, even when the protected email
+    // is a different address from the email used to sign in.
+    const accounts = new Map();
+    let authUser = null;
+    try {
+      authUser = await app.auth().getUserByEmail(email);
+    } catch (lookupError) {
+      if (lookupError?.code !== "auth/user-not-found") throw lookupError;
+    }
+
+    const queries = [
       db.collection("protectedAccounts").where("emailsToProtect", "array-contains", email).limit(25).get(),
       db.collection("protectedAccounts").where("emailKulindwa", "==", email).limit(25).get(),
-    ]);
-    const accounts = new Map();
-    for (const accountDoc of [...byArray.docs, ...byPrimaryEmail.docs]) {
-      const data = accountDoc.data();
-      if (data.status === "active") accounts.set(accountDoc.id, { id: accountDoc.id, ...data });
+    ];
+    if (authUser?.uid) {
+      queries.push(
+        db.collection("protectedAccounts").where("userId", "==", authUser.uid).where("status", "==", "active").limit(25).get()
+      );
+    }
+    const matches = await Promise.all(queries);
+    for (const snapshot of matches) {
+      for (const accountDoc of snapshot.docs) {
+        const data = accountDoc.data();
+        if (data.status === "active") accounts.set(accountDoc.id, { id: accountDoc.id, ...data });
+      }
     }
 
     // Do not reveal whether an address is protected.
