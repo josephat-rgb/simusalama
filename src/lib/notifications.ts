@@ -29,7 +29,7 @@ export async function notifySecurityEvent(
     where("status", "==", "active"),
   ));
   const emergencyDestinations = protectionSnapshot.docs
-    .map((item) => ({ id: item.id, ...item.data() }))
+    .map((item): any => ({ id: item.id, ...item.data() }))
     .map((item) => ({ id: item.id, email: String(item.emailDharura || item.emergencyEmail || "").trim().toLowerCase() }))
     .filter((item) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email));
   const toEmail = emergencyDestinations[0]?.email || "";
