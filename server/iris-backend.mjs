@@ -151,6 +151,7 @@ const collectionReadCache = new Map();
 export async function readCollections(collectionLimits, options = {}) {
   const concurrency = Math.max(1, Math.min(Number(options.concurrency) || 2, 4));
   const cacheMs = Math.max(0, Number(options.cacheMs ?? 30000));
+  const projectId = getProjectId();
   const entries = Object.entries(collectionLimits);
   const results = new Array(entries.length);
   let nextIndex = 0;
@@ -168,7 +169,7 @@ export async function readCollections(collectionLimits, options = {}) {
       }
 
       try {
-        const documents = await listDocuments(getProjectId(), name, maxDocuments);
+        const documents = await listDocuments(projectId, name, maxDocuments);
         if (cacheMs > 0) collectionReadCache.set(cacheKey, { documents, cachedAt: Date.now() });
         results[index] = [name, { documents, error: null, cached: false }];
       } catch (error) {
