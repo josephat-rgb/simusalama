@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { collection, addDoc, query, where, getDocs, updateDoc, doc, serverTimestamp } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { sendFoundEmail } from "../lib/email";
 
 export default function ReportFound() {
+  const { t } = useLanguage();
   const [imei, setImei] = useState("");
   const [place, setPlace] = useState("");
   const [phone, setPhone] = useState("");
@@ -102,9 +104,9 @@ export default function ReportFound() {
 
   if (sent) return (
     <div className="min-h-screen bg-white p-6 flex flex-col items-center justify-center text-center">
-      <h1 className="text-2xl font-bold text-green-600">✅ Asante Sana!</h1>
-      <p className="text-gray-500 mt-2">Umeripoti umeikuta simu. Mwenyewe ametumiwa taarifa na atakupigia kupanga kukutana na zawadi.</p>
-      <button onClick={() => window.location.href = "/dashboard"} className="mt-5 bg-blue-700 text-white font-bold px-6 py-3 rounded-xl">Rudi Dashboard</button>
+      <h1 className="text-2xl font-bold text-green-600">{t("✅ Asante Sana!")}</h1>
+      <p className="text-gray-500 mt-2">{t("Umeripoti umeikuta simu. Mwenyewe ametumiwa taarifa na atakupigia kupanga kukutana na zawadi.")}</p>
+      <button onClick={() => window.location.href = "/dashboard"} className="mt-5 bg-blue-700 text-white font-bold px-6 py-3 rounded-xl">{t("Rudi Dashboard")}</button>
     </div>
   );
 
@@ -112,10 +114,10 @@ export default function ReportFound() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Umeikuta Simu?</h1>
-          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Umeikuta Simu?")}</h1>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
-        <p className="text-gray-500 mt-1">Msaidia Mwenyewe Aipate, Upate Zawadi</p>
+        <p className="text-gray-500 mt-1">{t("Msaidia Mwenyewe Aipate, Upate Zawadi")}</p>
 
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={imei} onChange={(e) => setImei(e.target.value)} placeholder="IMEI ya Simu Uliyoikuta" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
@@ -125,7 +127,7 @@ export default function ReportFound() {
           {error && <p className="text-red-600 text-sm text-center font-bold mb-3">{error}</p>}
 
           <button onClick={save} disabled={loading} className="w-full bg-green-600 text-white font-bold py-4 rounded-xl disabled:opacity-50">{loading ? "Inatuma..." : "Ripoti Umeiikuta"}</button>
-          <p className="text-center text-xs text-gray-500 mt-3">Mwenye simu atakupigia kupanga kukutana na zawadi</p>
+          <p className="text-center text-xs text-gray-500 mt-3">{t("Mwenye simu atakupigia kupanga kukutana na zawadi")}</p>
         </div>
 
         <button onClick={() => window.location.href = "/iris"} className="fixed bottom-4 right-4 bg-blue-700 text-white w-14 h-14 rounded-full shadow-lg font-bold">Iris</button>
