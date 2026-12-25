@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { useLanguage } from "../../context/LanguageContext";
 import { auth } from "../../firebase";
 
 type ChatMessage = { role: "user" | "ai"; text: string };
 const KEY_STORAGE = "SIMUSALAMA_GEMINI_API_KEY";
 
 export default function AdminIrisChat() {
+  const { t } = useLanguage();
   const [msg, setMsg] = useState("");
   const [apiKey, setApiKey] = useState(() => {
     try { return window.localStorage.getItem(KEY_STORAGE) || ""; } catch { return ""; }
@@ -79,11 +81,11 @@ export default function AdminIrisChat() {
 
   return (
     <div className="mt-4 max-w-3xl overflow-hidden rounded-2xl border border-red-700 bg-zinc-900">
-      <div className="bg-red-600 p-3 font-bold">💬 Iris Admin • Chatbot wa Msimamizi</div>
-      <div className="border-b border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400">Hutoa majibu, muhtasari na mapendekezo pekee. Haiendeshi automation wala commands za backend.</div>
+      <div className="bg-red-600 p-3 font-bold">{t("💬 Iris Admin • Chatbot wa Msimamizi")}</div>
+      <div className="border-b border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400">{t("Hutoa majibu, muhtasari na mapendekezo pekee. Haiendeshi automation wala commands za backend.")}</div>
       <div className="m-3 rounded-xl border border-zinc-700 bg-zinc-950 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor="iris-admin-gemini-key" className="text-sm font-semibold text-white">🔐 Gemini API Key ya Iris Admin</label>
+          <label htmlFor="iris-admin-gemini-key" className="text-sm font-semibold text-white">{t("🔐 Gemini API Key ya Iris Admin")}</label>
           <span className={keySaved ? "text-xs text-emerald-400" : "text-xs text-amber-300"}>{keySaved ? "Key imehifadhiwa kwenye browser hii" : "Weka API key ili Iris Admin awe active"}</span>
         </div>
         <input
@@ -96,10 +98,10 @@ export default function AdminIrisChat() {
           className="mt-3 w-full rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-sm text-white placeholder:text-zinc-500"
         />
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" onClick={saveKey} disabled={!apiKey.trim()} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold disabled:opacity-50">Hifadhi / Activate Key</button>
-          <button type="button" onClick={clearKey} disabled={!apiKey && !keySaved} className="rounded-lg bg-zinc-800 px-4 py-2 text-sm">Ondoa Key</button>
+          <button type="button" onClick={saveKey} disabled={!apiKey.trim()} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold disabled:opacity-50">{t("Hifadhi / Activate Key")}</button>
+          <button type="button" onClick={clearKey} disabled={!apiKey && !keySaved} className="rounded-lg bg-zinc-800 px-4 py-2 text-sm">{t("Ondoa Key")}</button>
         </div>
-        <p className="mt-2 text-xs text-zinc-500">Key huhifadhiwa kwenye browser ya Admin na hutumwa kwa backend kupitia HTTPS wakati wa kuuliza Iris. Haiwekwi kwenye source code wala kuonyeshwa kwa watumiaji wengine.</p>
+        <p className="mt-2 text-xs text-zinc-500">{t("Key huhifadhiwa kwenye browser ya Admin na hutumwa kwa backend kupitia HTTPS wakati wa kuuliza Iris. Haiwekwi kwenye source code wala kuonyeshwa kwa watumiaji wengine.")}</p>
       </div>
       {unavailableCollections.length > 0 && <div className="border-b border-amber-800 bg-amber-950 p-3 text-xs text-amber-200">Baadhi ya data haikupatikana: {unavailableCollections.join(", ")}</div>}
       <div className="flex flex-wrap gap-2 bg-zinc-950 p-3">
@@ -109,11 +111,11 @@ export default function AdminIrisChat() {
       </div>
       <div className="min-h-48 max-h-96 space-y-2 overflow-y-auto p-3">
         {chat.map((item, index) => <div key={index} className={item.role === "ai" ? "whitespace-pre-wrap rounded-xl bg-zinc-950 p-3 text-sm" : "ml-12 whitespace-pre-wrap rounded-xl bg-zinc-800 p-3 text-sm"}>{item.text}</div>)}
-        {loading && <p className="text-center text-xs text-gray-300">Iris Admin anachambua...</p>}
+        {loading && <p className="text-center text-xs text-gray-300">{t("Iris Admin anachambua...")}</p>}
       </div>
       <div className="flex gap-2 p-3">
         <input value={msg} onChange={(event) => setMsg(event.target.value)} onKeyDown={(event) => event.key === "Enter" && send()} placeholder="Uliza Iris Admin..." className="min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-950 p-3" />
-        <button disabled={loading || !msg.trim()} onClick={send} className="rounded-xl bg-red-600 px-5 font-bold disabled:opacity-50">Tuma</button>
+        <button disabled={loading || !msg.trim()} onClick={send} className="rounded-xl bg-red-600 px-5 font-bold disabled:opacity-50">{t("Tuma")}</button>
       </div>
     </div>
   );
