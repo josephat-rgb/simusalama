@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -29,6 +30,7 @@ const greenIcon = new L.Icon({
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
 export default function AdminLostMap() {
+  const { t } = useLanguage();
   const [phones, setPhones] = useState<any[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -50,7 +52,7 @@ export default function AdminLostMap() {
   }, []);
 
   if (loading) return <SimuSalamaLoader />;
-  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">Huna ruhusa ya kufikia ukurasa huu.</div>;
+  if (!isAdmin) return <div className="min-h-screen bg-black text-red-500 p-6 text-center font-bold">{t("Huna ruhusa ya kufikia ukurasa huu.")}</div>;
 
   // Simu zenye location tu ndizo zinaonekana kwenye Map - zingine hazina lat/lng
   const withLocation = phones.filter(p => p.lat && p.lng);
@@ -64,7 +66,7 @@ export default function AdminLostMap() {
             <h1 className="text-xl font-bold tracking-wider">SIMUSALAMA <span className="text-red-500">COMMAND CENTER</span></h1>
             <p className="text-xs text-gray-400">Access Level: OMEGA • Global Tracking Map LIVE</p>
           </div>
-          <button onClick={() => window.location.href = "/command-center"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">← Rudi</button>
+          <button onClick={() => window.location.href = "/command-center"} className="bg-zinc-800 px-3 py-2 rounded-xl text-sm font-bold">{t("← Rudi")}</button>
         </div>
 
         <div className="grid grid-cols-3 gap-3 mt-5">
@@ -78,7 +80,7 @@ export default function AdminLostMap() {
           </div>
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center">
             <p className="text-3xl font-bold text-red-500">{withLocation.length}</p>
-            <p className="text-xs text-gray-400">Kwenye Map</p>
+            <p className="text-xs text-gray-400">{t("Kwenye Map")}</p>
           </div>
         </div>
 
@@ -100,7 +102,7 @@ export default function AdminLostMap() {
               ))}
             </MapContainer>
           </div>
-          {withLocation.length === 0 && <p className="text-center text-gray-500 text-sm mt-3">Hakuna simu yenye location bado. Simu zitaonekana hapa baada ya ku-approve na kuweka lat/lng.</p>}
+          {withLocation.length === 0 && <p className="text-center text-gray-500 text-sm mt-3">{t("Hakuna simu yenye location bado. Simu zitaonekana hapa baada ya ku-approve na kuweka lat/lng.")}</p>}
         </div>
 
         <div className="fixed bottom-4 right-4 w-[320px] max-w-[90vw] bg-zinc-900 border-2 border-red-600 rounded-2xl shadow-2xl overflow-hidden">
