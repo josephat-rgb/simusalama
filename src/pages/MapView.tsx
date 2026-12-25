@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -26,6 +27,7 @@ const greenIcon = new L.Icon({
 });
 
 export default function MapView() {
+  const { t } = useLanguage();
   const [phones, setPhones] = useState<any[]>([]);
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -49,8 +51,8 @@ export default function MapView() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Ramani ya Simu</h1>
-          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+          <h1 className="text-2xl font-bold text-blue-900">{t("Ramani ya Simu")}</h1>
+          <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
         <p className="text-gray-500 mt-1">Simu Zilizopotea na Zilizopatikana - {shown.length} kwenye Ramani</p>
 
@@ -70,9 +72,9 @@ export default function MapView() {
         </div>
 
         <div className="flex gap-3 mt-4">
-          <button onClick={() => setFilter("all")} className={`flex-1 font-bold py-3 rounded-xl text-sm ${filter === "all" ? "bg-blue-700 text-white" : "bg-blue-50 text-blue-900"}`}>Zote</button>
-          <button onClick={() => setFilter("lost")} className={`flex-1 font-bold py-3 rounded-xl text-sm ${filter === "lost" ? "bg-red-600 text-white" : "bg-red-100 text-red-800"}`}>Zilizopotea</button>
-          <button onClick={() => setFilter("found")} className={`flex-1 font-bold py-3 rounded-xl text-sm ${filter === "found" ? "bg-green-600 text-white" : "bg-green-100 text-green-800"}`}>Zilizopatikana</button>
+          <button onClick={() => setFilter("all")} className={`flex-1 font-bold py-3 rounded-xl text-sm ${filter === "all" ? "bg-blue-700 text-white" : "bg-blue-50 text-blue-900"}`}>{t("Zote")}</button>
+          <button onClick={() => setFilter("lost")} className={`flex-1 font-bold py-3 rounded-xl text-sm ${filter === "lost" ? "bg-red-600 text-white" : "bg-red-100 text-red-800"}`}>{t("Zilizopotea")}</button>
+          <button onClick={() => setFilter("found")} className={`flex-1 font-bold py-3 rounded-xl text-sm ${filter === "found" ? "bg-green-600 text-white" : "bg-green-100 text-green-800"}`}>{t("Zilizopatikana")}</button>
         </div>
 
         <p className="text-xs text-gray-500 text-center mt-3">🔴 Nyekundu = Imepotea • 🟢 Kijani = Imepatikana</p>
