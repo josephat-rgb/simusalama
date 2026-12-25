@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { collection, getDoc, getDocs, limit, query, where, doc } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
@@ -16,6 +17,7 @@ const formatTime = (value: any) => {
 };
 
 export default function Tracking() {
+  const { t } = useLanguage();
   const [imei, setImei] = useState("");
   const [loading, setLoading] = useState(false);
   const [phone, setPhone] = useState<any>(null);
@@ -118,8 +120,8 @@ export default function Tracking() {
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-2xl mx-auto pb-24">
         <div className="flex justify-between items-center mt-4">
-          <h1 className="text-2xl font-bold text-blue-900">Tafuta Simu Yako</h1>
-          <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">← Dashboard</button>
+          <h1 className="text-2xl font-bold text-blue-900"{t("Tafuta Simu Yako")}/h1>
+          <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold"{t("← Dashboard")}/button>
         </div>
         <p className="text-gray-500 mt-1">Taarifa zako binafsi pekee ndizo zinazoweza kuonyeshwa.</p>
 
@@ -135,7 +137,7 @@ export default function Tracking() {
 
         {phone && (
           <div className="bg-green-50 rounded-2xl p-6 mt-4 shadow border-2 border-green-200">
-            <p className="font-bold text-green-800">Simu Yako</p>
+            <p className="font-bold text-green-800"{t("Simu Yako")}/p>
             <p className="text-sm mt-2"><b>Simu:</b> {phone.brand || ""} {phone.model || phone.phoneModel || ""}</p>
             <p className="text-sm"><b>IMEI:</b> {phone.imei || "-"}</p>
             <p className="text-sm"><b>Hali:</b> {getStatusText(phone.status)}</p>
