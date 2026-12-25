@@ -201,6 +201,13 @@ const translations: Record<string, string> = {
   "IMEI ya simu yako (tarakimu 15)": "Your phone's IMEI (15 digits)",
   "Uko offline kidogo - inaonyesha data ya mwisho iliyohifadhiwa.": "You are offline - showing the last saved data.",
   "Unaangalia taarifa zilizohifadhiwa kwenye kifaa. Zitasasishwa mtandao ukipatikana.": "Viewing information saved on this device. It will sync when internet is available.",
+  "1. Simu Zangu Zilizosajiliwa": "1. My Registered Phones",
+  "2. Ripoti Zangu za Simu Zilizopotea": "2. My Lost Phone Reports",
+  "3. Arifa Zangu - Zangu tu, sio za wote": "3. My Notifications - Only mine, not everyone else's",
+  "4. Hali ya Tracking": "4. Tracking Status",
+  "5. Tahadhari za Usalama": "5. Security Alerts",
+  "Mahali (Location)": "Location",
+  "Arifa (Notifications)": "Notifications",
 };
 
 interface LanguageContextValue {
