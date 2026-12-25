@@ -156,7 +156,7 @@ export default function Settings() {
           </button>
           <button onClick={changeLang} className="w-full flex justify-between items-center bg-white p-4 rounded-xl">
             <span className="font-bold">{t("Lugha") }</span>
-            <span className="font-bold text-blue-700">{language} • >{t("Bonyeza kubadilisha") }</span>
+            <span className="font-bold text-blue-700">{language} • {t("Bonyeza kubadilisha")}</span>
           </button>
           <button onClick={changePassword} className="w-full flex justify-between items-center bg-white p-4 rounded-xl">
             <span className="font-bold">{t("Badilisha Password") }</span>
