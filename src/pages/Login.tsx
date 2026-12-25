@@ -139,8 +139,8 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-white p-4">
       <div className="max-w-md mx-auto pb-24">
-        <h1 className="text-2xl font-bold text-center text-blue-900 mt-8"{t("Simu Yangu")}/h1>
-        <p className="text-center text-gray-500 mt-1"{t("Ingia Kwenye Akaunti Yako")}/p>
+        <h1 className="text-2xl font-bold text-center text-blue-900 mt-8">{t("Simu Yangu")}</h1>
+        <p className="text-center text-gray-500 mt-1">{t("Ingia Kwenye Akaunti Yako")}</p>
         <div className="bg-blue-50 rounded-2xl p-6 mt-6 shadow">
           <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleLogin()} placeholder="Password" className="w-full p-4 rounded-xl border-2 border-blue-200 outline-none mb-3 bg-white" />
