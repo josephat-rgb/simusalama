@@ -14,7 +14,7 @@ function dayKey(date = new Date()) {
     timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit",
   }).formatToParts(date);
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return \`${values.year}-${values.month}-${values.day}\`;
+  return values.year + "-" + values.month + "-" + values.day;
 }
 
 function clean(value, max = 3000) {
@@ -45,7 +45,7 @@ export default async function createSecurityAlert(req, res) {
     const requestedId = clean(req.body?.alertId, 180);
     const alertId = /^[A-Za-z0-9_-]{1,180}$/.test(requestedId)
       ? requestedId
-      : \`security_\${decoded.uid}_\${Date.now()}\`;
+      : "security_" + decoded.uid + "_" + Date.now();
 
     const db = app.firestore();
     const userRef = db.collection("users").doc(decoded.uid);
@@ -64,9 +64,10 @@ export default async function createSecurityAlert(req, res) {
 
     const day = dayKey();
     const alertRef = db.collection("alerts").doc(alertId);
-    const quotaRef = db.collection("securityAlertQuotas").doc(\`\${decoded.uid}_\${day}\`);
+    const quotaRef = db.collection("securityAlertQuotas").doc(decoded.uid + "_" + day);
     const result = await db.runTransaction(async (tx) => {
-      const [existing, quota] = await Promise.all([tx.get(alertRef), tx.get(quotaRef)]);
+      const existing = await tx.get(alertRef);
+      const quota = await tx.get(quotaRef);
       if (existing.exists) return { created: false, reason: "duplicate" };
       const count = Number(quota.exists ? quota.data().count || 0 : 0);
       if (!paid && count >= 3) return { created: false, reason: "free_limit" };
