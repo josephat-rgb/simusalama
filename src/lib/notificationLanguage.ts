@@ -3,7 +3,6 @@ export type NotificationLanguage = "English" | "Kiswahili";
 const exactTranslations: Record<string, string> = {
   "Malipo yamethibitishwa": "Payment confirmed",
   "Uthibitisho wa malipo umetumwa": "Payment confirmation submitted",
-  "Uthibitisho wa malipo umetumwa": "Payment confirmation submitted",
   "Ombi la ufikiaji wa bure limepokelewa": "Free-access request received",
   "Ombi limepokelewa. Mfumo unahakiki malipo yako - utapata taarifa mara ukihakikiwa.": "Your request has been received. The system is verifying your payment; you will be notified once it is confirmed.",
   "Ombi limepokelewa. Iris italikagua na kutoa ruhusa likitimiza masharti.": "Your request has been received. Iris will review it and grant access if it meets the requirements.",
@@ -17,7 +16,6 @@ const exactTranslations: Record<string, string> = {
   "Ombi la Ulinzi limeidhinishwa": "Protection request approved",
   "Ruhusa ya ufuatiliaji imeidhinishwa": "Tracking permission approved",
   "Tracking imeidhinishwa": "Tracking approved",
-  "Simu imepatikana": "Phone found",
   "Msimamizi amekuwekea hali ya simu kuwa imepatikana.": "The administrator has marked your phone as found.",
   "Msimamizi amekuzuia simu hii kwenye mfumo.": "The administrator has blocked this phone in the system.",
   "Usajili wa simu umeidhinishwa na Iris": "Phone registration approved by Iris",
