@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth } from "../firebase";
 import SimuSalamaLoader from "./SimuSalamaLoader";
@@ -10,11 +10,19 @@ export default function SimuSalamaCommandCenter() {
   const [data, setData] = useState<Snapshot>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const refreshing = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     const user = auth.currentUser;
-    if (!user) { setError("Kikao kimeisha. Ingia tena."); setLoading(false); return; }
+    if (!user) {
+      setError("Kikao kimeisha. Ingia tena.");
+      setLoading(false);
+      refreshing.current = false;
+      return;
+    }
     try {
       const token = await user.getIdToken();
       const response = await fetch("/api/iris-mfumo-data", {
@@ -27,13 +35,16 @@ export default function SimuSalamaCommandCenter() {
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Imeshindwa kupakia taarifa za mfumo.");
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+      refreshing.current = false;
+    }
   }, []);
 
   useEffect(() => {
     void refresh();
     if (!autoRefresh) return;
-    const timer = window.setInterval(() => void refresh(), 60000);
+    const timer = window.setInterval(() => void refresh(), 300000);
     return () => window.clearInterval(timer);
   }, [refresh, autoRefresh]);
 
@@ -58,7 +69,7 @@ export default function SimuSalamaCommandCenter() {
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold disabled:opacity-50">Refresh data</button>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> {t("Refresh kila sekunde 60")}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> {t("Refresh kila dakika 5")}</label>
         <span className="text-xs text-zinc-500">Mwisho: {data.updatedAt ? new Date(data.updatedAt).toLocaleString("sw-TZ") : "—"}</span>
       </div>
       <div><h3 className="mb-2 font-semibold">Iris Agent logs</h3>
