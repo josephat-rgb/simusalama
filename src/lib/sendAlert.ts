@@ -1,7 +1,7 @@
 // src/lib/sendAlert.ts - MFUMO MMOJA KAMILI: Ndani + Nje + Admin + Kikomo
-import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, doc, serverTimestamp } from "firebase/firestore";
+import { createQuotaControlledSecurityAlert } from "./securityAlertQuota";
 import { db } from "../firebase";
-import { getVerifiedUserPlan } from "./userPlan";
 
 // Hii ndiyo kuu - itumie kila mahali badala ya notifySecurityEvent ya zamani
 export async function sendRealAlert(data: {
@@ -28,23 +28,7 @@ export async function sendRealAlert(data: {
     return { sent: false, reason: "alerts_off", email: "skipped" };
   }
 
-  // 2. KAMA NI FREE NA LEO TAYARI AMETUMIWA 3 - STOP
-  if (userId !== "unknown") {
-    const plan = await getVerifiedUserPlan(userId, profile);
-    const snap = await getDocs(query(collection(db, "notifications"), where("userId", "==", userId)));
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayCount = snap.docs.filter((d) => {
-      const v = d.data();
-      const createdAt = v.createdAt?.toDate ? v.createdAt.toDate() : new Date(v.createdAt || 0);
-      return v.type === "security" && v.recipientRole !== "admin" && !Number.isNaN(createdAt.getTime()) && createdAt >= todayStart;
-    }).length;
-    if (plan === "free" && todayCount >= 3) {
-      return { sent: false, reason: "free_limit", email: "skipped" };
-    }
-  }
-
-  // 3. MESSAGE YA KILA USER - PERSONALIZED, SIO ULE ULE
+  // 2. MESSAGE YA KILA USER - PERSONALIZED, SIO ULE ULE
   const personalizedMessage = userName
     ? `Habari ${userName},\n\n${data.message}\n\nMahali: ${data.location || "Haijulikani"}\nKifaa: ${data.device || "Haijulikani"}\nMuda: ${new Date().toLocaleString("sw-TZ")}\n\nKama sio wewe, fungua App na zuia mara moja.`
     : data.message;
@@ -64,10 +48,15 @@ export async function sendRealAlert(data: {
     read: false,
   };
 
-  // 4. NDANI - Andika kwenye alerts (historia ya user)
-  try {
-    await addDoc(collection(db, "alerts"), { ...base, type: data.type || "protection", source: "system", signalOrigin: "browser_app", emailDeliveryStatus: toEmail ? "pending" : "skipped", emailDeliveryAttempts: 0 });
-  } catch (e) { console.log("Alerts ndani imeshindikana", e); }
+  // Alert and daily quota are committed atomically.
+  const alertRef = doc(collection(db, "alerts"));
+  const alertResult = await createQuotaControlledSecurityAlert(alertRef.id, {
+    ...base, type: data.type || "protection", source: "system",
+    signalOrigin: "browser_app",
+    emailDeliveryStatus: toEmail ? "pending" : "skipped",
+    emailDeliveryAttempts: 0,
+  }, profile);
+  if (!alertResult.created) return { sent: false, reason: alertResult.reason, email: "skipped" };
 
   // 5. NDANI - Andika kwenye notifications ya user
   try {
