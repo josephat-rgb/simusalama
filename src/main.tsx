@@ -6,6 +6,7 @@ import { startNativeOtaUpdateChecks } from "./lib/ota-updater";
 import App from "./App";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
+import { LanguageProvider } from "./context/LanguageContext";
 
 function NativeStartup() {
   useEffect(() => {
@@ -48,8 +49,10 @@ if (Capacitor.isNativePlatform()) {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AuthProvider>
-      <NativeStartup />
-      <App />
+      <LanguageProvider>
+        <NativeStartup />
+        <App />
+      </LanguageProvider>
     </AuthProvider>
   </React.StrictMode>
 );
