@@ -29,7 +29,7 @@ function createdTime(v: any): number {
 function formatTime(v: any) {
   if (!v) return "Haijulikani";
   const d = v.toDate ? v.toDate() : new Date(v);
-  return Number.isNaN(d.getTime()) ? "Haijulikani" : d.toLocaleString("en-GB", { timeZone: "Africa/Dar_es_Salaam" });
+  return Number.isNaN(d.getTime()) ? "Haijulikani" : d.toLocaleString("sw-TZ");
 }
 
 export default function Dashboard() {
