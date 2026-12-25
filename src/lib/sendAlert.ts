@@ -22,6 +22,7 @@ export async function sendRealAlert(data: {
   const userName = data.userName || profile.name || "";
   const toEmail = data.toEmail || profile.email || profile.emergencyEmail || "";
   const toPhone = data.toPhone || profile.phone || profile.emergencyPhone || "";
+  if (!userId || userId === "unknown") return { sent: false, reason: "missing_user_id", email: "skipped" };
 
   // 1. KAMA USER AMEZIMA ALERTS - STOP KABISA
   if (profile.securityAlertsOn === false) {
