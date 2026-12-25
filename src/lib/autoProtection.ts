@@ -6,7 +6,8 @@
 // Admin hagusi, haandiki, hatumi - anaangalia tu kwenye CommandCenter.
 // Sender ni "SimuSalama System" - kama WhatsApp, sio mtu.
 
-import { collection, doc, getDocs, query, runTransaction, serverTimestamp, setDoc, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
+import { createQuotaControlledSecurityAlert } from "./securityAlertQuota";
 import { db } from "../firebase";
 
 export type AutoEventType = "new_device" | "new_location" | "failed_attempts";
@@ -21,6 +22,8 @@ export async function runAutoProtectionCheck(
   eventType: AutoEventType,
   detail: string
 ): Promise<AutoProtectionResult> {
+  if (profile?.securityAlertsOn === false) return { protected: false, reason: "no_active_protection" };
+
   // 1. UKWELI: Angalia Firestore kweli - huyu user ana Ulinzi ACTIVE?
   // Hii inaandikwa na Admin akikubali ombi kwenye protectionRequests.
   // Kama hana ACTIVE, rudi kimya - usimtumie Alert ya uongo.
@@ -82,34 +85,18 @@ export async function runAutoProtectionCheck(
   // This prevents duplicate browser events/tabs from spamming the same user.
   const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
   const alertId = `auto_${userId}_${eventType}_${bucket}`;
-  const alertRef = doc(db, "alerts", alertId);
-  const created = await runTransaction(db, async (transaction) => {
-    const existing = await transaction.get(alertRef);
-    if (existing.exists()) return false;
-    transaction.set(alertRef, {
-      userId,
-      ownerId: userId,
-      userName: profile?.name || profile?.displayName || "",
-      userEmail: profile?.email || "",
-      type: "auto_protection",
-      eventType,
-      eventKey: alertId,
-      source: "system",
-      detectionConfidence: "heuristic",
-      signalOrigin: "browser_app",
-      sender: "SimuSalama System",
-      title,
-      message,
-      toEmail: emergencyEmail,
-      emailDeliveryStatus: "pending",
-      emailDeliveryAttempts: 0,
-      location: detail,
-      device: protectedEmails.join(", "),
-      createdAt: serverTimestamp(),
-      read: false,
-    });
-    return true;
-  });
+  const createdResult = await createQuotaControlledSecurityAlert(alertId, {
+    userId, ownerId: userId,
+    userName: profile?.name || profile?.displayName || "",
+    userEmail: profile?.email || "",
+    type: "auto_protection", eventType, eventKey: alertId,
+    source: "system", detectionConfidence: "heuristic",
+    signalOrigin: "browser_app", sender: "SimuSalama System",
+    title, message, toEmail: emergencyEmail,
+    emailDeliveryStatus: "pending", emailDeliveryAttempts: 0,
+    location: detail, device: protectedEmails.join(", "), read: false,
+  }, profile);
+  const created = createdResult.created;
 
   if (!created) {
     return { protected: true, email: "duplicate_suppressed", alertId };
