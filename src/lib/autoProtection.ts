@@ -6,7 +6,7 @@
 // Admin hagusi, haandiki, hatumi - anaangalia tu kwenye CommandCenter.
 // Sender ni "SimuSalama System" - kama WhatsApp, sio mtu.
 
-import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { createQuotaControlledSecurityAlert } from "./securityAlertQuota";
 import { db } from "../firebase";
 
