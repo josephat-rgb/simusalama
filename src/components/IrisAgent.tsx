@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
 import { auth } from "../firebase";
 
 type AgentLog = {
@@ -49,6 +50,7 @@ const formatDate = (value?: string) => {
 };
 
 export default function IrisAgent() {
+  const { t } = useLanguage();
   const [report, setReport] = useState<AgentReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -88,43 +90,43 @@ export default function IrisAgent() {
     <section className="mt-4 max-w-3xl space-y-4 rounded-2xl border border-cyan-700 bg-zinc-950 p-4 text-white">
       <div>
         <h2 className="text-xl font-bold">🤖 Iris Agent • Automatic Backend Security</h2>
-        <p className="mt-1 text-sm text-zinc-400">Iris Agent huendesha kazi zake automatically: inaweza kuidhinisha Ulinzi na Tracking kwa kufuata sera, huku malipo yakibaki kwa uthibitisho wa Admin. Admin anaweza kusoma maamuzi na sababu zote.</p>
+        <p className="mt-1 text-sm text-zinc-400">{t("Iris Agent huendesha kazi zake automatically: inaweza kuidhinisha Ulinzi na Tracking kwa kufuata sera, huku malipo yakibaki kwa uthibitisho wa Admin. Admin anaweza kusoma maamuzi na sababu zote.")}</p>
       </div>
       <div className="rounded-xl border border-cyan-900 bg-zinc-900 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-semibold">Hali ya Agent</p>
+          <p className="font-semibold">{t("Hali ya Agent")}</p>
           <span className={report?.status === "active" ? "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300" : "rounded-full bg-amber-950 px-3 py-1 text-xs text-amber-300"}>
             {loading ? "Inakagua..." : report?.status === "active" ? "Active • execution ya karibuni" : report?.status === "error" ? "Hitilafu kwenye execution ya mwisho" : report?.status === "stale" ? "Inahitaji ukaguzi • execution imechelewa" : "Inasubiri execution ya kwanza"}
           </span>
         </div>
-        <p className="mt-2 text-sm text-zinc-300">Ratiba inayotarajiwa: kila dakika 15. Kazi za Agent hazianzishwi na Admin.</p>
+        <p className="mt-2 text-sm text-zinc-300">{t("Ratiba inayotarajiwa: kila dakika 15. Kazi za Agent hazianzishwi na Admin.")}</p>
         <p className="mt-1 text-xs text-zinc-500">Execution ya mwisho: {formatDate(latest?.finishedAt || latest?.createdAt)}</p>
         {latest && <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-zinc-300">
-          <p>Yaliyochunguzwa: <strong>{latest.scanned ?? 0}</strong></p>
-          <p>Yaliyoidhinishwa: <strong>{latest.approved ?? 0}</strong></p>
-          <p>Yaliyosimamishwa: <strong>{latest.held ?? 0}</strong></p>
-          <p>Tracking imeidhinishwa: <strong className="text-emerald-300">{latest.trackingApproved ?? 0}</strong></p>
-          <p>Tracking imesimamishwa: <strong>{latest.trackingHeld ?? 0}</strong></p>
-          <p>Malipo yanahitaji Admin: <strong>{latest.paymentReviews ?? 0}</strong></p>
-          <p>Muda: <strong>{typeof latest.durationMs === "number" ? Math.round(latest.durationMs / 1000) + " sek." : "—"}</strong></p>
-          <p>Alerts zilizotumwa: <strong className="text-emerald-300">{latest.alertsSent ?? 0}</strong></p>
-          <p>Alerts zilizoshindwa: <strong className="text-red-300">{latest.alertsFailed ?? 0}</strong></p>
-          <p>Alerts zilizorukwa: <strong>{latest.alertsSkipped ?? 0}</strong></p>
-          <p>Alerts zilizokaguliwa: <strong>{latest.alertsScanned ?? 0}</strong></p>
+          <p>{t("Yaliyochunguzwa:")} <strong>{latest.scanned ?? 0}</strong></p>
+          <p>{t("Yaliyoidhinishwa:")} <strong>{latest.approved ?? 0}</strong></p>
+          <p>{t("Yaliyosimamishwa:")} <strong>{latest.held ?? 0}</strong></p>
+          <p>{t("Tracking imeidhinishwa:")} <strong className="text-emerald-300">{latest.trackingApproved ?? 0}</strong></p>
+          <p>{t("Tracking imesimamishwa:")} <strong>{latest.trackingHeld ?? 0}</strong></p>
+          <p>{t("Malipo yanahitaji Admin:")} <strong>{latest.paymentReviews ?? 0}</strong></p>
+          <p>{t("Muda:")} <strong>{typeof latest.durationMs === "number" ? Math.round(latest.durationMs / 1000) + " sek." : "—"}</strong></p>
+          <p>{t("Alerts zilizotumwa:")} <strong className="text-emerald-300">{latest.alertsSent ?? 0}</strong></p>
+          <p>{t("Alerts zilizoshindwa:")} <strong className="text-red-300">{latest.alertsFailed ?? 0}</strong></p>
+          <p>{t("Alerts zilizorukwa:")} <strong>{latest.alertsSkipped ?? 0}</strong></p>
+          <p>{t("Alerts zilizokaguliwa:")} <strong>{latest.alertsScanned ?? 0}</strong></p>
         </div>}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">Ripoti zilizorekodiwa</p><p className="mt-1 text-2xl font-bold">{report?.totals?.reports ?? 0}</p></div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">Kazi zilizofanikiwa</p><p className="mt-1 text-2xl font-bold text-emerald-300">{report?.totals?.successful ?? 0}</p></div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">Zilizosimamishwa na sera</p><p className="mt-1 text-2xl font-bold text-amber-300">{report?.totals?.heldByPolicy ?? 0}</p></div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">Maombi yaliyochunguzwa mwisho</p><p className="mt-1 text-2xl font-bold">{latest?.scanned ?? 0}</p></div>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">{t("Ripoti zilizorekodiwa")}</p><p className="mt-1 text-2xl font-bold">{report?.totals?.reports ?? 0}</p></div>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">{t("Kazi zilizofanikiwa")}</p><p className="mt-1 text-2xl font-bold text-emerald-300">{report?.totals?.successful ?? 0}</p></div>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">{t("Zilizosimamishwa na sera")}</p><p className="mt-1 text-2xl font-bold text-amber-300">{report?.totals?.heldByPolicy ?? 0}</p></div>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3"><p className="text-xs text-zinc-400">{t("Maombi yaliyochunguzwa mwisho")}</p><p className="mt-1 text-2xl font-bold">{latest?.scanned ?? 0}</p></div>
       </div>
       <button type="button" onClick={() => void loadReport()} disabled={loading} className="w-full rounded-xl bg-cyan-700 px-4 py-3 font-bold disabled:opacity-50">
         {loading ? "Inatafuta ripoti..." : "↻ Omba ripoti ya Iris Agent"}
       </button>
       {error && <p role="alert" className="rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{error}</p>}
       {logs.length > 0 && <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-        <h3 className="font-semibold">Ripoti za hivi karibuni</h3>
+        <h3 className="font-semibold">{t("Ripoti za hivi karibuni")}</h3>
         <div className="mt-3 space-y-3">
           {logs.slice(0, 10).map((log, index) => <div key={`${log.createdAt || "log"}-${index}`} className="border-b border-zinc-800 pb-3 last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -144,25 +146,25 @@ export default function IrisAgent() {
             <p className="mt-1 text-xs text-zinc-300">{log.reason || "Hakuna maelezo ya ziada."}</p>
             {(log.userId || log.subjectId || log.requestId) && <div className="mt-2 space-y-1 text-xs text-cyan-200">
               {log.userId && <p>User ID: <strong>{log.userId}</strong></p>}
-              {log.subjectType && log.subjectId && <p>Mhusika/rekodi: <strong>{log.subjectType} · {log.subjectId}</strong></p>}
+              {log.subjectType && log.subjectId && <p>{t("Mhusika/rekodi:")} <strong>{log.subjectType} · {log.subjectId}</strong></p>}
               {log.requestId && <p>Request ID: <strong>{log.requestId}</strong></p>}
             </div>}
             {log.reportData && Object.keys(log.reportData).length > 0 && <div className="mt-2 rounded-lg border border-cyan-900/60 bg-cyan-950/20 p-3 text-xs text-zinc-200">
-              <p className="mb-2 font-semibold text-cyan-200">Taarifa za ombi na hatua za Admin</p>
-              {log.reportData.userName && <p>Mtumiaji: <strong>{log.reportData.userName}</strong></p>}
-              {log.reportData.accountEmail && <p>Email ya akaunti: <strong>{log.reportData.accountEmail}</strong></p>}
-              {log.reportData.protectedEmail && <p>Email inayolindwa: <strong>{log.reportData.protectedEmail}</strong></p>}
-              {log.reportData.emergencyEmail && <p>Email ya dharura: <strong>{log.reportData.emergencyEmail}</strong></p>}
-              {log.reportData.protectedPhoneLast4 && <p>Namba ya simu (tarakimu 4 za mwisho): <strong>{log.reportData.protectedPhoneLast4}</strong></p>}
+              <p className="mb-2 font-semibold text-cyan-200">{t("Taarifa za ombi na hatua za Admin")}</p>
+              {log.reportData.userName && <p>{t("Mtumiaji:")} <strong>{log.reportData.userName}</strong></p>}
+              {log.reportData.accountEmail && <p>{t("Email ya akaunti:")} <strong>{log.reportData.accountEmail}</strong></p>}
+              {log.reportData.protectedEmail && <p>{t("Email inayolindwa:")} <strong>{log.reportData.protectedEmail}</strong></p>}
+              {log.reportData.emergencyEmail && <p>{t("Email ya dharura:")} <strong>{log.reportData.emergencyEmail}</strong></p>}
+              {log.reportData.protectedPhoneLast4 && <p>{t("Namba ya simu (tarakimu 4 za mwisho):")} <strong>{log.reportData.protectedPhoneLast4}</strong></p>}
               {typeof log.reportData.emailVerified === "boolean" && <p>Firebase email verified: <strong>{log.reportData.emailVerified ? "NDIYO" : "HAPANA"}</strong></p>}
-              {typeof log.reportData.accountBlocked === "boolean" && <p>Akaunti imezuiwa: <strong>{log.reportData.accountBlocked ? "NDIYO" : "HAPANA"}</strong></p>}
-              {log.reportData.requestStatus && <p>Hali ya ombi: <strong>{log.reportData.requestStatus}</strong></p>}
-              {log.reportData.submittedAt && <p>Muda wa kutuma ombi: <strong>{formatDate(log.reportData.submittedAt)}</strong></p>}
-              {log.reportData.agentProcessedAt && <p>Muda wa Agent kuchakata: <strong>{formatDate(log.reportData.agentProcessedAt)}</strong></p>}
-              {log.reportData.requiredAdminAction && <p className="mt-2 border-t border-cyan-900 pt-2">Hatua inayohitajika: <strong>{log.reportData.requiredAdminAction}</strong></p>}
+              {typeof log.reportData.accountBlocked === "boolean" && <p>{t("Akaunti imezuiwa:")} <strong>{log.reportData.accountBlocked ? "NDIYO" : "HAPANA"}</strong></p>}
+              {log.reportData.requestStatus && <p>{t("Hali ya ombi:")} <strong>{log.reportData.requestStatus}</strong></p>}
+              {log.reportData.submittedAt && <p>{t("Muda wa kutuma ombi:")} <strong>{formatDate(log.reportData.submittedAt)}</strong></p>}
+              {log.reportData.agentProcessedAt && <p>{t("Muda wa Agent kuchakata:")} <strong>{formatDate(log.reportData.agentProcessedAt)}</strong></p>}
+              {log.reportData.requiredAdminAction && <p className="mt-2 border-t border-cyan-900 pt-2">{t("Hatua inayohitajika:")} <strong>{log.reportData.requiredAdminAction}</strong></p>}
             </div>}
             {log.details && Object.keys(log.details).length > 0 && <div className="mt-2 rounded-lg bg-black/30 p-2 text-xs text-zinc-300">
-              <p className="mb-1 font-semibold text-zinc-200">Maelezo ya kitendo</p>
+              <p className="mb-1 font-semibold text-zinc-200">{t("Maelezo ya kitendo")}</p>
               {Object.entries(log.details).map(([key, value]) => <p key={key} className="break-words"><span className="text-zinc-500">{key}:</span> {typeof value === "object" ? JSON.stringify(value) : String(value ?? "—")}</p>)}
             </div>}
             {log.runId && <p className="mt-1 break-all text-[10px] text-zinc-600">Run ID: {log.runId}</p>}
@@ -170,8 +172,8 @@ export default function IrisAgent() {
           </div>)}
         </div>
       </div>}
-      {!loading && !error && logs.length === 0 && <p className="rounded-lg border border-amber-900 bg-amber-950/40 p-3 text-sm text-amber-200">Bado hakuna ripoti iliyorekodiwa. Thibitisha Vercel Cron na CRON_SECRET; Agent itajaza ripoti baada ya execution ya kwanza.</p>}
-      <p className="text-xs text-zinc-500">Iris inaweza kuidhinisha maombi ya Ulinzi na Tracking tu yakitimiza masharti ya usalama. Haithibitishi wala kuidhinisha miamala ya fedha; malipo yanabaki kwa Admin.</p>
+      {!loading && !error && logs.length === 0 && <p className="rounded-lg border border-amber-900 bg-amber-950/40 p-3 text-sm text-amber-200">{t("Bado hakuna ripoti iliyorekodiwa. Thibitisha Vercel Cron na CRON_SECRET; Agent itajaza ripoti baada ya execution ya kwanza.")}</p>}
+      <p className="text-xs text-zinc-500">{t("Iris inaweza kuidhinisha maombi ya Ulinzi na Tracking tu yakitimiza masharti ya usalama. Haithibitishi wala kuidhinisha miamala ya fedha; malipo yanabaki kwa Admin.")}</p>
     </section>
   );
 }
