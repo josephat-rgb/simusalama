@@ -13,7 +13,7 @@ import { db } from "../firebase";
 export type AutoEventType = "new_device" | "new_location" | "failed_attempts";
 
 export type AutoProtectionResult =
-  | { protected: false; reason: "no_active_protection" | "no_emergency_email" | "alerts_off" | "free_limit" }
+  | { protected: false; reason: "no_active_protection" | "no_emergency_email" | "alerts_off" | "free_limit" | "alert_creation_failed" }
   | { protected: true; email: "queued" | "duplicate_suppressed"; alertId: string };
 
 export async function runAutoProtectionCheck(
@@ -100,7 +100,10 @@ export async function runAutoProtectionCheck(
     if (createdResult.reason === "free_limit" || createdResult.reason === "alerts_off") {
       return { protected: false, reason: createdResult.reason };
     }
-    return { protected: true, email: "duplicate_suppressed", alertId };
+    if (createdResult.reason === "duplicate") {
+      return { protected: true, email: "duplicate_suppressed", alertId };
+    }
+    return { protected: false, reason: "alert_creation_failed" };
   }
 
   // 3. Create the in-app notification only after the alert was persisted.
