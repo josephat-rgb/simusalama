@@ -16,6 +16,14 @@ function digest(secret, value) {
   return createHmac("sha256", secret).update(value).digest("hex");
 }
 
+function tanzaniaDayKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 export default async function securityFailedLogin(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -99,50 +107,52 @@ export default async function securityFailedLogin(req, res) {
       const emergencyEmail = String(account.emailDharura || account.emergencyEmail || "").trim();
       if (!userId || !EMAIL_RE.test(emergencyEmail)) continue;
 
+      const userSnapshot = await db.collection("users").doc(userId).get();
+      const userProfile = userSnapshot.exists ? userSnapshot.data() : {};
+      if (userProfile?.securityAlertsOn === false) continue;
+
+      let paidPlan = userProfile?.plan === "admin_granted";
+      if (!paidPlan) {
+        const payments = await db.collection("payments").where("userId", "==", userId).limit(100).get();
+        paidPlan = payments.docs.some((payment) =>
+          ["paid", "approved"].includes(String(payment.data().status || "").toLowerCase())
+        );
+      }
+
       const cooldownBucket = Math.floor(now / ALERT_COOLDOWN_MS);
       const alertId = `failed_login_${digest(hmacSecret, userId).slice(0, 20)}_${cooldownBucket}`;
       const alertRef = db.collection("alerts").doc(alertId);
       const notificationRef = db.collection("notifications").doc(alertId);
+      const day = tanzaniaDayKey(new Date(now));
+      const quotaRef = db.collection("securityAlertQuotas").doc(`${userId}_${day}`);
 
       await db.runTransaction(async (tx) => {
-        const existing = await tx.get(alertRef);
+        const [existing, quota] = await Promise.all([tx.get(alertRef), tx.get(quotaRef)]);
         if (existing.exists) return;
+        const count = Number(quota.exists ? quota.data().count || 0 : 0);
+        if (!paidPlan && count >= 3) return;
+
         const title = "Majaribio mengi ya kuingia yaliyoshindikana";
         const message = "SimuSalama imegundua majaribio matatu au zaidi ya kuingia yaliyoshindikana kwa kutumia email yako iliyolindwa ndani ya muda mfupi. Kama si wewe, badilisha nenosiri lako kupitia huduma rasmi na washa uthibitishaji wa hatua mbili.";
         tx.create(alertRef, {
-          userId,
-          ownerId: userId,
-          userName: String(account.userName || account.name || ""),
-          type: "auto_protection",
-          eventType: "failed_attempts",
-          eventKey: alertId,
-          source: "system",
-          detectionConfidence: "high",
-          signalOrigin: "browser_app",
-          sender: "SimuSalama System",
-          title,
-          message,
-          toEmail: emergencyEmail,
-          emailDeliveryStatus: "pending",
-          emailDeliveryAttempts: 0,
-          createdAt: new Date().toISOString(),
-          read: false,
+          userId, ownerId: userId,
+          userName: String(account.userName || account.name || userProfile?.name || ""),
+          type: "auto_protection", eventType: "failed_attempts", eventKey: alertId,
+          source: "system", detectionConfidence: "high",
+          signalOrigin: "browser_app", sender: "SimuSalama System",
+          title, message, toEmail: emergencyEmail,
+          emailDeliveryStatus: "pending", emailDeliveryAttempts: 0,
+          createdAt: new Date().toISOString(), read: false,
         });
         tx.create(notificationRef, {
-          userId,
-          ownerId: userId,
-          type: "security",
-          source: "system",
-          eventType: "failed_attempts",
-          eventKey: alertId,
-          detectionConfidence: "high",
-          signalOrigin: "browser_app",
-          sender: "SimuSalama System",
-          title,
-          message,
-          relatedAlertId: alertId,
-          createdAt: new Date().toISOString(),
-          read: false,
+          userId, ownerId: userId, type: "security", source: "system",
+          eventType: "failed_attempts", eventKey: alertId,
+          detectionConfidence: "high", signalOrigin: "browser_app",
+          sender: "SimuSalama System", title, message,
+          relatedAlertId: alertId, createdAt: new Date().toISOString(), read: false,
+        });
+        tx.set(quotaRef, {
+          userId, day, count: count + 1, updatedAt: new Date().toISOString(),
         });
       });
     }
