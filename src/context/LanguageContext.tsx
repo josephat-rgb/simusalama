@@ -145,8 +145,10 @@ const translations: Record<string, string> = {
   "Taarifa zako binafsi pekee ndizo zinazoweza kuonyeshwa.": "Only your personal information can be displayed.",
   "Location haijawekwa": "Location not set",
   "Hakuna GPS iliyotumwa na simu hii bado.": "No GPS data has been sent by this phone yet.",
-  "Subiri Admin akubali tracking. GPS ya simu iliyopotea itaonekana baada ya idhini.": "Wait for tracking approval. The lost phone's GPS will appear after approval."
-
+  "Inasoma...": "Loading...",
+  "Inasoma hali ya masasisho...": "Checking for updates...",
+  "Imeshindwa kuhifadhi lugha. Jaribu tena.": "Could not save language. Please try again.",
+  "Subiri Admin akubali tracking. GPS ya simu iliyopotea itaonekana baada ya idhini.": "Wait for tracking approval. The lost phone GPS will appear after approval.",
   "Angalia IMEI": "Check IMEI",
   "Kabla Hujainunua Simu, Iangalie Kwanza": "Before buying a phone, check it first",
   "Nimeikuta Simu Hii - Ripoti": "I Found This Phone - Report It",
