@@ -31,14 +31,13 @@ export default async function securityFailedLogin(req, res) {
   }
 
   const appCheckToken = req.headers["x-firebase-appcheck"];
-  const hmacSecret = process.env.SECURITY_EVENT_HMAC_SECRET;
-  if (typeof appCheckToken !== "string" || !hmacSecret) {
-    return response(res, 202, { success: true });
-  }
+  const serviceAccountSecret = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.FIREBASE_SERVICE_ACCOUNT || "";
+  const hmacSecret = process.env.SECURITY_EVENT_HMAC_SECRET || serviceAccountSecret;
+  if (!hmacSecret) return response(res, 202, { success: true });
 
   try {
     const app = getAdminApp();
-    await app.appCheck().verifyToken(appCheckToken);
+    if (typeof appCheckToken === "string" && appCheckToken) await app.appCheck().verifyToken(appCheckToken);
 
     const db = app.firestore();
     // Aggregate attempts across IP addresses so distributed retries still trigger detection.
@@ -59,7 +58,8 @@ export default async function securityFailedLogin(req, res) {
 
     const queries = [
       db.collection("protectedAccounts").where("emailsToProtect", "array-contains", email).limit(25).get(),
-      db.collection("protectedAccounts").where("emailKulindwa", "==", email).limit(25).get(),
+      ...["emailKulindwa", "protectedEmail", "email", "emailAddress", "emailToProtect"]
+        .map((field) => db.collection("protectedAccounts").where(field, "==", email).limit(25).get()),
     ];
     if (authUser?.uid) {
       queries.push(
@@ -70,7 +70,13 @@ export default async function securityFailedLogin(req, res) {
     for (const snapshot of matches) {
       for (const accountDoc of snapshot.docs) {
         const data = accountDoc.data();
-        if (data.status === "active") accounts.set(accountDoc.id, { id: accountDoc.id, ...data });
+        const protectedValues = [
+          ...(Array.isArray(data.emailsToProtect) ? data.emailsToProtect : []),
+          data.emailKulindwa, data.protectedEmail, data.email, data.emailAddress, data.emailToProtect,
+        ].map((value) => String(value || "").trim().toLowerCase());
+        if (data.status === "active" && protectedValues.includes(email)) {
+          accounts.set(accountDoc.id, { id: accountDoc.id, ...data });
+        }
       }
     }
 
@@ -98,7 +104,7 @@ export default async function securityFailedLogin(req, res) {
 
     for (const account of accounts.values()) {
       const userId = String(account.userId || "");
-      const emergencyEmail = String(account.emailDharura || account.emergencyEmail || "").trim();
+      const emergencyEmail = String(account.emailDharura || account.emergencyEmail || account.emergencyContactEmail || "").trim().toLowerCase();
       if (!userId || !EMAIL_RE.test(emergencyEmail)) continue;
 
       const userSnapshot = await db.collection("users").doc(userId).get();
@@ -139,7 +145,8 @@ export default async function securityFailedLogin(req, res) {
           : "SimuSalama imegundua majaribio matatu au zaidi ya kuingia yaliyoshindikana kwa kutumia email yako iliyolindwa ndani ya muda mfupi. Kama si wewe, badilisha nenosiri lako kupitia huduma rasmi na washa uthibitishaji wa hatua mbili.";
         tx.create(alertRef, {
           userId, ownerId: userId,
-          userName: String(account.userName || account.name || userProfile?.name || ""),
+          userName: String(account.userName || account.name || userProfile?.name || userProfile?.displayName || userProfile?.email?.split("@")[0] || ""),
+          userEmail: String(userProfile?.email || account.userEmail || ""),
           type: "auto_protection", eventType: "failed_attempts", eventKey: alertId,
           source: "system", detectionConfidence: "high",
           signalOrigin: "browser_app", sender: "SimuSalama System",

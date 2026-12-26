@@ -1,6 +1,7 @@
 import {
   createDocument,
   getProjectId,
+  getAdminApp,
   listDocuments,
   verifyAdminRequest,
   writeDocument,
@@ -105,6 +106,69 @@ async function sendAnnouncement(projectId, userIds, message, adminUid) {
   return { action: "send_announcement", sent: created.length };
 }
 
+async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
+  if (typeof phoneDocId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(phoneDocId)) {
+    throw Object.assign(new Error("Rekodi ya simu haijatambulika."), { statusCode: 400 });
+  }
+  const db = getAdminApp().firestore();
+  const phoneRef = db.collection("phones").doc(phoneDocId);
+  const phoneSnapshot = await phoneRef.get();
+  if (!phoneSnapshot.exists) throw Object.assign(new Error("Simu hii haipo tena kwenye orodha."), { statusCode: 404 });
+  const phone = { id: phoneSnapshot.id, ...phoneSnapshot.data() };
+  const imei = String(phone.imei || "").trim();
+  const ownerId = String(phone.userId || phone.ownerId || "").trim();
+
+  // Only remove records tied to this exact registered phone. Keep the owner's
+  // other registered devices, account, notifications, and unrelated history intact.
+  const [lostByPhone, lostByImei, history] = await Promise.all([
+    db.collection("lostPhones").where("phoneId", "==", phoneDocId).get(),
+    imei ? db.collection("lostPhones").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
+    db.collection("locationHistory").where("phoneId", "==", phoneDocId).get(),
+  ]);
+  const lostRefs = new Map();
+  for (const item of [...lostByPhone.docs, ...lostByImei.docs]) {
+    const data = item.data();
+    const sameOwner = !ownerId || String(data.userId || data.ownerId || "") === ownerId;
+    const linkedToPhone = data.phoneId === phoneDocId || (imei && String(data.imei || "").trim() === imei);
+    if (sameOwner && linkedToPhone) lostRefs.set(item.id, item.ref);
+  }
+
+  const refs = [phoneRef, ...[...lostRefs.values()], ...history.docs.map((item) => item.ref)];
+  // Firestore write batches are limited to 500 operations.
+  for (let offset = 0; offset < refs.length; offset += 450) {
+    const batch = db.batch();
+    refs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+
+  try {
+    await createDocument(projectId, "irisAgentLogs", {
+    action: "delete_registered_phone",
+    reason: `Admin ameondoa simu iliyosajiliwa (IMEI ya mwisho: ${imei ? imei.slice(-4) : "—"}); rekodi ${refs.length} zimeondolewa.`,
+    outcome: "success",
+    source: "iris-admin-backend",
+    adminUid,
+    ownerId,
+    phoneDocId,
+    deletedRecords: refs.length,
+    deletedLostReports: lostRefs.size,
+    deletedLocationPoints: history.size,
+    createdAt: new Date().toISOString(),
+    });
+  } catch (auditError) {
+    // The destructive action has already succeeded; never report it as failed
+    // just because the audit collection is temporarily unavailable.
+    console.error("Phone deletion audit log could not be written:", auditError);
+  }
+  return {
+    action: "delete_registered_phone",
+    phoneDocId,
+    deletedRecords: refs.length,
+    deletedLostReports: lostRefs.size,
+    deletedLocationPoints: history.size,
+  };
+}
+
 async function deepScan(projectId, adminUid) {
   const [lostPhones, foundPhones] = await Promise.all([
     listDocuments(projectId, "lostPhones", 10),
@@ -153,6 +217,8 @@ export default async function irisCommand(req, res) {
       result = await approveTracking(projectId, String(req.body?.imei || "").trim(), admin.uid);
     } else if (action === "send_announcement") {
       result = await sendAnnouncement(projectId, req.body?.userIds, req.body?.message, admin.uid);
+    } else if (action === "delete_registered_phone") {
+      result = await deleteRegisteredPhone(projectId, String(req.body?.phoneDocId || ""), admin.uid);
     } else if (action === "deep_scan") {
       result = await deepScan(projectId, admin.uid);
     } else {

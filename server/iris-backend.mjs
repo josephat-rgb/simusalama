@@ -118,6 +118,14 @@ export async function listDocuments(projectId, collectionName, limit = 10) {
   const db = getApp().firestore();
   const maxDocuments = Math.max(0, Math.min(Number(limit) || 10, 5000));
   const pageSize = 250;
+  if (collectionName === "locationHistory") {
+    const snapshot = await db.collection(collectionName)
+      .orderBy("createdAt", "desc")
+      .limit(maxDocuments)
+      .get();
+    return snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
+  }
+
   const documents = [];
   let lastDocument = null;
 

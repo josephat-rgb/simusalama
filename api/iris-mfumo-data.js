@@ -14,6 +14,7 @@ const COLLECTIONS = {
   phones: 500,
   blockedShops: 200,
   live_locations: 500,
+  locationHistory: 200,
   payments: 500,
   protectedAccounts: 500,
   alerts: 200,

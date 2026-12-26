@@ -9,14 +9,15 @@ const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const DEVICE_KEY = "SIMU_YANGU_LOGIN_DEVICE_ID";
 
 async function reportFailedLoginAttempt(email: string) {
-  const appCheckToken = await getAppCheckToken();
-  if (!appCheckToken) return;
   try {
+    let appCheckToken = "";
+    try { appCheckToken = await getAppCheckToken() || ""; }
+    catch (tokenError) { console.warn("App Check token unavailable for failed-login telemetry.", tokenError); }
     await fetch("/api/security-failed-login", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Firebase-AppCheck": appCheckToken,
+        ...(appCheckToken ? { "X-Firebase-AppCheck": appCheckToken } : {}),
       },
       body: JSON.stringify({ email: email.trim().toLowerCase() }),
       keepalive: true,
@@ -38,7 +39,13 @@ function getDeviceId() {
 async function recordLoginSecurityEvents(user: any) {
   const profileRef = doc(db, "users", user.uid);
   const profileSnapshot = await getDoc(profileRef);
-  const profile = profileSnapshot.data() || {};
+  const savedProfile = profileSnapshot.data() || {};
+  const profile: any = {
+    ...savedProfile,
+    name: savedProfile.name || savedProfile.displayName || user.displayName || user.email?.split("@")[0] || "Mteja",
+    displayName: savedProfile.displayName || user.displayName || savedProfile.name || user.email?.split("@")[0] || "Mteja",
+    email: savedProfile.email || user.email || "",
+  };
   const deviceId = getDeviceId();
   const knownDevices: string[] = Array.isArray(profile.knownLoginDevices) ? profile.knownLoginDevices : [];
   const events: Array<() => Promise<void>> = [];
