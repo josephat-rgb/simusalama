@@ -1,6 +1,7 @@
 import {
   createDocument,
   getProjectId,
+  getAdminApp,
   listDocuments,
   verifyAdminRequest,
   writeDocument,
@@ -109,7 +110,7 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
   if (typeof phoneDocId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(phoneDocId)) {
     throw Object.assign(new Error("Rekodi ya simu haijatambulika."), { statusCode: 400 });
   }
-  const db = (await import("firebase-admin")).default.firestore();
+  const db = getAdminApp().firestore();
   const phoneRef = db.collection("phones").doc(phoneDocId);
   const phoneSnapshot = await phoneRef.get();
   if (!phoneSnapshot.exists) throw Object.assign(new Error("Simu hii haipo tena kwenye orodha."), { statusCode: 404 });
