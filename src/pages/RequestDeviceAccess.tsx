@@ -16,7 +16,7 @@ export default function RequestDeviceAccess() {
       if (!/^\d{15}$/.test(imei.trim())) throw new Error("IMEI lazima iwe na tarakimu 15.");
       const idToken = await user.getIdToken();
       const appCheck = await getAppCheckToken();
-      const response = await fetch("/api/device-push.mjs", {
+      const response = await fetch("/api/device-push", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
