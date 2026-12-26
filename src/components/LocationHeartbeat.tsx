@@ -73,7 +73,7 @@ async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
   }));
   const uniqueByImei = new Map<string, HeartbeatPhone>();
   for (const phone of records.flat()) {
-    if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
+    if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.trackingConsentDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
     if (phone.trackingConsent !== "granted" || phone.trackingStatus !== "active") continue;
     const previous = uniqueByImei.get(phone.imei);
     const recordRefs = [...(previous?.recordRefs || []), ...phone.recordRefs];
@@ -111,30 +111,9 @@ async function updatePhoneLocation(point: PendingPoint) {
   });
 }
 
-async function flushQueue(userId: string, allowedPhoneIds: Set<string>) {
-  if (!navigator.onLine) return;
-  const queueKey = `${QUEUE_PREFIX}${userId}`;
-  const queued = readQueue(userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  // Drop unsent points immediately when the owner revokes consent or the phone is no longer eligible.
-  const pending = queued.filter((point) => allowedPhoneIds.has(point.phoneId));
-  const remaining: PendingPoint[] = [];
-  for (const point of pending) {
-    try {
-      const { status: _status, createdAt, recordRefs, ...fields } = point;
-      await addDoc(collection(db, "locationHistory"), {
-        ...fields,
-        createdAt: serverTimestamp(),
-        capturedAt: new Date(createdAt),
-        source: "app-heartbeat",
-        status: "sent",
-      });
-      await updatePhoneLocation({ ...point, recordRefs: recordRefs || [] });
-    } catch (error) {
-      console.error("Could not sync queued location point", error);
-      remaining.push(point);
-    }
-  }
-  localStorage.setItem(queueKey, JSON.stringify(remaining));
+async function flushQueue(userId: string) {
+  // Location points are never retained for later upload: revoking consent must stop future transmission.
+  localStorage.removeItem(`${QUEUE_PREFIX}${userId}`);
 }
 
 export default function LocationHeartbeat() {
@@ -149,8 +128,7 @@ export default function LocationHeartbeat() {
       busy = true;
       try {
         const phones = await loadOwnedPhones(userId);
-        const allowedPhoneIds = new Set(phones.map((phone) => phone.id));
-        await flushQueue(userId, allowedPhoneIds);
+        await flushQueue(userId);
         if (!phones.length) return;
         const duePhones = phones.filter((phone) => {
           const previous = Number(localStorage.getItem(`SIMU_YANGU_LAST_POINT_${phone.id}`) || 0);
@@ -193,10 +171,7 @@ export default function LocationHeartbeat() {
                 localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
               } catch (error) {
                 console.warn("Saving location locally until the phone is online", error);
-                const queue = readQueue(userId);
-                queue.push(point);
-                localStorage.setItem(`${QUEUE_PREFIX}${userId}`, JSON.stringify(queue));
-                localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
+                // Do not persist precise location offline; retry only after consent is revalidated.
               }
             }
             resolve();
