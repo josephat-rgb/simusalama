@@ -219,7 +219,7 @@ export default function SimuSalamaCommandCenter() {
       </div>
 
       <div className="ss-command-toolbar">
-        <div><span className="ss-toolbar-kicker">{t("SYSTEM CONTROL")}</span><strong>{t("Ufuatiliaji wa mfumo")}</strong></div>
+        <div><span className="ss-toolbar-kicker">{t("UDHIBITI WA MFUMO")}</span><strong>{t("Ufuatiliaji wa mfumo")}</strong></div>
         <label className="ss-auto-refresh"><input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> {t("Refresh automatic kila dakika 5")}</label>
         <span className="ss-data-stamp">{t("Data husasishwa bila polling nzito")}</span>
       </div>
@@ -274,7 +274,7 @@ export default function SimuSalamaCommandCenter() {
           <p className="ss-panel-note">{t("Radar inaonyesha idadi ya protected email zilizorudishwa na backend. Haiskani inbox wala kuthibitisha kuingia bila data ya tukio.")}</p>
         </article>
         <article className="ss-command-panel ss-alert-radar">
-          <div className="ss-panel-heading"><div><span>{t("UTENGENEZAJI WA ALERTS • ISHARA HALISI")}</span><h3>{t("Kituo cha uzalishaji wa tahadhari")}</h3></div><b className="ss-scan-state"><i /> {t("MONITOR")}</b></div>
+          <div className="ss-panel-heading"><div><span>{t("UTENGENEZAJI WA ALERTS • ISHARA HALISI")}</span><h3>{t("Kituo cha uzalishaji wa tahadhari")}</h3></div><b className="ss-scan-state"><i /> {t("UFUATILIAJI")}</b></div>
           <div className="ss-security-monitor">
             <div className="ss-radar-stage ss-radar-alert"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">ALERT</b>
               {alerts.slice(0, 8).map((item, index) => <em key={item.id || index} className="ss-alert-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${28 + (index % 3) * 9}%` } as any} />)}
@@ -339,14 +339,14 @@ export default function SimuSalamaCommandCenter() {
       </div>
 
       <section className="ss-command-panel ss-inventory-panel" id="ss-device-inventory">
-        <div className="ss-panel-heading"><div><span>{t("VIFAA VILIVYOUNGANISHWA")}</span><h3>{t("Vifaa na taarifa za tracking")}</h3></div><b className="ss-count-pill">{filteredDevices.length} {t("vifaa")}</b></div>
+        <div className="ss-panel-heading"><div><span>{t("VIFAA VILIVYOUNGANISHWA")}</span><h3>{t("Vifaa na taarifa za tracking")}</h3></div><b className="ss-count-pill">{filteredDevices.length} {t("Vifaa")}</b></div>
         <div className="ss-inventory-tools">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Tafuta IMEI, mtumiaji, email au modeli")} aria-label={t("Tafuta vifaa")} />
           <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("Chuja vifaa")}>
-            <option value="all">{t("Vifaa vyote")}</option><option value="tracking">{t("Tracking")}</option><option value="lost">{t("Vilivyoripotiwa kupotea")}</option><option value="found">{t("Vilivyopatikana")}</option><option value="located">{t("Vyenye GPS")}</option>
+            <option value="all">{t("Vifaa vyote")}</option><option value="tracking">{t("Ufuatiliaji")}</option><option value="lost">{t("Vilivyoripotiwa kupotea")}</option><option value="found">{t("Vilivyopatikana")}</option><option value="located">{t("Vyenye GPS")}</option>
           </select>
         </div>
-        <div className="ss-device-table-wrap"><table className="ss-device-table"><thead><tr><th>{t("Mtumiaji / Kifaa")}</th><th>IMEI</th><th>{t("Hali")}</th><th>{t("Betri")}</th><th>{t("Mahali")}</th><th>{t("Last seen")}</th><th /></tr></thead>
+        <div className="ss-device-table-wrap"><table className="ss-device-table"><thead><tr><th>{t("Mtumiaji / Kifaa")}</th><th>IMEI</th><th>{t("Hali")}</th><th>{t("Betri")}</th><th>{t("Mahali")}</th><th>{t("Mara ya mwisho")}</th><th /></tr></thead>
           <tbody>{filteredDevices.slice(0, 100).map((device) => <tr key={device.id} className={selected?.id === device.id ? "selected" : ""} onClick={() => setSelectedId(device.id)}>
             <td><strong>{device.userName}</strong><small>{device.brand} {device.model} • {device.email}</small></td><td>{device.imei}</td><td><span className={`ss-device-state ${device.status.toLowerCase().includes("track") ? "tracking" : device.status.toLowerCase().includes("found") ? "found" : "neutral"}`}>{device.status}</span></td><td>{device.battery}{typeof device.battery === "number" ? "%" : ""}</td><td>{device.location}</td><td>{timeLabel(device.lastSeen)}</td><td><button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(device.id); jumpTo("ss-live-map"); }}>{t("Angalia")} ↗</button></td>
           </tr>)}</tbody></table>
