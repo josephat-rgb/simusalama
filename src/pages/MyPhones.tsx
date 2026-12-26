@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
+import { getTrackingDeviceId } from "../lib/trackingDevice";
 
 const createdAtValue = (value: any) => {
   const date = value?.toDate ? value.toDate() : new Date(value || 0);
@@ -26,6 +27,46 @@ export default function MyPhones() {
   const [lostReports, setLostReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [consentBusyId, setConsentBusyId] = useState("");
+  const [consentMessage, setConsentMessage] = useState("");
+
+  const setLiveConsent = async (phone: any, grant: boolean) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || (phone.userId !== uid && phone.ownerId !== uid)) {
+      setConsentMessage("Huwezi kubadilisha ruhusa ya simu isiyo yako.");
+      return;
+    }
+    const currentDeviceId = getTrackingDeviceId();
+    if (grant && phone.trackingDeviceId !== currentDeviceId) {
+      setConsentMessage("Fungua SimuSalama kwenye simu/kifaa kilekile kilichotumika kusajili simu hii, kisha ukubali Live Location hapo.");
+      return;
+    }
+    setConsentBusyId(phone.id);
+    setConsentMessage("");
+    try {
+      await updateDoc(doc(db, "phones", phone.id), grant ? {
+        trackingConsent: "granted",
+        trackingConsentAt: serverTimestamp(),
+        trackingConsentDeviceId: currentDeviceId,
+        trackingStatus: "active",
+      } : {
+        trackingConsent: "revoked",
+        trackingRevokedAt: serverTimestamp(),
+        trackingStatus: "inactive",
+      });
+      setMyPhones((current) => current.map((item) => item.id === phone.id ? {
+        ...item,
+        trackingConsent: grant ? "granted" : "revoked",
+        trackingStatus: grant ? "active" : "inactive",
+      } : item));
+      setConsentMessage(grant ? "Umeruhusu Live Location kwenye kifaa hiki. Unaweza kusitisha ruhusa wakati wowote." : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
+    } catch (consentError) {
+      console.error("Could not update live-location consent", consentError);
+      setConsentMessage("Imeshindikana kuhifadhi ruhusa. Hakikisha uko online kisha jaribu tena.");
+    } finally {
+      setConsentBusyId("");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -73,6 +114,7 @@ export default function MyPhones() {
         <p className="text-gray-500 mt-1">Simu zilizosajiliwa na ripoti zako, mpya zaidi kwanza.</p>
         {loading && <SimuSalamaLoader />}
         {error && <p className="mt-4 p-3 bg-red-50 text-red-700 rounded-xl text-sm">{error}</p>}
+        {consentMessage && <p className="mt-3 p-3 rounded-xl bg-cyan-50 text-cyan-950 text-sm" role="status">{consentMessage}</p>}
 
         <h2 className="font-bold mt-6">Simu Zilizosajiliwa</h2>
         <div className="mt-3 space-y-3">
@@ -85,6 +127,15 @@ export default function MyPhones() {
               <p className="text-sm text-gray-600 mt-1">IMEI: {phone.imei || "-"}</p>
               <p className="text-xs text-gray-600">Registered - Real Format • GSMA haijathibitishwa</p>
               <p className="text-sm text-gray-600">Mahali: {phone.location || phone.lastLocation || "-"}</p>
+              <div className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
+                <p className="font-semibold text-cyan-950">Live Location: {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? "Imewashwa kwa ridhaa yako" : "Haijawashwa"}</p>
+                <p className="mt-1 text-xs text-cyan-900">Simu hii itaonekana kwenye ramani ya Live Tracking tu baada ya mmiliki kukubali. Ruhusa inaweza kuzimwa wakati wowote.</p>
+                {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? (
+                  <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, false)} className="mt-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Zima Live Location"}</button>
+                ) : (
+                  <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, true)} className="mt-2 rounded-lg bg-cyan-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Kubali na Washa Live Location"}</button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-2 mt-3">
                 <button onClick={() => { window.location.href = `/track/${phone.id}`; }} className="bg-blue-700 text-white font-bold px-3 py-2 rounded-xl text-sm">Tazama Hali</button>
                 <button onClick={() => { window.location.href = `/report?id=${phone.id}&source=phones`; }} className="bg-white border-2 border-blue-200 text-blue-800 font-bold px-3 py-2 rounded-xl text-sm">Ripoti Imepotea</button>
