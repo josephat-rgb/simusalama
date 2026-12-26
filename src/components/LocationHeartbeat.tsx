@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
 import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -32,10 +33,15 @@ type PendingPoint = {
   recordRefs: { collectionName: "phones" | "lostPhones"; id: string }[];
   source: "app-heartbeat";
   status: "pending";
+  trackingDeviceId: string;
+  trackingConsent: "granted";
+  trackingConsentDeviceId: string;
+  trackingStatus: "active";
 };
 
 const QUEUE_PREFIX = "SIMU_YANGU_PENDING_LOCATIONS_";
-const isInstalledApp = () => window.matchMedia("(display-mode: standalone)").matches
+const isInstalledApp = () => Capacitor.isNativePlatform()
+  || window.matchMedia("(display-mode: standalone)").matches
   || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
 
@@ -151,6 +157,10 @@ export default function LocationHeartbeat() {
                 recordRefs: phone.recordRefs,
                 source: "app-heartbeat",
                 status: "pending",
+                trackingDeviceId: phone.trackingDeviceId || getTrackingDeviceId(),
+                trackingConsent: "granted",
+                trackingConsentDeviceId: phone.trackingConsentDeviceId || getTrackingDeviceId(),
+                trackingStatus: "active",
               };
               try {
                 if (!navigator.onLine) throw new Error("Offline");
@@ -161,6 +171,10 @@ export default function LocationHeartbeat() {
                   capturedAt: new Date(createdAt),
                   source: "app-heartbeat",
                   status: "sent",
+                  trackingDeviceId: point.trackingDeviceId,
+                  trackingConsent: point.trackingConsent,
+                  trackingConsentDeviceId: point.trackingConsentDeviceId,
+                  trackingStatus: point.trackingStatus,
                 });
                 await updatePhoneLocation({ ...point, recordRefs });
                 localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
