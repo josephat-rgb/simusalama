@@ -93,8 +93,8 @@ export default function SimuSalamaCommandCenter() {
       const requiresConsent = source === "registered" || source === "live";
       const canShowLocation = !requiresConsent || (source === "registered" ? recordHasLiveConsent : liveRecordHasConsent);
       const point = canShowLocation ? coords(
-        record.latitude ?? record.lat ?? (liveRecordHasConsent ? live.latitude ?? live.lat : undefined) ?? owner.latitude ?? owner.lat,
-        record.longitude ?? record.lng ?? (liveRecordHasConsent ? live.longitude ?? live.lng : undefined) ?? owner.longitude ?? owner.lng,
+        record.latitude ?? record.lat ?? (liveRecordHasConsent ? live.latitude ?? live.lat : undefined) ?? (source === "case" ? owner.latitude ?? owner.lat : undefined),
+        record.longitude ?? record.lng ?? (liveRecordHasConsent ? live.longitude ?? live.lng : undefined) ?? (source === "case" ? owner.longitude ?? owner.lng : undefined),
       ) : null;
       const id = String(record.id || record.imei || ownerId || source);
       const key = String(record.imei || record.phoneId || id);
@@ -110,7 +110,7 @@ export default function SimuSalamaCommandCenter() {
         battery: record.batteryLevel ?? record.battery ?? live.batteryLevel ?? live.battery ?? "—",
         latitude: point?.latitude ?? previous?.latitude ?? null,
         longitude: point?.longitude ?? previous?.longitude ?? null,
-        location: canShowLocation ? String(record.location || record.locationName || record.lastLocation || (liveRecordHasConsent ? live.locationName || live.lastLocation : "") || owner.lastLocation || "—") : "Location haijashirikiwa",
+        location: canShowLocation ? String(record.location || record.locationName || record.lastLocation || (liveRecordHasConsent ? live.locationName || live.lastLocation : "") || (source === "case" ? owner.lastLocation : "") || "—") : "Location haijashirikiwa",
         lastSeen: canShowLocation ? record.lastSeen || record.updatedAt || (liveRecordHasConsent ? live.updatedAt : undefined) || owner.updatedAt || previous?.lastSeen : undefined,
         source,
       });
