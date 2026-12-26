@@ -24,7 +24,7 @@ export default function PushNotificationsBridge() {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android" || !user) return;
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
     let active = true;
     const listeners: Array<{ remove: () => Promise<void> }> = [];
     const deviceId = getTrackingDeviceId();
@@ -79,11 +79,13 @@ export default function PushNotificationsBridge() {
           const data = event.notification.extra || {};
           const route = typeof data.route === "string" && data.route.startsWith("/") ? data.route : "/notifications";
           const requestId = typeof data.requestId === "string" ? data.requestId : "";
-          window.location.assign(requestId ? `${route}?requestId=${encodeURIComponent(requestId)}` : route);
+          const destination = requestId ? route + "?requestId=" + encodeURIComponent(requestId) : route;
+          if (!user) sessionStorage.setItem("SIMUSALAMA_PENDING_PUSH_ROUTE", destination);
+          window.location.assign(destination);
         }));
 
         listeners.push(await PushNotifications.addListener("registration", async ({ value }) => {
-          if (!active || !value) return;
+          if (!active || !value || !user) return;
           try {
             const idToken = await user.getIdToken();
             await savePushToken(value, idToken, deviceId);
@@ -100,7 +102,9 @@ export default function PushNotificationsBridge() {
           const data = event.notification.data || {};
           const route = typeof data.route === "string" && data.route.startsWith("/") ? data.route : "/notifications";
           const requestId = typeof data.requestId === "string" ? data.requestId : "";
-          window.location.assign(requestId ? `${route}?requestId=${encodeURIComponent(requestId)}` : route);
+          const destination = requestId ? route + "?requestId=" + encodeURIComponent(requestId) : route;
+          if (!user) sessionStorage.setItem("SIMUSALAMA_PENDING_PUSH_ROUTE", destination);
+          window.location.assign(destination);
         }));
 
         await PushNotifications.register();
