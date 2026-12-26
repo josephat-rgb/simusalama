@@ -60,15 +60,20 @@ export async function runAutoProtectionCheck(
     return { protected: false, reason: "no_emergency_email" };
   }
 
-  const protectedEmails: string[] = (
-    Array.isArray(protection.emailsToProtect) && protection.emailsToProtect.length > 0
-      ? protection.emailsToProtect
-      : [protection.emailKulindwa].filter(Boolean)
-  ).map((value: unknown) => String(value).trim().toLowerCase());
+  const protectedEmails: string[] = [
+    ...(Array.isArray(protection.emailsToProtect) ? protection.emailsToProtect : []),
+    protection.emailKulindwa, protection.protectedEmail, protection.email,
+    protection.emailAddress, protection.emailToProtect,
+  ].map((value: unknown) => String(value || "").trim().toLowerCase())
+    .filter((value: string, index: number, all: string[]) =>
+      /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) && all.indexOf(value) === index
+    );
 
   // Each account receives security alerts in its own saved language preference.
   // The preference is stored on users/{uid}.lang by LanguageContext.
   const isEnglish = profile?.lang === "English";
+  const accountName = String(profile?.name || profile?.displayName || profile?.email?.split("@")[0] || "Mteja");
+  const accountEmail = String(profile?.email || "");
   const eventTitle = isEnglish
     ? eventType === "new_device"
       ? "A new browser or app signed in to your account"
@@ -94,7 +99,7 @@ export async function runAutoProtectionCheck(
   const formattedTime = new Date().toLocaleString(dateLocale, { timeZone: "Africa/Dar_es_Salaam" });
   const title = eventTitle;
   const message = isEnglish
-    ? `Hello ${profile?.name || "there"},
+    ? `Hello ${accountName},
 
 SimuSalama detected: ${eventDetail}.
 
@@ -104,7 +109,7 @@ Time: ${formattedTime}
 If this wasn't you, change your password immediately.
 
 - SimuSalama System (Automated message, not a person)`
-    : `Habari ${profile?.name || "Mteja"},
+    : `Habari ${accountName},
 
 Mfumo wa SimuSalama umegundua: ${eventDetail}.
 
@@ -121,8 +126,8 @@ Kama sio wewe, badilisha Password yako haraka.
   const alertId = `auto_${userId}_${eventType}_${bucket}`;
   const createdResult = await createQuotaControlledSecurityAlert(alertId, {
     userId, ownerId: userId, protectionId: protection.id,
-    userName: profile?.name || profile?.displayName || "",
-    userEmail: profile?.email || "",
+    userName: accountName,
+    userEmail: accountEmail,
     type: "auto_protection", eventType, eventKey: alertId,
     source: "system", detectionConfidence: "heuristic",
     signalOrigin: "browser_app", sender: "SimuSalama System",
