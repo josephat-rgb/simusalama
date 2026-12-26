@@ -40,7 +40,7 @@ async function recordLoginSecurityEvents(user: any) {
   const profileRef = doc(db, "users", user.uid);
   const profileSnapshot = await getDoc(profileRef);
   const savedProfile = profileSnapshot.data() || {};
-  const profile = {
+  const profile: any = {
     ...savedProfile,
     name: savedProfile.name || savedProfile.displayName || user.displayName || user.email?.split("@")[0] || "Mteja",
     displayName: savedProfile.displayName || user.displayName || savedProfile.name || user.email?.split("@")[0] || "Mteja",
