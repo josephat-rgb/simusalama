@@ -76,8 +76,16 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true });
     }
 
-    if (operation === "create-device-request") {
-      const phoneId = clean(body.phoneId, 180);
+    if (operation === "create-device-request" || operation === "create-device-request-by-imei") {
+      let phoneId = clean(body.phoneId, 180);
+      if (operation === "create-device-request-by-imei") {
+        const imei = clean(body.imei, 15);
+        if (!/^\\d{15}$/.test(imei)) return send(res, 400, { ok: false, error: "invalid_imei" });
+        const matches = await db.collection("phones").where("imei", "==", imei).limit(2).get();
+        if (matches.empty) return send(res, 404, { ok: false, error: "phone_not_found" });
+        if (matches.size > 1) return send(res, 409, { ok: false, error: "phone_record_ambiguous" });
+        phoneId = matches.docs[0].id;
+      }
       const requestType = clean(body.requestType, 60) || "live-location";
       if (!/^[A-Za-z0-9_-]{1,180}$/.test(phoneId)) return send(res, 400, { ok: false, error: "invalid_phone_id" });
       const phoneRef = db.collection("phones").doc(phoneId);
