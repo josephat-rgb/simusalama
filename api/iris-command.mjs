@@ -217,7 +217,9 @@ export default async function irisCommand(req, res) {
       result = await approveTracking(projectId, String(req.body?.imei || "").trim(), admin.uid);
     } else if (action === "send_announcement") {
       result = await sendAnnouncement(projectId, req.body?.userIds, req.body?.message, admin.uid);
-    } else if (action === "delete_registered_phone") {\n      result = await deleteRegisteredPhone(projectId, String(req.body?.phoneDocId || ""), admin.uid);\n    } else if (action === "deep_scan") {
+    } else if (action === "delete_registered_phone") {
+      result = await deleteRegisteredPhone(projectId, String(req.body?.phoneDocId || ""), admin.uid);
+    } else if (action === "deep_scan") {
       result = await deepScan(projectId, admin.uid);
     } else {
       return send(res, 400, { success: false, error: "Command haipo kwenye allowlist ya Iris Admin." });
