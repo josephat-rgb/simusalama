@@ -82,8 +82,20 @@ export default function SimuSalamaCommandCenter() {
       const ownerId = String(record.userId || record.ownerId || record.uid || "");
       const owner = userById.get(ownerId) || {};
       const live = liveByUser.get(ownerId) || {};
-      const point = coords(record.latitude ?? record.lat ?? live.latitude ?? live.lat ?? owner.latitude ?? owner.lat,
-        record.longitude ?? record.lng ?? live.longitude ?? live.lng ?? owner.longitude ?? owner.lng);
+      const recordHasLiveConsent = record.trackingConsent === "granted"
+        && record.trackingStatus === "active"
+        && Boolean(record.trackingDeviceId)
+        && record.trackingConsentDeviceId === record.trackingDeviceId;
+      const liveRecordHasConsent = live.trackingConsent === "granted"
+        && live.trackingStatus === "active"
+        && Boolean(live.trackingConsentDeviceId)
+        && live.trackingConsentDeviceId === live.trackingDeviceId;
+      const requiresConsent = source === "registered" || source === "live";
+      const canShowLocation = !requiresConsent || (source === "registered" ? recordHasLiveConsent : liveRecordHasConsent);
+      const point = canShowLocation ? coords(
+        record.latitude ?? record.lat ?? (liveRecordHasConsent ? live.latitude ?? live.lat : undefined) ?? (source === "case" ? owner.latitude ?? owner.lat : undefined),
+        record.longitude ?? record.lng ?? (liveRecordHasConsent ? live.longitude ?? live.lng : undefined) ?? (source === "case" ? owner.longitude ?? owner.lng : undefined),
+      ) : null;
       const id = String(record.id || record.imei || ownerId || source);
       const key = String(record.imei || record.phoneId || id);
       const previous = byKey.get(key);
@@ -98,8 +110,8 @@ export default function SimuSalamaCommandCenter() {
         battery: record.batteryLevel ?? record.battery ?? live.batteryLevel ?? live.battery ?? "—",
         latitude: point?.latitude ?? previous?.latitude ?? null,
         longitude: point?.longitude ?? previous?.longitude ?? null,
-        location: String(record.location || record.locationName || record.lastLocation || live.locationName || live.lastLocation || owner.lastLocation || "—"),
-        lastSeen: record.lastSeen || record.updatedAt || live.updatedAt || owner.updatedAt || previous?.lastSeen,
+        location: canShowLocation ? String(record.location || record.locationName || record.lastLocation || (liveRecordHasConsent ? live.locationName || live.lastLocation : "") || (source === "case" ? owner.lastLocation : "") || "—") : "Location haijashirikiwa",
+        lastSeen: canShowLocation ? record.lastSeen || record.updatedAt || (liveRecordHasConsent ? live.updatedAt : undefined) || owner.updatedAt || previous?.lastSeen : undefined,
         source,
       });
     };

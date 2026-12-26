@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, hasAppCheckToken } from "../firebase";
 import { isValidImei } from "../lib/imei";
@@ -77,8 +77,8 @@ export default function RegisterPhone() {
     localStorage.setItem("SIMU_YANGU_LOCATION_PERMISSION_ASKED", "true");
     setPermissionAsked(true);
     navigator.geolocation.getCurrentPosition(
-      () => setLocationMessage("Location imewashwa. Location itatumwa tu kutoka kwenye app iliyosakinishwa ikiwa simu iko online."),
-      () => setLocationMessage("Ruhusa haijatolewa. Unaweza kuendelea kutumia tovuti, lakini location haitasasishwa moja kwa moja."),
+      () => setLocationMessage("Ruhusa ya GPS ya kifaa imetolewa. Hii peke yake haiwashi Live Location."),
+      () => setLocationMessage("Ruhusa ya GPS haijatolewa. Unaweza kuendelea kutumia mfumo bila Live Location."),
       { enableHighAccuracy: true, timeout: 15000 },
     );
   };
@@ -121,6 +121,13 @@ export default function RegisterPhone() {
     setLoading(true);
     setError("");
     try {
+      // Prevent duplicate IMEI registration inside the current account before creating a new record.
+      const ownedPhones = await getDocs(query(collection(db, "phones"), where("userId", "==", user.uid)));
+      const duplicate = ownedPhones.docs.some((item) => String(item.data().imei || "").replace(/\D/g, "") === cleanImei);
+      if (duplicate) {
+        setError("IMEI hii tayari imesajiliwa kwenye akaunti yako. Fungua Simu Zangu badala ya kusajili tena.");
+        return;
+      }
       let deviceId: string;
       try {
         deviceId = getTrackingDeviceId();
@@ -143,7 +150,8 @@ export default function RegisterPhone() {
         status: "registered",
         imeiVerifiedFormat: true,
         imeiVerifiedGSMA: false,
-        trackingStatus: "pending",
+        trackingStatus: "inactive",
+        trackingConsent: "not_granted",
         trackingDeviceId: deviceId,
         deviceId,
         deviceInfo,
@@ -184,14 +192,15 @@ export default function RegisterPhone() {
           <button onClick={installApp} className="w-full bg-blue-800 text-white font-bold text-lg py-5 rounded-2xl">{t("Install SIMU YANGU App - BURE")}</button>
           <p className="text-sm text-gray-700">Kwenye menyu ya kivinjari chagua “Install app” au “Add to Home screen”. App hii hutumia akaunti na Firebase ileile ya tovuti.</p>
           <div className="bg-amber-50 p-4 rounded-xl">
-            <p className="font-bold">Ruhusu location ili tukulinde simu yako ikipotea</p>
+            <p className="font-bold">Hatua ya hiari: Ruhusa ya GPS ya kifaa</p>
             <button disabled={permissionAsked} onClick={askLocationPermission} className="w-full mt-3 bg-amber-600 text-white font-bold py-3 rounded-xl disabled:opacity-60">
               {permissionAsked ? "Ruhusa imeombwa" : "Ruhusu Location"}
             </button>
             {locationMessage && <p className="text-sm mt-2">{locationMessage}</p>}
           </div>
           {error && <p className="text-sm text-amber-800">{error}</p>}
-          <p className="text-sm text-gray-600">Bila ku-install App, location haita-update yenyewe. Account + App iliyosakinishwa + Location Permission + Internet vinahitajika.</p>
+          <p className="text-sm text-gray-600">Muhimu: usajili na ruhusa ya GPS ya kivinjari havimaanishi umekubali kufuatiliwa. Ili simu ionekane kwenye ramani, fungua Simu Zangu na ukubali Live Location kwa simu hii. Unaweza kuizima wakati wowote.</p>
+          <button onClick={() => { window.location.href = "/my-phones"; }} className="w-full bg-cyan-800 text-white font-bold py-3 rounded-xl">Simu Zangu — Kagua na ukubali Live Location</button>
           <button onClick={() => { window.location.href = "/dashboard"; }} className="w-full bg-gray-100 font-bold py-3 rounded-xl">{t("Rudi Dashboard")}</button>
         </div>
       </main>

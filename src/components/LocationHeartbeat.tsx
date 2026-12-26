@@ -12,6 +12,8 @@ type HeartbeatPhone = {
   ownerId: string;
   userId: string;
   trackingDeviceId?: string;
+  trackingConsent?: string;
+  trackingConsentDeviceId?: string;
   trackingStatus?: string;
   status?: string;
 };
@@ -36,13 +38,6 @@ const QUEUE_PREFIX = "SIMU_YANGU_PENDING_LOCATIONS_";
 const isInstalledApp = () => window.matchMedia("(display-mode: standalone)").matches
   || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
-function readQueue(userId: string): PendingPoint[] {
-  try {
-    return JSON.parse(localStorage.getItem(`${QUEUE_PREFIX}${userId}`) || "[]");
-  } catch {
-    return [];
-  }
-}
 
 async function getBatteryPercent(): Promise<number | null> {
   try {
@@ -73,7 +68,8 @@ async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
   }));
   const uniqueByImei = new Map<string, HeartbeatPhone>();
   for (const phone of records.flat()) {
-    if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
+    if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.trackingConsentDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
+    if (phone.trackingConsent !== "granted" || phone.trackingStatus !== "active") continue;
     const previous = uniqueByImei.get(phone.imei);
     const recordRefs = [...(previous?.recordRefs || []), ...phone.recordRefs];
     const isActive = phone.trackingStatus === "active" || phone.status === "tracking";
@@ -86,9 +82,7 @@ async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
     }
   }
   return [...uniqueByImei.values()].filter((phone) =>
-    phone.trackingStatus === "active"
-      || phone.status === "tracking"
-      || phone.status === "registered",
+    phone.trackingConsent === "granted" && phone.trackingStatus === "active",
   );
 }
 
@@ -113,27 +107,8 @@ async function updatePhoneLocation(point: PendingPoint) {
 }
 
 async function flushQueue(userId: string) {
-  if (!navigator.onLine) return;
-  const queueKey = `${QUEUE_PREFIX}${userId}`;
-  const pending = readQueue(userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const remaining: PendingPoint[] = [];
-  for (const point of pending) {
-    try {
-      const { status: _status, createdAt, recordRefs, ...fields } = point;
-      await addDoc(collection(db, "locationHistory"), {
-        ...fields,
-        createdAt: serverTimestamp(),
-        capturedAt: new Date(createdAt),
-        source: "app-heartbeat",
-        status: "sent",
-      });
-      await updatePhoneLocation({ ...point, recordRefs: recordRefs || [] });
-    } catch (error) {
-      console.error("Could not sync queued location point", error);
-      remaining.push(point);
-    }
-  }
-  localStorage.setItem(queueKey, JSON.stringify(remaining));
+  // Location points are never retained for later upload: revoking consent must stop future transmission.
+  localStorage.removeItem(`${QUEUE_PREFIX}${userId}`);
 }
 
 export default function LocationHeartbeat() {
@@ -147,8 +122,8 @@ export default function LocationHeartbeat() {
       if (!active || busy || !userId || !isInstalledApp()) return;
       busy = true;
       try {
-        await flushQueue(userId);
         const phones = await loadOwnedPhones(userId);
+        await flushQueue(userId);
         if (!phones.length) return;
         const duePhones = phones.filter((phone) => {
           const previous = Number(localStorage.getItem(`SIMU_YANGU_LAST_POINT_${phone.id}`) || 0);
@@ -191,10 +166,7 @@ export default function LocationHeartbeat() {
                 localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
               } catch (error) {
                 console.warn("Saving location locally until the phone is online", error);
-                const queue = readQueue(userId);
-                queue.push(point);
-                localStorage.setItem(`${QUEUE_PREFIX}${userId}`, JSON.stringify(queue));
-                localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
+                // Do not persist precise location offline; retry only after consent is revalidated.
               }
             }
             resolve();
