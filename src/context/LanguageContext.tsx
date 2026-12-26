@@ -375,7 +375,7 @@ const translations: Record<string, string> = {
   "Muda haujulikani": "Time unknown",
   "Attestation: PWA - Weak (Needs Native App for Strong)": "Attestation: PWA - Weak (Native App required for strong attestation)",
   "Attestation: Not recorded (legacy device)": "Attestation: Not recorded (legacy device)",
-  "Location history": "Location history",,
+  "Location history": "Location history",
   "Kikao kimeisha. Ingia tena.": "Your session has expired. Please sign in again.",
   "Imeshindwa kupakia taarifa za mfumo.": "Failed to load system data.",
   "Mfumo": "System",
