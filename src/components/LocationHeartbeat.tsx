@@ -176,7 +176,7 @@ export default function LocationHeartbeat() {
         if (!phones.length) return;
         const duePhones = phones.filter((phone) => {
           const previous = Number(localStorage.getItem(`SIMU_YANGU_LAST_POINT_${phone.id}`) || 0);
-          const period = phone.trackingStatus === "active" || phone.status === "tracking"
+          const period = phone.liveLocationConsent || phone.trackingStatus === "active" || phone.status === "tracking"
             ? 15 * 60 * 1000 : 3 * 60 * 60 * 1000;
           return Date.now() - previous >= period;
         });
