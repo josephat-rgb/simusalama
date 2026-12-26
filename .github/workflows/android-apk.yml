@@ -105,16 +105,16 @@ jobs:
           root = Path("android/build.gradle")
           source = root.read_text()
           if "com.google.gms:google-services" not in source:
-              match = re.search(r"dependencies\\s*\\{", source)
+              match = re.search(r"dependencies\s*\{", source)
               if not match:
                   raise SystemExit("Could not find Android root Gradle dependencies block")
               insert = match.end()
-              source = source[:insert] + '\\n        classpath \'com.google.gms:google-services:4.4.2\'' + source[insert:]
+              source = source[:insert] + '\n        classpath \'com.google.gms:google-services:4.4.2\'' + source[insert:]
               root.write_text(source)
           app = Path("android/app/build.gradle")
           app_source = app.read_text()
           if "com.google.gms.google-services" not in app_source:
-              app.write_text(app_source.rstrip() + "\\n\\napply plugin: 'com.google.gms.google-services'\\n")
+              app.write_text(app_source.rstrip() + "\n\napply plugin: 'com.google.gms.google-services'\n")
           print("Firebase Android configuration verified for tz.simusalama.app")
           PY
       - name: Set Android 9 minimum compatibility
