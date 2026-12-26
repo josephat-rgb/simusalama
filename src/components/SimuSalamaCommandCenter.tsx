@@ -156,8 +156,6 @@ export default function SimuSalamaCommandCenter() {
   const pending = protectionRequests.filter((x) => x.status === "pending").length;
   const activeTracking = rawDevices.filter((x) => ["tracking", "active"].includes(x.status.toLowerCase())).length;
   const threats = alerts.filter((x) => x.source === "system" || x.type === "security" || x.type === "auto_protection").length;
-  const mapCenter: [number, number] = located.length
-    ? [located[0].latitude!, located[0].longitude!] : [-6.369, 34.888];
   const activityTrend = Array.from({ length: 7 }, (_, index) => {
     const day = new Date();
     day.setHours(0, 0, 0, 0);
