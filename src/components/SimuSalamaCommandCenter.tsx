@@ -131,7 +131,7 @@ export default function SimuSalamaCommandCenter() {
         brand: String(record.brand || record.manufacturer || ""),
         model: String(record.model || record.phoneModel || record.deviceModel || ""),
         imei: String(record.imei || "—"),
-        status: String(record.status || record.trackingStatus || (point ? "tracking" : "registered")),
+        status: String(record.trackingStatus === "active" ? "tracking" : record.status || record.trackingStatus || (point ? "tracking" : "registered")),
         battery: historyHasConsent ? history.battery ?? record.batteryLevel ?? record.battery ?? "—"
           : record.batteryLevel ?? record.battery ?? live.batteryLevel ?? live.battery ?? "—",
         latitude: point?.latitude ?? previous?.latitude ?? null,
