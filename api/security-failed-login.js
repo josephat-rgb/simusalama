@@ -130,8 +130,13 @@ export default async function securityFailedLogin(req, res) {
         const count = Number(quota.exists ? quota.data().count || 0 : initialCount);
         if (!paidPlan && count >= 3) return;
 
-        const title = "Majaribio mengi ya kuingia yaliyoshindikana";
-        const message = "SimuSalama imegundua majaribio matatu au zaidi ya kuingia yaliyoshindikana kwa kutumia email yako iliyolindwa ndani ya muda mfupi. Kama si wewe, badilisha nenosiri lako kupitia huduma rasmi na washa uthibitishaji wa hatua mbili.";
+        const isEnglish = userProfile?.lang === "English";
+        const title = isEnglish
+          ? "Multiple failed sign-in attempts detected"
+          : "Majaribio mengi ya kuingia yaliyoshindikana";
+        const message = isEnglish
+          ? "SimuSalama detected three or more failed sign-in attempts using your protected email within a short period. If this was not you, change your password through the official service and enable two-step verification."
+          : "SimuSalama imegundua majaribio matatu au zaidi ya kuingia yaliyoshindikana kwa kutumia email yako iliyolindwa ndani ya muda mfupi. Kama si wewe, badilisha nenosiri lako kupitia huduma rasmi na washa uthibitishaji wa hatua mbili.";
         tx.create(alertRef, {
           userId, ownerId: userId,
           userName: String(account.userName || account.name || userProfile?.name || ""),
