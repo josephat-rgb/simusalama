@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, hasAppCheckToken } from "../firebase";
 import { isValidImei } from "../lib/imei";
@@ -121,6 +121,13 @@ export default function RegisterPhone() {
     setLoading(true);
     setError("");
     try {
+      // Prevent duplicate IMEI registration inside the current account before creating a new record.
+      const ownedPhones = await getDocs(query(collection(db, "phones"), where("userId", "==", user.uid)));
+      const duplicate = ownedPhones.docs.some((item) => String(item.data().imei || "").replace(/\\D/g, "") === cleanImei);
+      if (duplicate) {
+        setError("IMEI hii tayari imesajiliwa kwenye akaunti yako. Fungua Simu Zangu badala ya kusajili tena.");
+        return;
+      }
       let deviceId: string;
       try {
         deviceId = getTrackingDeviceId();
@@ -143,7 +150,8 @@ export default function RegisterPhone() {
         status: "registered",
         imeiVerifiedFormat: true,
         imeiVerifiedGSMA: false,
-        trackingStatus: "pending",
+        trackingStatus: "inactive",
+        trackingConsent: "not_granted",
         trackingDeviceId: deviceId,
         deviceId,
         deviceInfo,
@@ -192,6 +200,7 @@ export default function RegisterPhone() {
           </div>
           {error && <p className="text-sm text-amber-800">{error}</p>}
           <p className="text-sm text-gray-600">Bila ku-install App, location haita-update yenyewe. Account + App iliyosakinishwa + Location Permission + Internet vinahitajika.</p>
+          <button onClick={() => { window.location.href = "/my-phones"; }} className="w-full bg-cyan-800 text-white font-bold py-3 rounded-xl">Simu Zangu — Kagua na ukubali Live Location</button>
           <button onClick={() => { window.location.href = "/dashboard"; }} className="w-full bg-gray-100 font-bold py-3 rounded-xl">{t("Rudi Dashboard")}</button>
         </div>
       </main>
