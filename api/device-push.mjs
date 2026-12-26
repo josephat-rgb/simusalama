@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { getMessaging } from "firebase-admin/messaging";
 import { getAdminApp } from "../server/iris-backend.mjs";
 
 const APP_ID = "tz.simusalama.app";
@@ -17,7 +18,7 @@ const tokenId = (token) => createHash("sha256").update(token).digest("hex");
 async function deliver(app, tokens, notification, data) {
   const unique = [...new Set(tokens.filter(Boolean))].slice(0, 500);
   if (!unique.length) return { sent: 0, failed: 0 };
-  const result = await app.messaging().sendEachForMulticast({
+  const result = await getMessaging(app).sendEachForMulticast({
     tokens: unique,
     notification,
     data: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, String(value ?? "")])),
@@ -55,7 +56,7 @@ export default async function handler(req, res) {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const operation = clean(body.operation, 40);
     const db = app.firestore();
-    const now = app.firestore.FieldValue.serverTimestamp();
+    const now = new Date();
 
     if (operation === "register-token" || operation === "unregister-token") {
       const token = clean(body.token, 4096);
