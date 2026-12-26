@@ -29,6 +29,7 @@ const Payment = lazy(() => import("./pages/Payment"));
 const AdminPaySettings = lazy(() => import("./pages/AdminPaySettings"));
 const RegisterPhone = lazy(() => import("./pages/RegisterPhone"));
 const WekaUlinzi = lazy(() => import("./pages/WekaUlinzi"));
+const DeviceAccessRequest = lazy(() => import("./pages/DeviceAccessRequest"));
 
 function PageLoading() {
   return <SimuSalamaLoader />;
@@ -77,6 +78,7 @@ export default function App() {
   if (path === "/profile") return withHeartbeat(<Profile />);
   if (path === "/settings") return withHeartbeat(<Settings />);
   if (path === "/notifications") return withHeartbeat(<Notifications />);
+  if (path === "/device-access") return withHeartbeat(<DeviceAccessRequest />);
   if (path === "/my-phones") return withHeartbeat(<MyPhones />);
   if (path === "/register-phone") return withHeartbeat(<RegisterPhone />);
   if (path === "/weka-ulinzi") return withHeartbeat(<WekaUlinzi />);
