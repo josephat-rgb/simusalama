@@ -14,7 +14,7 @@ import SimuSalamaLoader from "../components/SimuSalamaLoader";
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 const PAYMENT_NUMBER = "0758077649";
 
-type Tab = "overview" | "live" | "cases" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris" | "agent" | "mfumo";
+type Tab = "overview" | "live" | "cases" | "devices" | "users" | "shops" | "payments" | "protection" | "alerts" | "iris" | "agent" | "mfumo";
 
 const statusLabel = (status?: string) => {
   if (status === "tracking") return "tracking";
@@ -64,7 +64,7 @@ export default function AdminCommandCenter() {
   // UKWELI: State ya kuangalia tu - hakuna state ya kuandika Alert
   const [alerts, setAlerts] = useState<any[]>([]);
   const [protectionRequests, setProtectionRequests] = useState<any[]>([]);
-  const [dataErrors, setDataErrors] = useState<string[]>([]);
+  const [dataErrors, setDataErrors] = useState<string[]>([]);\n  const [deletingPhoneId, setDeletingPhoneId] = useState("");\n  const [phoneDeleteMessage, setPhoneDeleteMessage] = useState("");
 
   useEffect(() => {
     let timer: number | undefined;
@@ -298,6 +298,52 @@ export default function AdminCommandCenter() {
     }
   };
 
+  const deleteRegisteredPhone = async (phone: any) => {
+    const imei = String(phone.imei || "").trim();
+    if (!phone.id || !imei) {
+      setPhoneDeleteMessage(t("Simu hii haina IMEI au kitambulisho halali; haijaondolewa."));
+      return;
+    }
+    const confirmation = window.prompt(
+      t("Ili kuthibitisha kufuta simu hii na location history yake, andika IMEI yote:") + "\\n" + imei
+    );
+    if (confirmation === null) return;
+    if (confirmation.trim() !== imei) {
+      setPhoneDeleteMessage(t("IMEI haijalingana. Hakuna rekodi iliyofutwa."));
+      return;
+    }
+    if (!window.confirm(t("Una uhakika? Simu hii, ripoti zake zilizounganishwa na location history yake vitaondolewa kabisa. Akaunti ya mmiliki na simu zake nyingine havitafutwa."))) return;
+
+    setDeletingPhoneId(phone.id);
+    setPhoneDeleteMessage("");
+    try {
+      const admin = auth.currentUser;
+      if (!admin || admin.email !== ADMIN_EMAIL) throw new Error(t("Kikao cha Admin hakipo. Ingia tena."));
+      const idToken = await admin.getIdToken();
+      const response = await fetch("/api/iris-command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ action: "delete_registered_phone", phoneDocId: phone.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || t("Imeshindwa kufuta simu."));
+      const ownerId = String(phone.userId || phone.ownerId || "");
+      setRegisteredPhones((items) => items.filter((item) => item.id !== phone.id));
+      setPhones((items) => items.filter((item) =>
+        item.id !== phone.id && item.phoneId !== phone.id
+        && !(String(item.imei || "").trim() === imei
+          && (!ownerId || String(item.userId || item.ownerId || "") === ownerId))
+      ));
+      setPhoneDeleteMessage(
+        t("Simu imeondolewa.") + ` ${result.deletedRecords || 0} ` + t("rekodi zimefutwa; location points:") + ` ${result.deletedLocationPoints || 0}.`
+      );
+    } catch (error) {
+      setPhoneDeleteMessage(error instanceof Error ? error.message : t("Hitilafu imetokea wakati wa kufuta simu."));
+    } finally {
+      setDeletingPhoneId("");
+    }
+  };
+
   const sendAnnouncementByIris = async (userIds: string[], message: string) => {
     const currentUser = auth.currentUser;
     if (!currentUser) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
@@ -458,7 +504,7 @@ export default function AdminCommandCenter() {
     { id: "agent", label: t("🤖 Iris Agent") },
     { id: "mfumo", label: t("🛡️ SimuSalama Command Center") },
     { id: "live", label: t("Live Locations") },
-    { id: "cases", label: t("All Cases") },
+    { id: "cases", label: t("All Cases") },\n    { id: "devices", label: t("Simu zilizosajiliwa") },
     { id: "users", label: t("Users") },
     { id: "shops", label: t("Shops") },
     { id: "payments", label: t("Payments") },
@@ -467,7 +513,7 @@ export default function AdminCommandCenter() {
   ];
 
   const tabIcons: Record<Tab, string> = {
-    overview: "▦", live: "⌖", cases: "▣", users: "♙", shops: "▤",
+    overview: "▦", live: "⌖", cases: "▣", devices: "📱", users: "♙", shops: "▤",
     payments: "◇", protection: "⬡", alerts: "⚡", iris: "✦", agent: "🤖", mfumo: "🛡️",
   };
 
@@ -693,6 +739,49 @@ export default function AdminCommandCenter() {
                 </div>
               ))}
               {filteredCases.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna kesi.")}</p>}
+            </div>
+          </div>
+        )}
+
+        {tab === "devices" && (
+          <div className="mt-4 space-y-4">
+            <div className="rounded-2xl border border-amber-700/50 bg-amber-950/30 p-4">
+              <h2 className="font-bold text-amber-200">{t("Usimamizi wa simu zilizosajiliwa")}</h2>
+              <p className="mt-1 text-sm text-gray-300">{t("Chagua simu isiyohitajika na uifute. Mfumo utaondoa rekodi ya usajili, ripoti zinazohusiana na location history ya simu hiyo pekee. Akaunti ya mtumiaji na simu zake nyingine hazitaguswa.")}</p>
+              <p className="mt-2 text-xs text-amber-300">{t("Tahadhari: kufuta huku hakuwezi kutenduliwa. Utatakiwa kuandika IMEI nzima kuthibitisha.")}</p>
+            </div>
+            {phoneDeleteMessage && <p role="status" className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-cyan-200">{phoneDeleteMessage}</p>}
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-bold">{t("Simu zilizosajiliwa")}</h3>
+              <span className="rounded-full bg-slate-800 px-3 py-1 text-xs">{registeredPhones.length} {t("jumla")}</span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {registeredPhones.map((phone) => {
+                const owner = users.find((user) => user.id === (phone.userId || phone.ownerId));
+                return (
+                  <article key={phone.id} className="rounded-2xl border border-slate-700 bg-zinc-900 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-bold">{phone.brand || ""} {phone.model || phone.phoneModel || t("Simu")}</p>
+                        <p className="mt-1 text-xs text-gray-400">{t("Mmiliki")}: {owner?.name || owner?.displayName || phone.userName || "—"}</p>
+                      </div>
+                      <span className="rounded-full bg-purple-950 px-2 py-1 text-xs text-purple-200">{phone.trackingConsent === "granted" ? t("GPS imeruhusiwa") : t("Imesajiliwa")}</span>
+                    </div>
+                    <p className="mt-3 text-sm text-gray-300">IMEI: {phone.imei || "—"}</p>
+                    <p className="mt-1 text-xs text-gray-500">ID: {phone.id}</p>
+                    <p className="mt-1 text-xs text-gray-400">{t("Hali")}: {phone.status || phone.trackingStatus || "registered"}</p>
+                    <button
+                      type="button"
+                      disabled={deletingPhoneId === phone.id || !phone.imei}
+                      onClick={() => void deleteRegisteredPhone(phone)}
+                      className="mt-4 w-full rounded-xl border border-red-700 bg-red-950/70 px-4 py-3 text-sm font-bold text-red-200 hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {deletingPhoneId === phone.id ? t("Inafuta...") : t("Futa simu hii kwenye mfumo")}
+                    </button>
+                  </article>
+                );
+              })}
+              {registeredPhones.length === 0 && <p className="rounded-xl bg-zinc-900 p-5 text-sm text-gray-400">{t("Hakuna simu iliyosajiliwa bado.")}</p>}
             </div>
           </div>
         )}
