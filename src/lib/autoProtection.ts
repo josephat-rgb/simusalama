@@ -66,7 +66,7 @@ export async function runAutoProtectionCheck(
     protection.emailAddress, protection.emailToProtect,
   ].map((value: unknown) => String(value || "").trim().toLowerCase())
     .filter((value: string, index: number, all: string[]) =>
-      /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) && all.indexOf(value) === index
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && all.indexOf(value) === index
     );
 
   // Each account receives security alerts in its own saved language preference.
