@@ -6,6 +6,7 @@ import L from "leaflet";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
+import LiveMap from "../components/LiveMap";
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -55,6 +56,8 @@ export default function MapView() {
           <button onClick={() => window.location.href = "/dashboard"} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
         <p className="text-gray-500 mt-1">Simu Zilizopotea na Zilizopatikana - {shown.length} kwenye Ramani</p>
+
+        <div className="mt-5"><LiveMap /></div>
 
         <div className="rounded-2xl h-[400px] mt-6 shadow overflow-hidden border-2 border-blue-100">
           {loading ? <SimuSalamaLoader /> : (
