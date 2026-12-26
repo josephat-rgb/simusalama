@@ -172,6 +172,7 @@ export default function Dashboard() {
         <DashboardLink href="/profile" icon="👤" title={t("Wasifu Wangu")} detail={t("Taarifa za akaunti")} />
         <DashboardLink href="/settings" icon="⚙️" title={t("Mipangilio")} detail={t("Chagua mapendeleo")} />
         <DashboardLink href="/my-phones" icon="📱" title={t("Simu Zangu")} detail={t("Simu ulizosajili")} />
+        <DashboardLink href="/request-access" icon="📲" title="Omba Live Location" detail="Tuma ombi moja kwa moja kwenye simu lengwa" />
         <DashboardLink href="/notifications" icon="🔔" title={t("Arifa Zangu")} detail={t("Taarifa za akaunti yako")} />
         <DashboardLink href="/iris" icon="🤖" title="Iris AI" detail={t("Msaada wa SimuSalama")} />
         <DashboardLink href="/map" icon="🗺️" title={t("Ramani")} detail={t("Tazama ramani inayopatikana")} />
