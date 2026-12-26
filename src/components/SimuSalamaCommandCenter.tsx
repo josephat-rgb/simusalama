@@ -1,9 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth } from "../firebase";
+import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
+type Device = {
+  id: string; userId: string; userName: string; email: string; brand: string; model: string;
+  imei: string; status: string; battery: string | number; latitude: number | null;
+  longitude: number | null; location: string; lastSeen: any; source: string;
+};
+
+const millis = (value: any) => {
+  const date = value?.toDate ? value.toDate() : new Date(value || 0);
+  return Number.isFinite(date.getTime()) ? date.getTime() : 0;
+};
+const coords = (lat: any, lng: any) => {
+  const latitude = Number(lat), longitude = Number(lng);
+  return Number.isFinite(latitude) && Number.isFinite(longitude)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+    ? { latitude, longitude } : null;
+};
+const timeLabel = (value: any) => value ? new Date(millis(value)).toLocaleString() : "—";
 
 export default function SimuSalamaCommandCenter() {
   const { t } = useLanguage();
@@ -11,6 +29,9 @@ export default function SimuSalamaCommandCenter() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState("");
   const refreshing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -18,7 +39,7 @@ export default function SimuSalamaCommandCenter() {
     refreshing.current = true;
     const user = auth.currentUser;
     if (!user) {
-      setError("Kikao kimeisha. Ingia tena.");
+      setError(t("Kikao kimeisha. Ingia tena."));
       setLoading(false);
       refreshing.current = false;
       return;
@@ -26,57 +47,209 @@ export default function SimuSalamaCommandCenter() {
     try {
       const token = await user.getIdToken();
       const response = await fetch("/api/iris-mfumo-data", {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
       setData(result);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Imeshindwa kupakia taarifa za mfumo.");
+      setError(e instanceof Error ? e.message : t("Imeshindwa kupakia taarifa za mfumo."));
     } finally {
       setLoading(false);
       refreshing.current = false;
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void refresh();
     if (!autoRefresh) return;
-    const timer = window.setInterval(() => void refresh(), 300000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 300000);
     return () => window.clearInterval(timer);
   }, [refresh, autoRefresh]);
 
   const collections = data.collections || {};
   const collectionErrors = data.collectionErrors || [];
-  const degraded = collectionErrors.length > 0;
-  const logs = (collections.irisAgentLogs || []).slice().sort((a, b) => Date.parse(b.createdAt || b.updatedAt || "") - Date.parse(a.createdAt || a.updatedAt || "")).slice(0, 50);
-  const totals = { users: (collections.users || []).length, cases: (collections.lostPhones || []).length, alerts: (collections.alerts || []).length };
+  const rows = (name: string): any[] => Array.isArray(collections[name]) ? collections[name]! : [];
+  const users = rows("users");
+  const rawDevices = useMemo(() => {
+    const byKey = new Map<string, Device>();
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const liveByUser = new Map(rows("live_locations").map((x) => [x.id, x]));
+    const add = (record: any, source: string) => {
+      const ownerId = String(record.userId || record.ownerId || record.uid || "");
+      const owner = userById.get(ownerId) || {};
+      const live = liveByUser.get(ownerId) || {};
+      const point = coords(record.latitude ?? record.lat ?? live.latitude ?? live.lat ?? owner.latitude ?? owner.lat,
+        record.longitude ?? record.lng ?? live.longitude ?? live.lng ?? owner.longitude ?? owner.lng);
+      const id = String(record.id || record.imei || ownerId || source);
+      const key = String(record.imei || record.phoneId || id);
+      const previous = byKey.get(key);
+      byKey.set(key, {
+        id, userId: ownerId,
+        userName: String(record.userName || owner.name || owner.displayName || owner.email || "—"),
+        email: String(record.userEmail || owner.email || "—"),
+        brand: String(record.brand || record.manufacturer || ""),
+        model: String(record.model || record.phoneModel || record.deviceModel || ""),
+        imei: String(record.imei || "—"),
+        status: String(record.status || record.trackingStatus || (point ? "tracking" : "unknown")),
+        battery: record.batteryLevel ?? record.battery ?? live.batteryLevel ?? live.battery ?? "—",
+        latitude: point?.latitude ?? previous?.latitude ?? null,
+        longitude: point?.longitude ?? previous?.longitude ?? null,
+        location: String(record.location || record.locationName || record.lastLocation || live.locationName || live.lastLocation || owner.lastLocation || "—"),
+        lastSeen: record.lastSeen || record.updatedAt || live.updatedAt || owner.updatedAt || previous?.lastSeen,
+        source,
+      });
+    };
+    rows("phones").forEach((x) => add(x, "registered"));
+    rows("lostPhones").forEach((x) => add(x, "case"));
+    rows("live_locations").forEach((x) => add({ ...x, userId: x.userId || x.id }, "live"));
+    return [...byKey.values()].sort((a, b) => millis(b.lastSeen) - millis(a.lastSeen));
+  }, [collections, users]);
+
+  const filteredDevices = useMemo(() => rawDevices.filter((device) => {
+    const state = device.status.toLowerCase();
+    if (filter === "tracking" && !state.includes("tracking") && !state.includes("active")) return false;
+    if (filter === "lost" && !["lost", "pending"].includes(state)) return false;
+    if (filter === "found" && !["found", "recovered"].includes(state)) return false;
+    if (filter === "located" && device.latitude === null) return false;
+    const term = search.trim().toLowerCase();
+    return !term || [device.userName, device.email, device.imei, device.brand, device.model].some((v) => String(v).toLowerCase().includes(term));
+  }), [rawDevices, filter, search]);
+
+  useEffect(() => {
+    if (selectedId && !rawDevices.some((device) => device.id === selectedId)) setSelectedId("");
+  }, [rawDevices, selectedId]);
+
+  const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
+  const located = filteredDevices.filter((d) => d.latitude !== null && d.longitude !== null);
+  const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+  const notifications = rows("notifications").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+  const logs = rows("irisAgentLogs").slice().sort((a, b) => millis(b.createdAt || b.updatedAt) - millis(a.createdAt || a.updatedAt)).slice(0, 12);
+  const protections = rows("protectedAccounts");
+  const pending = rows("protectionRequests").filter((x) => x.status === "pending").length;
+  const activeTracking = rawDevices.filter((x) => ["tracking", "active"].includes(x.status.toLowerCase())).length;
+  const threats = alerts.filter((x) => x.source === "system" || x.type === "security" || x.type === "auto_protection").length;
+  const mapCenter: [number, number] = located.length
+    ? [located[0].latitude!, located[0].longitude!] : [-6.369, 34.888];
+  const latestEvents = [
+    ...alerts.slice(0, 8).map((x) => ({ ...x, eventTime: x.createdAt, eventKind: "alert" })),
+    ...logs.slice(0, 8).map((x) => ({ ...x, eventTime: x.createdAt || x.updatedAt, eventKind: "agent" })),
+    ...notifications.slice(0, 6).map((x) => ({ ...x, eventTime: x.createdAt, eventKind: "notification" })),
+  ].sort((a, b) => millis(b.eventTime) - millis(a.eventTime)).slice(0, 12);
+
+  const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const statusText = error ? t("Hitilafu ya data") : loading ? t("Inapakia") : collectionErrors.length ? t("Data hazijakamilika") : t("Mfumo unasoma data");
+
   return (
-    <section className="mt-4 space-y-4 rounded-2xl border border-cyan-800 bg-zinc-950 p-4 text-white">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-xl font-bold">🛡️ SimuSalama Command Center</h2><p className="text-xs text-zinc-400">{t("Muhtasari salama wa uendeshaji wa mfumo.")}</p></div>
-        <span className={error ? "rounded-full bg-red-950 px-3 py-1 text-xs text-red-300" : degraded ? "rounded-full bg-amber-950 px-3 py-1 text-xs text-amber-200" : "rounded-full bg-emerald-950 px-3 py-1 text-xs text-emerald-300"}>{error ? "Hitilafu ya data" : loading ? <SimuSalamaLoader /> : degraded ? "Data hazijakamilika" : "Data zimesomwa"}</span>
+    <section className="ss-command" aria-label="SimuSalama Command Center">
+      <header className="ss-command-hero">
+        <div className="ss-command-hero-copy">
+          <span className="ss-command-eyebrow">SIMUSALAMA • SECURITY OPERATIONS</span>
+          <h2>Command Center</h2>
+          <p>{t("Kituo kikuu cha ufuatiliaji wa vifaa, vitisho na shughuli za Iris.")}</p>
+          <div className="ss-command-statusline"><span className={error ? "ss-status-dot danger" : "ss-status-dot"} />{statusText}<span>•</span>{t("Sasisho la mwisho")}: {data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString() : "—"}</div>
+        </div>
+        <div className="ss-command-hero-actions">
+          <div className="ss-command-live"><i /> LIVE MONITOR</div>
+          <button type="button" onClick={() => void refresh()} disabled={loading}>{loading ? t("Inapakia...") : t("Refresh sasa")}</button>
+        </div>
+        <div className="ss-hero-orbit orbit-one" /><div className="ss-hero-orbit orbit-two" />
+      </header>
+
+      {error && <div className="ss-command-error" role="alert">{error}</div>}
+
+      <div className="ss-command-metrics">
+        <article><span className="ss-metric-icon cyan">▣</span><strong>{users.length}</strong><small>{t("Watumiaji")}</small><em>REGISTERED USERS</em></article>
+        <article><span className="ss-metric-icon blue">⌖</span><strong>{rawDevices.length}</strong><small>{t("Vifaa vilivyosajiliwa")}</small><em>DEVICE INVENTORY</em></article>
+        <article><span className="ss-metric-icon violet">◉</span><strong>{activeTracking}</strong><small>{t("Tracking inayoendelea")}</small><em>ACTIVE TRACKING</em></article>
+        <article><span className="ss-metric-icon red">⚠</span><strong>{threats}</strong><small>{t("Tahadhari za usalama")}</small><em>SECURITY SIGNALS</em></article>
+        <article><span className="ss-metric-icon green">⛨</span><strong>{protections.filter((x) => x.status === "active").length}</strong><small>{t("Ulinzi ulio hai")}</small><em>ACTIVE PROTECTION</em></article>
+        <article><span className="ss-metric-icon amber">◷</span><strong>{pending}</strong><small>{t("Maombi yanayosubiri")}</small><em>PENDING REQUESTS</em></article>
       </div>
-      {error && <p role="alert" className="rounded-lg border border-red-800 bg-red-950/50 p-3 text-sm text-red-200">{error}</p>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {[
-          ["Watumiaji", totals.users ?? 0],
-          ["Kesi za simu", totals.cases ?? 0],
-          ["Tahadhari", totals.alerts ?? 0],
-        ].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-zinc-800 bg-zinc-900 p-4"><p className="text-xs text-zinc-400">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>)}
+
+      <div className="ss-command-toolbar">
+        <div><span className="ss-toolbar-kicker">{t("SYSTEM CONTROL")}</span><strong>{t("Ufuatiliaji wa mfumo")}</strong></div>
+        <label className="ss-auto-refresh"><input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> {t("Refresh automatic kila dakika 5")}</label>
+        <span className="ss-data-stamp">{t("Data husasishwa bila polling nzito")}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold disabled:opacity-50">Refresh data</button>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} /> {t("Refresh kila dakika 5")}</label>
-        <span className="text-xs text-zinc-500">Mwisho: {data.updatedAt ? new Date(data.updatedAt).toLocaleString("sw-TZ") : "—"}</span>
+
+      <div className="ss-command-main-grid">
+        <section className="ss-command-panel ss-map-panel" id="ss-live-map">
+          <div className="ss-panel-heading"><div><span>{t("LIVE GEO INTELLIGENCE")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
+          <div className="ss-map-wrap">
+            <MapContainer center={mapCenter} zoom={located.length ? 6 : 5} scrollWheelZoom className="ss-live-map">
+              <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+              {located.map((device) => (
+                <CircleMarker key={device.id} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
+                  pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
+                  eventHandlers={{ click: () => setSelectedId(device.id) }}>
+                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {device.status}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen)}</Popup>
+                </CircleMarker>
+              ))}
+            </MapContainer>
+            <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /></div>
+            {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS coordinates zilizopatikana kwenye data iliyosomwa.")}</div>}
+            <div className="ss-map-legend"><span><i className="cyan-dot" /> GPS</span><span><i className="amber-dot" /> {t("Kifaa kilichochaguliwa")}</span></div>
+          </div>
+          <div className="ss-map-foot"><span>{t("Ramani huonyesha coordinates zilizopo kwenye rekodi; haibuni location.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+        </section>
+
+        <aside className="ss-command-side">
+          <section className="ss-command-panel ss-radar-panel">
+            <div className="ss-panel-heading"><div><span>IRIS • SECURITY SCAN</span><h3>{t("Kichanganuzi cha usalama")}</h3></div><b className="ss-scan-state"><i /> SCANNING</b></div>
+            <div className="ss-radar-stage"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">IRIS</b><em className="radar-blip blip-a" /><em className="radar-blip blip-b" /><em className="radar-blip blip-c" /></div>
+            <div className="ss-radar-caption"><span>{t("Muonekano wa scan")}</span><strong>{t("Matukio halisi")}: {alerts.length + logs.length}</strong></div>
+            <p className="ss-panel-note">{t("Miondoko ya radar ni kiashirio cha muonekano tu; matukio na takwimu hutokana na rekodi halisi zilizopokelewa.")}</p>
+          </section>
+          <section className="ss-command-panel ss-selected-panel">
+            <div className="ss-panel-heading"><div><span>DEVICE INSPECTOR</span><h3>{t("Kifaa kilichochaguliwa")}</h3></div><b className="ss-count-pill">{selected ? "01" : "00"}</b></div>
+            {selected ? <div className="ss-device-detail">
+              <strong>{selected.brand} {selected.model || t("Kifaa")}</strong>
+              <span>{selected.userName} • {selected.email}</span>
+              <div className="ss-detail-grid"><div><small>IMEI</small><b>{selected.imei}</b></div><div><small>{t("Hali")}</small><b>{selected.status}</b></div><div><small>{t("Battery")}</small><b>{selected.battery}{typeof selected.battery === "number" ? "%" : ""}</b></div><div><small>{t("LAST SEEN")}</small><b>{timeLabel(selected.lastSeen)}</b></div></div>
+              <p>{t("Location")}: {selected.location}</p>
+              {selected.latitude !== null && selected.longitude !== null && <a href={`https://www.google.com/maps/search/?api=1&query=${selected.latitude},${selected.longitude}`} target="_blank" rel="noreferrer">{t("Fungua Google Maps")} ↗</a>}
+            </div> : <p className="ss-empty-copy">{t("Chagua kifaa chenye GPS kwenye ramani au orodha ya vifaa.")}</p>}
+          </section>
+        </aside>
       </div>
-      <div><h3 className="mb-2 font-semibold">Iris Agent logs</h3>
-        {logs.length ? <ul className="space-y-2">{logs.map((log, i) => <li key={i} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-xs"><strong>{log.action || "action"}</strong> · {log.outcome || "unknown"}<p className="mt-1 text-zinc-400">{log.reason || "Hakuna maelezo"}</p><p className="mt-1 text-zinc-500">{log.createdAt || log.updatedAt || ""}</p></li>)}</ul> : <p className="text-sm text-zinc-500">{t("Hakuna log zilizorudishwa bado.")}</p>}
+
+      <section className="ss-command-panel ss-inventory-panel" id="ss-device-inventory">
+        <div className="ss-panel-heading"><div><span>CONNECTED ASSETS</span><h3>{t("Vifaa na taarifa za tracking")}</h3></div><b className="ss-count-pill">{filteredDevices.length} {t("vifaa")}</b></div>
+        <div className="ss-inventory-tools">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Tafuta IMEI, mtumiaji, email au modeli")} aria-label={t("Tafuta vifaa")} />
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("Chuja vifaa")}>
+            <option value="all">{t("Vifaa vyote")}</option><option value="tracking">{t("Tracking")}</option><option value="lost">{t("Vilivyoripotiwa kupotea")}</option><option value="found">{t("Vilivyopatikana")}</option><option value="located">{t("Vyenye GPS")}</option>
+          </select>
+        </div>
+        <div className="ss-device-table-wrap"><table className="ss-device-table"><thead><tr><th>{t("Mtumiaji / Kifaa")}</th><th>IMEI</th><th>{t("Hali")}</th><th>{t("Battery")}</th><th>{t("Location")}</th><th>{t("Last seen")}</th><th /></tr></thead>
+          <tbody>{filteredDevices.slice(0, 100).map((device) => <tr key={device.id} className={selected?.id === device.id ? "selected" : ""} onClick={() => setSelectedId(device.id)}>
+            <td><strong>{device.userName}</strong><small>{device.brand} {device.model} • {device.email}</small></td><td>{device.imei}</td><td><span className={`ss-device-state ${device.status.toLowerCase().includes("track") ? "tracking" : device.status.toLowerCase().includes("found") ? "found" : "neutral"}`}>{device.status}</span></td><td>{device.battery}{typeof device.battery === "number" ? "%" : ""}</td><td>{device.location}</td><td>{timeLabel(device.lastSeen)}</td><td><button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(device.id); jumpTo("ss-live-map"); }}>{t("Angalia")} ↗</button></td>
+          </tr>)}</tbody></table>
+          {!filteredDevices.length && <p className="ss-empty-copy">{t("Hakuna kifaa kinacholingana na kichujio au hakuna data iliyopatikana.")}</p>}
+        </div>
+        {rawDevices.length > 100 && <p className="ss-panel-note">{t("Inaonyesha vifaa 100 vya kwanza kati ya")} {rawDevices.length}.</p>}
+      </section>
+
+      <div className="ss-command-bottom-grid">
+        <section className="ss-command-panel">
+          <div className="ss-panel-heading"><div><span>LIVE EVENT STREAM</span><h3>{t("Matukio ya hivi karibuni")}</h3></div><b className="ss-count-pill">{latestEvents.length}</b></div>
+          <div className="ss-event-list">{latestEvents.map((event, index) => <article key={event.id || index}><i className={event.eventKind} /><div><strong>{event.title || event.action || event.eventType || event.type || t("Tukio la mfumo")}</strong><p>{event.message || event.reason || event.outcome || event.userName || "—"}</p><small>{event.eventKind.toUpperCase()} • {timeLabel(event.eventTime)}</small></div></article>)}
+            {!latestEvents.length && <p className="ss-empty-copy">{t("Hakuna matukio yaliyorekodiwa bado.")}</p>}</div>
+        </section>
+        <section className="ss-command-panel">
+          <div className="ss-panel-heading"><div><span>IRIS AGENT • AUTOMATION</span><h3>{t("Shughuli za Iris Agent")}</h3></div><b className="ss-count-pill">{logs.length}</b></div>
+          <div className="ss-agent-feed">{logs.map((log, index) => <article key={log.id || index}><span className={log.outcome === "success" ? "success" : log.outcome === "error" ? "failed" : "held"}>{log.outcome || "LOG"}</span><div><strong>{log.action || t("Hatua ya Agent")}</strong><p>{log.reason || log.message || "—"}</p><small>{timeLabel(log.createdAt || log.updatedAt)}</small></div></article>)}
+            {!logs.length && <p className="ss-empty-copy">{t("Hakuna log zilizorudishwa bado.")}</p>}</div>
+          <p className="ss-panel-note">{t("Command Center inaonyesha ripoti tu; haianzishi kazi za Iris Agent.")}</p>
+        </section>
       </div>
-      {degraded ? <div role="alert" className="rounded-lg border border-amber-800 bg-amber-950/50 p-3 text-xs text-amber-200"><strong>{t("Backend imerudisha data za sehemu tu.")}</strong><p className="mt-1">Makusanyo yaliyoshindwa: {collectionErrors.map((x) => x.name).join(", ")}</p><p className="mt-1">{collectionErrors[0]?.error || "Kagua ruhusa za Firebase Service Account."}</p></div> : null}
-      <p className="text-xs text-zinc-500">{t("Toggle hii inadhibiti refresh ya ukurasa pekee; haiwashi wala kuzima huduma za usalama za backend.")}</p>
+
+      <footer className="ss-command-footer"><span>SIMUSALAMA COMMAND CENTER</span><span>{t("Hali ya data")}: {collectionErrors.length ? t("Sehemu hazijapatikana") : t("Usomaji umekamilika")}</span><span>{t("Sasisho")}: {data.updatedAt ? new Date(data.updatedAt).toLocaleString() : "—"}</span></footer>
+      {collectionErrors.length > 0 && <div className="ss-command-error"><strong>{t("Baadhi ya data haikupatikana")}:</strong> {collectionErrors.map((x) => x.name).join(", ")}<details><summary>{t("Maelezo ya hitilafu")}</summary>{collectionErrors.map((x) => <p key={x.name}>{x.name}: {x.error}</p>)}</details></div>}
     </section>
   );
 }
