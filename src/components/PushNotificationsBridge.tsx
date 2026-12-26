@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { useAuth } from "../context/AuthContext";
 import { getAppCheckToken } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
@@ -44,6 +45,42 @@ export default function PushNotificationsBridge() {
           visibility: 1,
           sound: "default"
         });
+
+        const localPermission = await LocalNotifications.checkPermissions();
+        if (localPermission.display !== "granted") await LocalNotifications.requestPermissions();
+        await LocalNotifications.createChannel({
+          id: "simusalama_requests",
+          name: "Maombi ya SimuSalama",
+          description: "Maombi ya ruhusa na tahadhari muhimu",
+          importance: 5,
+          visibility: 1,
+          sound: "default"
+        });
+
+        listeners.push(await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
+          if (!active) return;
+          try {
+            await LocalNotifications.schedule({
+              notifications: [{
+                id: Math.floor(Date.now() % 2147483647),
+                title: notification.title || "SimuSalama",
+                body: notification.body || "Una taarifa mpya.",
+                channelId: "simusalama_requests",
+                extra: notification.data || {},
+                schedule: { at: new Date(Date.now() + 500) }
+              }]
+            });
+          } catch (error) {
+            console.error("SimuSalama could not display a foreground push:", error);
+          }
+        }));
+
+        listeners.push(await LocalNotifications.addListener("localNotificationActionPerformed", (event) => {
+          const data = event.notification.extra || {};
+          const route = typeof data.route === "string" && data.route.startsWith("/") ? data.route : "/notifications";
+          const requestId = typeof data.requestId === "string" ? data.requestId : "";
+          window.location.assign(requestId ? `${route}?requestId=${encodeURIComponent(requestId)}` : route);
+        }));
 
         listeners.push(await PushNotifications.addListener("registration", async ({ value }) => {
           if (!active || !value) return;
