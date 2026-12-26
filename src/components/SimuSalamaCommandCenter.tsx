@@ -161,7 +161,7 @@ export default function SimuSalamaCommandCenter() {
   const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
   const located = useMemo(() => filteredDevices.filter((d) =>
     d.source === "live" && d.latitude !== null && d.longitude !== null
-    && millis(d.lastSeen) > 0 && Date.now() - millis(d.lastSeen) <= 120000
+    && millis(d.lastSeen) > 0 && Date.now() - millis(d.lastSeen) <= 20 * 60 * 1000
   ), [filteredDevices]);
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const alertDelivery = {
@@ -335,16 +335,16 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS · {liveStreamStatus === "live" ? t("LIVE") : liveStreamStatus === "connecting" ? t("Inaunganisha") : t("Fallback")}</b></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.filter((d) => Date.now() - millis(d.lastSeen) <= 120000).length} LIVE / {located.length} {t("za karibuni")} · {liveStreamStatus === "live" ? t("IMEUNGANISHWA") : liveStreamStatus === "connecting" ? t("INAUNGANISHA") : t("FALLBACK")}</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <MapAutoFit devices={located} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
               {located.map((device) => (
                 <CircleMarker key={device.id} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
-                  pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
+                  pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : (Date.now() - millis(device.lastSeen) <= 120000 ? "#67e8f9" : "#f59e0b"), fillColor: selected?.id === device.id ? "#f59e0b" : (Date.now() - millis(device.lastSeen) <= 120000 ? "#0891b2" : "#b45309"), fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
-                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {device.status}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
+                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {Date.now() - millis(device.lastSeen) <= 120000 ? "LIVE" : t("Eneo la mwisho")}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
                 </CircleMarker>
               ))}
             </MapContainer>
