@@ -54,7 +54,9 @@ service cloud.firestore {
         && request.resource.data.get("userId", "") == resource.data.get("userId", "")
         && request.resource.data.get("ownerId", "") == resource.data.get("ownerId", "")
         && (request.resource.data.get("trackingStatus", "") != "active"
-          || resource.data.get("trackingStatus", "") == "active")
+          || (request.resource.data.get("trackingConsent", "") == "granted"
+            && request.resource.data.get("trackingConsentDeviceId", "") == resource.data.get("trackingDeviceId", "")
+            && request.resource.data.get("trackingDeviceId", "") == resource.data.get("trackingDeviceId", "")))
         && (request.resource.data.get("status", "") != "tracking"
           || resource.data.get("status", "") == "tracking")
       );
