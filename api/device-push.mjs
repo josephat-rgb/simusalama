@@ -80,7 +80,7 @@ export default async function handler(req, res) {
       let phoneId = clean(body.phoneId, 180);
       if (operation === "create-device-request-by-imei") {
         const imei = clean(body.imei, 15);
-        if (!/^\\d{15}$/.test(imei)) return send(res, 400, { ok: false, error: "invalid_imei" });
+        if (!/^\d{15}$/.test(imei)) return send(res, 400, { ok: false, error: "invalid_imei" });
         const matches = await db.collection("phones").where("imei", "==", imei).limit(2).get();
         if (matches.empty) return send(res, 404, { ok: false, error: "phone_not_found" });
         if (matches.size > 1) return send(res, 409, { ok: false, error: "phone_record_ambiguous" });
