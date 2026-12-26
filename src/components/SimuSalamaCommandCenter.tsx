@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, onSnapshot } from "firebase/firestore";
-import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
+import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from "react-leaflet";
+import { isValidImei } from "../lib/imei";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
@@ -23,6 +24,17 @@ const coords = (lat: any, lng: any) => {
     ? { latitude, longitude } : null;
 };
 const timeLabel = (value: any, locale = "en-GB") => value ? new Date(millis(value)).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" }) : "—";
+
+function MapAutoFit({ devices }: { devices: Device[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!devices.length) return;
+    const points = devices.map((device) => [device.latitude!, device.longitude!] as [number, number]);
+    if (points.length === 1) map.setView(points[0], 14, { animate: true });
+    else map.fitBounds(points, { padding: [44, 44], maxZoom: 13, animate: true });
+  }, [map, devices]);
+  return null;
+}
 
 export default function SimuSalamaCommandCenter() {
   const { t, language } = useLanguage();
@@ -99,7 +111,8 @@ export default function SimuSalamaCommandCenter() {
   const rawDevices = useMemo(() => {
     const byKey = new Map<string, Device>();
     const userById = new Map(users.map((u) => [u.id, u]));
-    const liveByUser = new Map(rows("live_locations").map((x) => [x.id, x]));
+    const eligibleLive = rows("live_locations").filter((x) => x.sharing === true && x.consent === true && isValidImei(String(x.imei || "")));
+    const liveByUser = new Map(eligibleLive.map((x) => [x.userId || x.id, x]));
     const add = (record: any, source: string) => {
       const ownerId = String(record.userId || record.ownerId || record.uid || "");
       const owner = userById.get(ownerId) || {};
@@ -127,7 +140,7 @@ export default function SimuSalamaCommandCenter() {
     };
     rows("phones").forEach((x) => add(x, "registered"));
     rows("lostPhones").forEach((x) => add(x, "case"));
-    rows("live_locations").forEach((x) => add({ ...x, userId: x.userId || x.id }, "live"));
+    eligibleLive.forEach((x) => add({ ...x, userId: x.userId || x.id }, "live"));
     return [...byKey.values()].sort((a, b) => millis(b.lastSeen) - millis(a.lastSeen));
   }, [collections, users]);
 
@@ -146,7 +159,10 @@ export default function SimuSalamaCommandCenter() {
   }, [rawDevices, selectedId]);
 
   const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
-  const located = filteredDevices.filter((d) => d.latitude !== null && d.longitude !== null);
+  const located = useMemo(() => filteredDevices.filter((d) =>
+    d.source === "live" && d.latitude !== null && d.longitude !== null
+    && millis(d.lastSeen) > 0 && Date.now() - millis(d.lastSeen) <= 120000
+  ), [filteredDevices]);
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const alertDelivery = {
     pending: alerts.filter((item) => ["pending", "processing"].includes(String(item.emailDeliveryStatus || "").toLowerCase())).length,
@@ -322,6 +338,7 @@ export default function SimuSalamaCommandCenter() {
           <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS · {liveStreamStatus === "live" ? t("LIVE") : liveStreamStatus === "connecting" ? t("Inaunganisha") : t("Fallback")}</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
+              <MapAutoFit devices={located} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
               {located.map((device) => (
                 <CircleMarker key={device.id} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
@@ -332,10 +349,10 @@ export default function SimuSalamaCommandCenter() {
               ))}
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
-            {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS coordinates zilizopatikana kwenye data iliyosomwa.")}</div>}
+            {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS live iliyoidhinishwa na mtumiaji yenye IMEI halali na sasisho la ndani ya dakika 2.")}</div>}
             <div className="ss-map-legend"><span><i className="cyan-dot" /> GPS</span><span><i className="amber-dot" /> {t("Kifaa kilichochaguliwa")}</span></div>
           </div>
-          <div className="ss-map-foot"><span>{liveStreamStatus === "live" ? t("GPS husasishwa moja kwa moja kutoka Firestore live_locations. Kifaa lazima kiwe kimeshiriki eneo na kutoa ruhusa ya GPS.") : t("Mtiririko wa GPS haujapatikana; ramani inaonyesha data ya mwisho iliyosomwa na API. Hakuna location inayobuniwa.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+          <div className="ss-map-foot"><span>{liveStreamStatus === "live" ? t("Ramani huonyesha tu vifaa vyenye IMEI halali, ridhaa ya GPS ON, na coordinates zilizopokelewa ndani ya dakika 2. Vingine havionyeshwi kama live.") : t("Mtiririko wa GPS haujapatikana. Hakuna location inayobuniwa; jaribu tena muunganisho.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
         </section>
 
         <aside className="ss-command-side">
