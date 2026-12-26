@@ -307,8 +307,7 @@ export default function AdminCommandCenter() {
       return;
     }
     const confirmation = window.prompt(
-      t("Ili kuthibitisha kufuta simu hii na location history yake, andika IMEI yote:") + "
-" + imei
+      t("Ili kuthibitisha kufuta simu hii na location history yake, andika IMEI yote:") + "\n" + imei
     );
     if (confirmation === null) return;
     if (confirmation.trim() !== imei) {
