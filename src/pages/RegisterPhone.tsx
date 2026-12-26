@@ -123,7 +123,7 @@ export default function RegisterPhone() {
     try {
       // Prevent duplicate IMEI registration inside the current account before creating a new record.
       const ownedPhones = await getDocs(query(collection(db, "phones"), where("userId", "==", user.uid)));
-      const duplicate = ownedPhones.docs.some((item) => String(item.data().imei || "").replace(/\\D/g, "") === cleanImei);
+      const duplicate = ownedPhones.docs.some((item) => String(item.data().imei || "").replace(/\D/g, "") === cleanImei);
       if (duplicate) {
         setError("IMEI hii tayari imesajiliwa kwenye akaunti yako. Fungua Simu Zangu badala ya kusajili tena.");
         return;
