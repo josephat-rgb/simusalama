@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { collection, getDocs, limit, query, where } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import { auth, db, getAppCheckToken } from "../firebase";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -23,6 +23,9 @@ export default function RequestDeviceAccess() {
   const [busy, setBusy] = useState(true);
   const [searching, setSearching] = useState(false);
   const [message, setMessage] = useState("");
+  const [showExternalRequest, setShowExternalRequest] = useState(false);
+  const [externalImei, setExternalImei] = useState("");
+  const [requestBusy, setRequestBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +71,39 @@ export default function RequestDeviceAccess() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Imeshindikana kusoma location history.");
     } finally { setSearching(false); }
+  };
+
+  const requestPermissionFromAnotherOwner = async () => {
+    setRequestBusy(true); setMessage("");
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error("Ingia kwanza kwenye SimuSalama.");
+      if (!/^\\d{15}$/.test(externalImei)) throw new Error("IMEI lazima iwe na tarakimu 15.");
+      const idToken = await user.getIdToken();
+      let appCheck = "";
+      try { appCheck = await getAppCheckToken() || ""; } catch { /* backend still applies identity and request checks */ }
+      const response = await fetch("/api/device-push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}`, ...(appCheck ? { "X-Firebase-AppCheck": appCheck } : {}) },
+        body: JSON.stringify({ operation: "create-device-request-by-imei", imei: externalImei, requestType: "live-location" })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        const errors: Record<string, string> = {
+          phone_not_found: "Hakuna simu iliyosajiliwa yenye IMEI hiyo.",
+          target_device_not_registered: "Kifaa lengwa hakijasajiliwa kwa usahihi.",
+          target_app_not_registered_for_push: "Simu lengwa haijaunganisha au kuruhusu push notifications.",
+          cannot_request_own_device: "Kwa simu yako mwenyewe, tumia historia ya location hapo juu; huhitaji kutuma ombi."
+        };
+        throw new Error(errors[result.error] || "Imeshindikana kutuma ombi.");
+      }
+      setMessage(result.delivery?.sent
+        ? "Ombi la hiari limetumwa kwenye kifaa cha mmiliki. Location haitaanza hadi mmiliki akubali."
+        : "Ombi limehifadhiwa, lakini push haijafika. Mmiliki atahitaji kufungua app.");
+      setExternalImei("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Hitilafu imetokea.");
+    } finally { setRequestBusy(false); }
   };
 
   return (
@@ -118,6 +154,16 @@ export default function RequestDeviceAccess() {
               {!history.length && <p className="text-sm text-slate-400">Hakuna rekodi za location zilizohifadhiwa.</p>}
             </section>
           </div>
+        )}
+        <button type="button" onClick={() => setShowExternalRequest((value) => !value)} className="mt-5 w-full rounded-xl border border-cyan-700 p-3 font-semibold text-cyan-200">
+          {showExternalRequest ? "Ficha ombi la kifaa cha mtu mwingine" : "Omba ruhusa kwa kifaa cha mtu mwingine (hiari)"}
+        </button>
+        {showExternalRequest && (
+          <form className="mt-3 space-y-3 rounded-2xl border border-slate-700 bg-slate-800 p-4" onSubmit={(event) => { event.preventDefault(); void requestPermissionFromAnotherOwner(); }}>
+            <p className="text-sm text-slate-300">Sehemu hii ni kwa kifaa cha mtu mwingine pekee. Kwa simu yako iliyosajiliwa na kuidhinishwa mapema, tumia historia ya location hapo juu—hakuna ombi jipya linalohitajika.</p>
+            <input inputMode="numeric" maxLength={15} value={externalImei} onChange={(event) => setExternalImei(event.target.value.replace(/\\D/g, "").slice(0, 15))} placeholder="IMEI ya kifaa kingine" className="w-full rounded-xl border border-slate-600 bg-slate-900 p-3 text-white" />
+            <button disabled={requestBusy || externalImei.length !== 15} className="w-full rounded-xl bg-slate-700 p-3 font-bold disabled:opacity-50">{requestBusy ? "Inatuma..." : "Tuma ombi la hiari kwa mmiliki"}</button>
+          </form>
         )}
         <button onClick={() => { window.location.href = "/dashboard"; }} className="mt-6 w-full rounded-xl border border-slate-600 p-3 font-semibold">Rudi Dashboard</button>
       </section>
