@@ -129,11 +129,53 @@ export default function SimuSalamaCommandCenter() {
   const notifications = rows("notifications").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const logs = rows("irisAgentLogs").slice().sort((a, b) => millis(b.createdAt || b.updatedAt) - millis(a.createdAt || a.updatedAt)).slice(0, 12);
   const protections = rows("protectedAccounts");
-  const pending = rows("protectionRequests").filter((x) => x.status === "pending").length;
+  const protectionRequests = rows("protectionRequests");
+  const protectedEmailRows = [
+    ...protections.map((record) => ({
+      email: record.protectedEmail || record.emailKulindwa || record.email || record.emailAddress || "",
+      status: record.status || "active",
+      owner: record.userName || record.userEmail || record.userId || "—",
+    })),
+    ...protectionRequests.filter((record) => record.status === "approved").flatMap((record) => {
+      const emails = Array.isArray(record.emailsToProtect) ? record.emailsToProtect
+        : String(record.emailKulindwa || record.email || "").split(/[;,\\n]/);
+      return emails.map((email: string) => ({
+        email: String(email || "").trim(),
+        status: record.status,
+        owner: record.userName || record.userEmail || record.userId || "—",
+      }));
+    }),
+  ].filter((record) => record.email && record.email.includes("@"));
+  const uniqueProtectedEmails = [...new Map(protectedEmailRows.map((record) => [record.email.toLowerCase(), record])).values()];
+  const activeProtectedEmails = uniqueProtectedEmails.filter((record) => record.status === "active" || record.status === "approved");
+  const pending = protectionRequests.filter((x) => x.status === "pending").length;
   const activeTracking = rawDevices.filter((x) => ["tracking", "active"].includes(x.status.toLowerCase())).length;
   const threats = alerts.filter((x) => x.source === "system" || x.type === "security" || x.type === "auto_protection").length;
   const mapCenter: [number, number] = located.length
     ? [located[0].latitude!, located[0].longitude!] : [-6.369, 34.888];
+  const activityTrend = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - (6 - index));
+    const nextDay = new Date(day);
+    nextDay.setDate(nextDay.getDate() + 1);
+    const inDay = (value: any) => millis(value) >= day.getTime() && millis(value) < nextDay.getTime();
+    return {
+      label: day.toLocaleDateString(undefined, { weekday: "short" }),
+      alerts: alerts.filter((item) => inDay(item.createdAt)).length,
+      notifications: notifications.filter((item) => inDay(item.createdAt)).length,
+      iris: logs.filter((item) => inDay(item.createdAt || item.updatedAt)).length,
+    };
+  });
+  const activityMax = Math.max(1, ...activityTrend.map((day) => day.alerts + day.notifications + day.iris));
+  const alertTypes = [
+    { label: t("Mfumo"), count: alerts.filter((item) => item.source === "system").length, tone: "system" },
+    { label: t("Usalama"), count: alerts.filter((item) => item.type === "security" || item.dangerType).length, tone: "security" },
+    { label: t("Nyingine"), count: alerts.filter((item) => item.source !== "system" && item.type !== "security" && !item.dangerType).length, tone: "other" },
+  ];
+  const alertTypeTotal = Math.max(1, alertTypes.reduce((sum, item) => sum + item.count, 0));
+  const latestSystemAlert = alerts.find((item) => item.source === "system");
+  const latestProtectedEmail = uniqueProtectedEmails[0];
   const latestEvents = [
     ...alerts.slice(0, 8).map((x) => ({ ...x, eventTime: x.createdAt, eventKind: "alert" })),
     ...logs.slice(0, 8).map((x) => ({ ...x, eventTime: x.createdAt || x.updatedAt, eventKind: "agent" })),
@@ -186,6 +228,56 @@ export default function SimuSalamaCommandCenter() {
           <article className="ss-deck-card"><span className="ss-deck-icon">◎</span><div><small>05 / ALERT ROUTING</small><strong>{t("Njia za tahadhari")}</strong><em>{t("Muonekano wa notifications")}</em></div><i className="ss-deck-pulse" /></article>
           <article className="ss-deck-card"><span className="ss-deck-icon">⛨</span><div><small>06 / SYSTEM HEALTH</small><strong>{t("Afya ya mfumo")}</strong><em>{t("Muonekano wa huduma")}</em></div><i className="ss-deck-pulse" /></article>
         </div>
+      </section>
+
+      <section className="ss-command-analytics" aria-label="Command Center analytics">
+        <article className="ss-command-panel ss-activity-chart">
+          <div className="ss-panel-heading"><div><span>OPERATIONAL ANALYTICS</span><h3>{t("Mwenendo wa shughuli")}</h3></div><b className="ss-count-pill">7 {t("siku")}</b></div>
+          <div className="ss-chart-legend"><span><i className="chart-alert" />{t("Alerts")}</span><span><i className="chart-notice" />{t("Notifications")}</span><span><i className="chart-iris" />Iris</span></div>
+          <div className="ss-activity-bars">
+            {activityTrend.map((day) => <div className="ss-activity-day" key={day.label}>
+              <div className="ss-bar-stack" title={`Alerts: ${day.alerts}, Notifications: ${day.notifications}, Iris: ${day.iris}`}>
+                <i className="bar-alert" style={{ height: `${day.alerts / activityMax * 100}%` }} />
+                <i className="bar-notice" style={{ height: `${day.notifications / activityMax * 100}%` }} />
+                <i className="bar-iris" style={{ height: `${day.iris / activityMax * 100}%` }} />
+              </div><small>{day.label}</small>
+            </div>)}
+          </div>
+          <p className="ss-panel-note">{t("Chati inahesabu rekodi zilizopokelewa katika siku saba zilizopita; siku zisizo na rekodi huonekana sifuri.")}</p>
+        </article>
+        <article className="ss-command-panel ss-threat-chart">
+          <div className="ss-panel-heading"><div><span>THREAT DISTRIBUTION</span><h3>{t("Mgawanyo wa alerts")}</h3></div><b className="ss-count-pill">{alerts.length}</b></div>
+          <div className="ss-threat-chart-body">
+            <div className="ss-donut-chart" style={{ background: `conic-gradient(#fb7185 0 ${alertTypes[0].count / alertTypeTotal * 100}%, #f59e0b ${alertTypes[0].count / alertTypeTotal * 100}% ${(alertTypes[0].count + alertTypes[1].count) / alertTypeTotal * 100}%, #38bdf8 ${(alertTypes[0].count + alertTypes[1].count) / alertTypeTotal * 100}% 100%)` }}><strong>{alerts.length}</strong><small>{t("Alerts")}</small></div>
+            <div className="ss-threat-legend">{alertTypes.map((item) => <div key={item.tone}><i className={`threat-${item.tone}`} /><span>{item.label}</span><b>{item.count}</b></div>)}</div>
+          </div>
+          <p className="ss-panel-note">{t("Mgawanyo huu ni wa rekodi za alerts zilizopakiwa, si utabiri wa vitisho.")}</p>
+        </article>
+      </section>
+
+      <section className="ss-command-security-grid" aria-label="Protected email and alert production monitors">
+        <article className="ss-command-panel ss-protected-radar">
+          <div className="ss-panel-heading"><div><span>PROTECTED EMAIL NETWORK</span><h3>{t("Ufuatiliaji wa Protected Emails")}</h3></div><b className="ss-count-pill">{activeProtectedEmails.length} ACTIVE</b></div>
+          <div className="ss-security-monitor">
+            <div className="ss-radar-stage ss-radar-email"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">EMAIL</b>
+              {activeProtectedEmails.slice(0, 8).map((record, index) => <em key={record.email} className="ss-network-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${30 + (index % 3) * 8}%` } as React.CSSProperties} />)}
+            </div>
+            <div className="ss-security-readout"><strong>{uniqueProtectedEmails.length}</strong><span>{t("Emails zilizotambuliwa")}</span><strong>{activeProtectedEmails.length}</strong><span>{t("Zilizo active")}</span><small>{latestProtectedEmail ? `${t("Rekodi ya karibuni")}: ${latestProtectedEmail.email}` : t("Hakuna protected email iliyopatikana kwenye data iliyosomwa.")}</small></div>
+          </div>
+          <div className="ss-email-list">{uniqueProtectedEmails.slice(0, 4).map((record) => <div key={record.email}><span>{record.email}</span><b>{record.status}</b></div>)}</div>
+          <p className="ss-panel-note">{t("Radar inaonyesha idadi ya protected email zilizorudishwa na backend. Haiskani inbox wala kuthibitisha kuingia bila data ya tukio.")}</p>
+        </article>
+        <article className="ss-command-panel ss-alert-radar">
+          <div className="ss-panel-heading"><div><span>ALERTS PRODUCTION • LIVE SIGNALS</span><h3>{t("Kituo cha uzalishaji wa tahadhari")}</h3></div><b className="ss-scan-state"><i /> {t("MONITOR")}</b></div>
+          <div className="ss-security-monitor">
+            <div className="ss-radar-stage ss-radar-alert"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">ALERT</b>
+              {alerts.slice(0, 8).map((item, index) => <em key={item.id || index} className="ss-alert-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${28 + (index % 3) * 9}%` } as React.CSSProperties} />)}
+            </div>
+            <div className="ss-security-readout"><strong>{alerts.length}</strong><span>{t("Alerts zilizorekodiwa")}</span><strong>{notifications.length}</strong><span>{t("Notifications")}</span><small>{latestSystemAlert ? `${t("Tukio la mwisho")}: ${latestSystemAlert.title || latestSystemAlert.type || t("Alert ya mfumo")}` : t("Hakuna system alert iliyopatikana kwenye data iliyosomwa.")}</small></div>
+          </div>
+          <div className="ss-alert-production-status"><span><i />{t("System generated")}</span><span>{t("Admin anaangalia tu • hakuna alert inayotumwa na paneli hii")}</span></div>
+          <p className="ss-panel-note">{t("Rada inawakilisha rekodi zilizopokelewa; kutuma alert kunabaki jukumu la mfumo wa alerts uliopo.")}</p>
+        </article>
       </section>
 
       <div className="ss-command-main-grid">
