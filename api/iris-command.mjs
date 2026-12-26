@@ -141,7 +141,8 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     await batch.commit();
   }
 
-  await createDocument(projectId, "irisAgentLogs", {
+  try {
+    await createDocument(projectId, "irisAgentLogs", {
     action: "delete_registered_phone",
     reason: `Admin ameondoa simu iliyosajiliwa (IMEI ya mwisho: ${imei ? imei.slice(-4) : "—"}); rekodi ${refs.length} zimeondolewa.`,
     outcome: "success",
@@ -153,7 +154,12 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     deletedLostReports: lostRefs.size,
     deletedLocationPoints: history.size,
     createdAt: new Date().toISOString(),
-  });
+    });
+  } catch (auditError) {
+    // The destructive action has already succeeded; never report it as failed
+    // just because the audit collection is temporarily unavailable.
+    console.error("Phone deletion audit log could not be written:", auditError);
+  }
   return {
     action: "delete_registered_phone",
     phoneDocId,
