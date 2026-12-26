@@ -176,6 +176,18 @@ export default function SimuSalamaCommandCenter() {
         <span className="ss-data-stamp">{t("Data husasishwa bila polling nzito")}</span>
       </div>
 
+      <section className="ss-command-deck" aria-label="Command modules visual preview">
+        <div className="ss-deck-heading"><div><span>TACTICAL CONTROL DECK</span><h3>{t("Vituo vya udhibiti")}</h3></div><b>VISUAL PREVIEW</b></div>
+        <div className="ss-deck-grid">
+          <article className="ss-deck-card active"><span className="ss-deck-icon">⌖</span><div><small>01 / GEO INTELLIGENCE</small><strong>{t("Live tracking")}</strong><em>{t("Ramani na maeneo")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">◉</span><div><small>02 / IRIS AI SCAN</small><strong>{t("Uchanganuzi wa Iris")}</strong><em>{t("Radar na uchunguzi")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">▦</span><div><small>03 / DEVICE NETWORK</small><strong>{t("Mtandao wa vifaa")}</strong><em>{t("Muonekano wa vifaa")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">⌁</span><div><small>04 / THREAT MATRIX</small><strong>{t("Ufuatiliaji wa vitisho")}</strong><em>{t("Paneli ya usalama")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">◎</span><div><small>05 / ALERT ROUTING</small><strong>{t("Njia za tahadhari")}</strong><em>{t("Muonekano wa notifications")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">⛨</span><div><small>06 / SYSTEM HEALTH</small><strong>{t("Afya ya mfumo")}</strong><em>{t("Muonekano wa huduma")}</em></div><i className="ss-deck-pulse" /></article>
+        </div>
+      </section>
+
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
           <div className="ss-panel-heading"><div><span>{t("LIVE GEO INTELLIGENCE")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
