@@ -120,7 +120,13 @@ export default function Login() {
       if (userCred.user.email === ADMIN_EMAIL) {
         window.location.href = "/admin";
       } else {
-        window.location.href = "/dashboard";
+        const pendingPushRoute = sessionStorage.getItem("SIMUSALAMA_PENDING_PUSH_ROUTE");
+        if (pendingPushRoute?.startsWith("/device-access?requestId=")) {
+          sessionStorage.removeItem("SIMUSALAMA_PENDING_PUSH_ROUTE");
+          window.location.href = pendingPushRoute;
+        } else {
+          window.location.href = "/dashboard";
+        }
       }
     } catch (err: any) {
       if (["auth/invalid-credential", "auth/invalid-login-credentials", "auth/wrong-password", "auth/user-not-found"].includes(err?.code)) {
