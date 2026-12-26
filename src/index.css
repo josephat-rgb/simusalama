@@ -848,3 +848,24 @@ button, a, [role="button"] {
 @media(max-width:1050px){.ss-command-analytics,.ss-command-security-grid{grid-template-columns:1fr}.ss-security-monitor{grid-template-columns:minmax(150px,.8fr) 1fr}}
 @media(max-width:640px){.ss-security-monitor{grid-template-columns:1fr}.ss-radar-email,.ss-radar-alert{width:min(100%,205px)}.ss-threat-chart-body{gap:16px}.ss-activity-bars{gap:6px;height:125px}.ss-command-analytics .ss-command-panel,.ss-command-security-grid .ss-command-panel{padding:13px}}
 @media(prefers-reduced-motion:reduce){.ss-bar-stack i{transition:none}}
+
+/* Command Center live map radar: visible over the existing OSM map without intercepting map controls. */
+.ss-command .ss-live-map .leaflet-tile-pane{filter:saturate(1.18) brightness(.76) hue-rotate(195deg) contrast(1.1)}
+.ss-command .ss-map-scan{position:absolute;pointer-events:none;left:50%;top:50%;width:min(76%,420px);height:auto;aspect-ratio:1;transform:translate(-50%,-50%);border:1px solid rgba(103,232,249,.58);border-radius:50%;box-shadow:0 0 0 22px rgba(34,211,238,.075),0 0 0 48px rgba(34,211,238,.055),0 0 0 76px rgba(34,211,238,.035),inset 0 0 35px rgba(34,211,238,.08);z-index:420}
+.ss-command .ss-map-scan:before,.ss-command .ss-map-scan:after{content:"";position:absolute;inset:12%;border:1px solid rgba(103,232,249,.35);border-radius:50%;box-shadow:0 0 18px rgba(34,211,238,.13)}
+.ss-command .ss-map-scan:after{inset:25%;border-style:dashed;border-color:rgba(103,232,249,.28);box-shadow:none}
+.ss-command .ss-map-scan span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 70%,rgba(34,211,238,.02) 76%,rgba(34,211,238,.42) 100%);animation:ss-radar-rotate 5.5s linear infinite}
+.ss-command .ss-map-scan i{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);border-radius:50%;background:#a5f3fc;border:2px solid #ecfeff;box-shadow:0 0 0 8px rgba(34,211,238,.18),0 0 24px 8px #22d3ee}
+.ss-command .ss-map-scan b{position:absolute;inset:0;border:0;border-radius:50%;background:linear-gradient(90deg,transparent calc(50% - .5px),rgba(103,232,249,.28) 50%,transparent calc(50% + .5px)),linear-gradient(transparent calc(50% - .5px),rgba(103,232,249,.28) 50%,transparent calc(50% + .5px))}
+.ss-command .ss-map-scan em{position:absolute;top:8%;left:50%;transform:translateX(-50%);padding:5px 9px;border:1px solid rgba(103,232,249,.45);border-radius:20px;background:rgba(4,18,38,.88);color:#cffafe;font-size:8px;font-style:normal;font-weight:900;letter-spacing:.16em;white-space:nowrap;text-shadow:0 0 10px rgba(34,211,238,.7);box-shadow:0 0 18px rgba(34,211,238,.18)}
+.ss-command .ss-map-legend{z-index:460}
+.ss-command .ss-alert-queue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:13px}
+.ss-command .ss-alert-queue>div{display:grid;gap:3px;padding:9px 10px;border:1px solid rgba(103,232,249,.15);border-radius:9px;background:rgba(3,14,32,.58)}
+.ss-command .ss-alert-queue strong{color:#f1f7ff;font-size:20px;line-height:1.1}
+.ss-command .ss-alert-queue span{color:#9db2cf;font-size:8px}
+.ss-command .ss-sensitivity-policy{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 9px;margin-top:10px;padding:10px;border:1px solid rgba(103,232,249,.13);border-radius:9px;background:rgba(3,14,32,.38)}
+.ss-command .ss-sensitivity-policy>span{grid-column:1/-1;color:#67e8f9;font-size:8px;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+.ss-command .ss-sensitivity-policy>b{color:#e0f2fe;font-size:12px}
+.ss-command .ss-sensitivity-policy>small{color:#849ab9;font-size:8px;line-height:1.35}
+@media(max-width:640px){.ss-command .ss-map-scan{width:min(76%,390px)}.ss-command .ss-map-scan em{font-size:7px}.ss-command .ss-alert-queue strong{font-size:18px}.ss-command .ss-sensitivity-policy{gap:5px}}
+@media(prefers-reduced-motion:reduce){.ss-command .ss-map-scan span{animation:none;opacity:.55}}
