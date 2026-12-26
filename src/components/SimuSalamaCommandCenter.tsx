@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { auth } from "../firebase";
+import { auth, db } from "../firebase";
+import { collection, onSnapshot } from "firebase/firestore";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
@@ -29,6 +30,8 @@ export default function SimuSalamaCommandCenter() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [liveLocations, setLiveLocations] = useState<any[] | null>(null);
+  const [liveStreamStatus, setLiveStreamStatus] = useState<"connecting" | "live" | "error">("connecting");
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -61,6 +64,25 @@ export default function SimuSalamaCommandCenter() {
     }
   }, [t]);
 
+  // Firestore realtime stream: GPS markers update as soon as live_locations changes.
+  // The existing API snapshot remains the fallback if the listener is unavailable.
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onSnapshot(collection(db, "live_locations"), (snapshot) => {
+      if (!active) return;
+      setLiveLocations(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      setLiveStreamStatus("live");
+    }, (streamError) => {
+      console.error("Command Center live location stream failed:", streamError);
+      if (!active) return;
+      setLiveStreamStatus("error");
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   useEffect(() => {
     void refresh();
     if (!autoRefresh) return;
@@ -70,7 +92,7 @@ export default function SimuSalamaCommandCenter() {
     return () => window.clearInterval(timer);
   }, [refresh, autoRefresh]);
 
-  const collections = data.collections || {};
+  const collections = useMemo(() => ({ ...(data.collections || {}), ...(liveLocations ? { live_locations: liveLocations } : {}) }), [data.collections, liveLocations]);
   const collectionErrors = data.collectionErrors || [];
   const rows = (name: string): any[] => Array.isArray(collections[name]) ? collections[name]! : [];
   const users = rows("users");
@@ -297,7 +319,7 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS · {liveStreamStatus === "live" ? t("LIVE") : liveStreamStatus === "connecting" ? t("Inaunganisha") : t("Fallback")}</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
@@ -313,7 +335,7 @@ export default function SimuSalamaCommandCenter() {
             {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS coordinates zilizopatikana kwenye data iliyosomwa.")}</div>}
             <div className="ss-map-legend"><span><i className="cyan-dot" /> GPS</span><span><i className="amber-dot" /> {t("Kifaa kilichochaguliwa")}</span></div>
           </div>
-          <div className="ss-map-foot"><span>{t("Ramani huonyesha coordinates zilizopo kwenye rekodi; haibuni location.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+          <div className="ss-map-foot"><span>{liveStreamStatus === "live" ? t("GPS husasishwa moja kwa moja kutoka Firestore live_locations. Kifaa lazima kiwe kimeshiriki eneo na kutoa ruhusa ya GPS.") : t("Mtiririko wa GPS haujapatikana; ramani inaonyesha data ya mwisho iliyosomwa na API. Hakuna location inayobuniwa.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
         </section>
 
         <aside className="ss-command-side">
