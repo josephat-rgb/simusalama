@@ -21,10 +21,10 @@ const coords = (lat: any, lng: any) => {
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
     ? { latitude, longitude } : null;
 };
-const timeLabel = (value: any) => value ? new Date(millis(value)).toLocaleString() : "—";
+const timeLabel = (value: any, locale = "en-GB") => value ? new Date(millis(value)).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" }) : "—";
 
 export default function SimuSalamaCommandCenter() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [data, setData] = useState<Snapshot>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -126,6 +126,11 @@ export default function SimuSalamaCommandCenter() {
   const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
   const located = filteredDevices.filter((d) => d.latitude !== null && d.longitude !== null);
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+  const alertDelivery = {
+    pending: alerts.filter((item) => ["pending", "processing"].includes(String(item.emailDeliveryStatus || "").toLowerCase())).length,
+    sent: alerts.filter((item) => String(item.emailDeliveryStatus || "").toLowerCase() === "sent").length,
+    failed: alerts.filter((item) => ["failed", "failed_final"].includes(String(item.emailDeliveryStatus || "").toLowerCase())).length,
+  };
   const notifications = rows("notifications").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const logs = rows("irisAgentLogs").slice().sort((a, b) => millis(b.createdAt || b.updatedAt) - millis(a.createdAt || a.updatedAt)).slice(0, 12);
   const protections = rows("protectedAccounts");
@@ -161,7 +166,7 @@ export default function SimuSalamaCommandCenter() {
     nextDay.setDate(nextDay.getDate() + 1);
     const inDay = (value: any) => millis(value) >= day.getTime() && millis(value) < nextDay.getTime();
     return {
-      label: day.toLocaleDateString(undefined, { weekday: "short" }),
+      label: day.toLocaleDateString(language === "English" ? "en-GB" : "sw-TZ", { weekday: "short" }),
       alerts: alerts.filter((item) => inDay(item.createdAt)).length,
       notifications: notifications.filter((item) => inDay(item.createdAt)).length,
       iris: logs.filter((item) => inDay(item.createdAt || item.updatedAt)).length,
@@ -174,6 +179,7 @@ export default function SimuSalamaCommandCenter() {
     { label: t("Nyingine"), count: alerts.filter((item) => item.source !== "system" && item.type !== "security" && !item.dangerType).length, tone: "other" },
   ];
   const alertTypeTotal = Math.max(1, alertTypes.reduce((sum, item) => sum + item.count, 0));
+  const dateLocale = language === "English" ? "en-GB" : "sw-TZ";
   const latestSystemAlert = alerts.find((item) => item.source === "system");
   const latestProtectedEmail = uniqueProtectedEmails[0];
   const latestEvents = [
@@ -189,13 +195,13 @@ export default function SimuSalamaCommandCenter() {
     <section className="ss-command" aria-label="SimuSalama Command Center">
       <header className="ss-command-hero">
         <div className="ss-command-hero-copy">
-          <span className="ss-command-eyebrow">SIMUSALAMA • SECURITY OPERATIONS</span>
+          <span className="ss-command-eyebrow">{t("OPERESHENI ZA USALAMA SIMUSALAMA")}</span>
           <h2>Command Center</h2>
           <p>{t("Kituo kikuu cha ufuatiliaji wa vifaa, vitisho na shughuli za Iris.")}</p>
-          <div className="ss-command-statusline"><span className={error ? "ss-status-dot danger" : "ss-status-dot"} />{statusText}<span>•</span>{t("Sasisho la mwisho")}: {data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString() : "—"}</div>
+          <div className="ss-command-statusline"><span className={error ? "ss-status-dot danger" : "ss-status-dot"} />{statusText}<span>•</span>{t("Sasisho la mwisho")}: {data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString(dateLocale, { timeZone: "Africa/Dar_es_Salaam" }) : "—"}</div>
         </div>
         <div className="ss-command-hero-actions">
-          <div className="ss-command-live"><i /> LIVE MONITOR</div>
+          <div className="ss-command-live"><i /> {t("UFUATILIAJI WA MOJA KWA MOJA")}</div>
           <button type="button" onClick={() => void refresh()} disabled={loading}>{loading ? t("Inapakia...") : t("Refresh sasa")}</button>
         </div>
         <div className="ss-hero-orbit orbit-one" /><div className="ss-hero-orbit orbit-two" />
@@ -204,12 +210,12 @@ export default function SimuSalamaCommandCenter() {
       {error && <div className="ss-command-error" role="alert">{error}</div>}
 
       <div className="ss-command-metrics">
-        <article><span className="ss-metric-icon cyan">▣</span><strong>{users.length}</strong><small>{t("Watumiaji")}</small><em>REGISTERED USERS</em></article>
-        <article><span className="ss-metric-icon blue">⌖</span><strong>{rawDevices.length}</strong><small>{t("Vifaa vilivyosajiliwa")}</small><em>DEVICE INVENTORY</em></article>
-        <article><span className="ss-metric-icon violet">◉</span><strong>{activeTracking}</strong><small>{t("Tracking inayoendelea")}</small><em>ACTIVE TRACKING</em></article>
-        <article><span className="ss-metric-icon red">⚠</span><strong>{threats}</strong><small>{t("Tahadhari za usalama")}</small><em>SECURITY SIGNALS</em></article>
-        <article><span className="ss-metric-icon green">⛨</span><strong>{protections.filter((x) => x.status === "active").length}</strong><small>{t("Ulinzi ulio hai")}</small><em>ACTIVE PROTECTION</em></article>
-        <article><span className="ss-metric-icon amber">◷</span><strong>{pending}</strong><small>{t("Maombi yanayosubiri")}</small><em>PENDING REQUESTS</em></article>
+        <article><span className="ss-metric-icon cyan">▣</span><strong>{users.length}</strong><small>{t("Watumiaji")}</small><em>{t("WATUMIAJI WALIOSAJILIWA")}</em></article>
+        <article><span className="ss-metric-icon blue">⌖</span><strong>{rawDevices.length}</strong><small>{t("Vifaa vilivyosajiliwa")}</small><em>{t("ORODHA YA VIFAA")}</em></article>
+        <article><span className="ss-metric-icon violet">◉</span><strong>{activeTracking}</strong><small>{t("Tracking inayoendelea")}</small><em>{t("UFUATILIAJI UNAOFANYIKA")}</em></article>
+        <article><span className="ss-metric-icon red">⚠</span><strong>{threats}</strong><small>{t("Tahadhari za usalama")}</small><em>{t("ISHARA ZA USALAMA")}</em></article>
+        <article><span className="ss-metric-icon green">⛨</span><strong>{protections.filter((x) => x.status === "active").length}</strong><small>{t("Ulinzi ulio hai")}</small><em>{t("ULINZI ULIO HAI")}</em></article>
+        <article><span className="ss-metric-icon amber">◷</span><strong>{pending}</strong><small>{t("Maombi yanayosubiri")}</small><em>{t("MAOMBI YANAYOSUBIRI")}</em></article>
       </div>
 
       <div className="ss-command-toolbar">
@@ -219,21 +225,21 @@ export default function SimuSalamaCommandCenter() {
       </div>
 
       <section className="ss-command-deck" aria-label="Command modules visual preview">
-        <div className="ss-deck-heading"><div><span>TACTICAL CONTROL DECK</span><h3>{t("Vituo vya udhibiti")}</h3></div><b>VISUAL PREVIEW</b></div>
+        <div className="ss-deck-heading"><div><span>{t("KITUO CHA UDHIBITI WA KIMKAKATI")}</span><h3>{t("Vituo vya udhibiti")}</h3></div><b>{t("MUONEKANO WA AWALI")}</b></div>
         <div className="ss-deck-grid">
-          <article className="ss-deck-card active"><span className="ss-deck-icon">⌖</span><div><small>01 / GEO INTELLIGENCE</small><strong>{t("Live tracking")}</strong><em>{t("Ramani na maeneo")}</em></div><i className="ss-deck-pulse" /></article>
-          <article className="ss-deck-card"><span className="ss-deck-icon">◉</span><div><small>02 / IRIS AI SCAN</small><strong>{t("Uchanganuzi wa Iris")}</strong><em>{t("Radar na uchunguzi")}</em></div><i className="ss-deck-pulse" /></article>
-          <article className="ss-deck-card"><span className="ss-deck-icon">▦</span><div><small>03 / DEVICE NETWORK</small><strong>{t("Mtandao wa vifaa")}</strong><em>{t("Muonekano wa vifaa")}</em></div><i className="ss-deck-pulse" /></article>
-          <article className="ss-deck-card"><span className="ss-deck-icon">⌁</span><div><small>04 / THREAT MATRIX</small><strong>{t("Ufuatiliaji wa vitisho")}</strong><em>{t("Paneli ya usalama")}</em></div><i className="ss-deck-pulse" /></article>
-          <article className="ss-deck-card"><span className="ss-deck-icon">◎</span><div><small>05 / ALERT ROUTING</small><strong>{t("Njia za tahadhari")}</strong><em>{t("Muonekano wa notifications")}</em></div><i className="ss-deck-pulse" /></article>
-          <article className="ss-deck-card"><span className="ss-deck-icon">⛨</span><div><small>06 / SYSTEM HEALTH</small><strong>{t("Afya ya mfumo")}</strong><em>{t("Muonekano wa huduma")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card active"><span className="ss-deck-icon">⌖</span><div><small>01 / {t("UJASUSI WA MAENEO")}</small><strong>{t("Ufuatiliaji wa moja kwa moja")}</strong><em>{t("Ramani na maeneo")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">◉</span><div><small>02 / {t("UCHANGANUZI WA IRIS AI")}</small><strong>{t("Uchanganuzi wa Iris")}</strong><em>{t("Rada na uchunguzi")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">▦</span><div><small>03 / {t("MTANDAO WA VIFAA")}</small><strong>{t("Mtandao wa vifaa")}</strong><em>{t("Mwonekano wa vifaa")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">⌁</span><div><small>04 / {t("UCHAMBUZI WA VITISHO")}</small><strong>{t("Ufuatiliaji wa vitisho")}</strong><em>{t("Paneli ya usalama")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">◎</span><div><small>05 / {t("UPELEKAJI WA TAHADHARI")}</small><strong>{t("Njia za tahadhari")}</strong><em>{t("Mwonekano wa arifa")}</em></div><i className="ss-deck-pulse" /></article>
+          <article className="ss-deck-card"><span className="ss-deck-icon">⛨</span><div><small>06 / {t("AFYA YA MFUMO")}</small><strong>{t("Afya ya mfumo")}</strong><em>{t("Muonekano wa huduma")}</em></div><i className="ss-deck-pulse" /></article>
         </div>
       </section>
 
       <section className="ss-command-analytics" aria-label="Command Center analytics">
         <article className="ss-command-panel ss-activity-chart">
-          <div className="ss-panel-heading"><div><span>OPERATIONAL ANALYTICS</span><h3>{t("Mwenendo wa shughuli")}</h3></div><b className="ss-count-pill">7 {t("siku")}</b></div>
-          <div className="ss-chart-legend"><span><i className="chart-alert" />{t("Alerts")}</span><span><i className="chart-notice" />{t("Notifications")}</span><span><i className="chart-iris" />Iris</span></div>
+          <div className="ss-panel-heading"><div><span>{t("UCHAMBUZI WA UENDESHAJI")}</span><h3>{t("Mwenendo wa shughuli")}</h3></div><b className="ss-count-pill">7 {t("siku")}</b></div>
+          <div className="ss-chart-legend"><span><i className="chart-alert" />{t("Alerts")}</span><span><i className="chart-notice" />{t("Arifa")}</span><span><i className="chart-iris" />Iris</span></div>
           <div className="ss-activity-bars">
             {activityTrend.map((day) => <div className="ss-activity-day" key={day.label}>
               <div className="ss-bar-stack" title={`Alerts: ${day.alerts}, Notifications: ${day.notifications}, Iris: ${day.iris}`}>
@@ -246,7 +252,7 @@ export default function SimuSalamaCommandCenter() {
           <p className="ss-panel-note">{t("Chati inahesabu rekodi zilizopokelewa katika siku saba zilizopita; siku zisizo na rekodi huonekana sifuri.")}</p>
         </article>
         <article className="ss-command-panel ss-threat-chart">
-          <div className="ss-panel-heading"><div><span>THREAT DISTRIBUTION</span><h3>{t("Mgawanyo wa alerts")}</h3></div><b className="ss-count-pill">{alerts.length}</b></div>
+          <div className="ss-panel-heading"><div><span>{t("MGAWANYO WA VITISHO")}</span><h3>{t("Mgawanyo wa alerts")}</h3></div><b className="ss-count-pill">{alerts.length}</b></div>
           <div className="ss-threat-chart-body">
             <div className="ss-donut-chart" style={{ background: `conic-gradient(#fb7185 0 ${alertTypes[0].count / alertTypeTotal * 100}%, #f59e0b ${alertTypes[0].count / alertTypeTotal * 100}% ${(alertTypes[0].count + alertTypes[1].count) / alertTypeTotal * 100}%, #38bdf8 ${(alertTypes[0].count + alertTypes[1].count) / alertTypeTotal * 100}% 100%)` }}><strong>{alerts.length}</strong><small>{t("Alerts")}</small></div>
             <div className="ss-threat-legend">{alertTypes.map((item) => <div key={item.tone}><i className={`threat-${item.tone}`} /><span>{item.label}</span><b>{item.count}</b></div>)}</div>
@@ -257,7 +263,7 @@ export default function SimuSalamaCommandCenter() {
 
       <section className="ss-command-security-grid" aria-label="Protected email and alert production monitors">
         <article className="ss-command-panel ss-protected-radar">
-          <div className="ss-panel-heading"><div><span>PROTECTED EMAIL NETWORK</span><h3>{t("Ufuatiliaji wa Protected Emails")}</h3></div><b className="ss-count-pill">{activeProtectedEmails.length} ACTIVE</b></div>
+          <div className="ss-panel-heading"><div><span>{t("MTANDAO WA EMAIL ZILIZOLINDWA")}</span><h3>{t("Ufuatiliaji wa Protected Emails")}</h3></div><b className="ss-count-pill">{activeProtectedEmails.length} {t("ZILIZO HAI")}</b></div>
           <div className="ss-security-monitor">
             <div className="ss-radar-stage ss-radar-email"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">EMAIL</b>
               {activeProtectedEmails.slice(0, 8).map((record, index) => <em key={record.email} className="ss-network-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${30 + (index % 3) * 8}%` } as any} />)}
@@ -268,21 +274,32 @@ export default function SimuSalamaCommandCenter() {
           <p className="ss-panel-note">{t("Radar inaonyesha idadi ya protected email zilizorudishwa na backend. Haiskani inbox wala kuthibitisha kuingia bila data ya tukio.")}</p>
         </article>
         <article className="ss-command-panel ss-alert-radar">
-          <div className="ss-panel-heading"><div><span>ALERTS PRODUCTION • LIVE SIGNALS</span><h3>{t("Kituo cha uzalishaji wa tahadhari")}</h3></div><b className="ss-scan-state"><i /> {t("MONITOR")}</b></div>
+          <div className="ss-panel-heading"><div><span>{t("UTENGENEZAJI WA ALERTS • ISHARA HALISI")}</span><h3>{t("Kituo cha uzalishaji wa tahadhari")}</h3></div><b className="ss-scan-state"><i /> {t("MONITOR")}</b></div>
           <div className="ss-security-monitor">
             <div className="ss-radar-stage ss-radar-alert"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">ALERT</b>
               {alerts.slice(0, 8).map((item, index) => <em key={item.id || index} className="ss-alert-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${28 + (index % 3) * 9}%` } as any} />)}
             </div>
-            <div className="ss-security-readout"><strong>{alerts.length}</strong><span>{t("Alerts zilizorekodiwa")}</span><strong>{notifications.length}</strong><span>{t("Notifications")}</span><small>{latestSystemAlert ? `${t("Tukio la mwisho")}: ${latestSystemAlert.title || latestSystemAlert.type || t("Alert ya mfumo")}` : t("Hakuna system alert iliyopatikana kwenye data iliyosomwa.")}</small></div>
+            <div className="ss-security-readout"><strong>{alerts.length}</strong><span>{t("Alerts zilizorekodiwa")}</span><strong>{notifications.length}</strong><span>{t("Arifa")}</span><small>{latestSystemAlert ? `${t("Tukio la mwisho")}: ${latestSystemAlert.title || latestSystemAlert.type || t("Alert ya mfumo")}` : t("Hakuna system alert iliyopatikana kwenye data iliyosomwa.")}</small></div>
           </div>
-          <div className="ss-alert-production-status"><span><i />{t("System generated")}</span><span>{t("Admin anaangalia tu • hakuna alert inayotumwa na paneli hii")}</span></div>
-          <p className="ss-panel-note">{t("Rada inawakilisha rekodi zilizopokelewa; kutuma alert kunabaki jukumu la mfumo wa alerts uliopo.")}</p>
+          <div className="ss-alert-queue">
+            <div><strong>{alertDelivery.pending}</strong><span>{t("Zinasubiri kutumwa")}</span></div>
+            <div><strong>{alertDelivery.sent}</strong><span>{t("Zilizotumwa")}</span></div>
+            <div><strong>{alertDelivery.failed}</strong><span>{t("Zilizoshindwa")}</span></div>
+          </div>
+          <div className="ss-alert-production-status"><span><i />{t("Security Engine active")}</span><span>{t("Injini ya usalama huzalisha alerts; Iris Agent huzituma kwa email. Paneli hii huonyesha hali halisi ya foleni.")}</span></div>
+          <div className="ss-sensitivity-policy">
+            <span>{t("Sera ya sensitivity")}</span>
+            <b>3 / 15 min</b><small>{t("Majaribio yaliyoshindikana")}</small>
+            <b>30 min</b><small>{t("Muda wa kuzuia kurudia alert")}</small>
+            <b>8 / 15 min</b><small>{t("Kikomo cha matukio yanayohesabiwa")}</small>
+          </div>
+          <p className="ss-panel-note">{t("Takwimu za kutuma zinatokana na emailDeliveryStatus ya kila alert; hakuna mafanikio yanayokadiriwa.")}</p>
         </article>
       </section>
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("LIVE GEO INTELLIGENCE")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
+          <div className="ss-panel-heading"><div><span>{t("{t("TAARIFA ZA ENEO MUDA HALISI")}")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={mapCenter} zoom={located.length ? 6 : 5} scrollWheelZoom className="ss-live-map">
               <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -290,11 +307,11 @@ export default function SimuSalamaCommandCenter() {
                 <CircleMarker key={device.id} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
-                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {device.status}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen)}</Popup>
+                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {device.status}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
                 </CircleMarker>
               ))}
             </MapContainer>
-            <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /></div>
+            <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
             {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS coordinates zilizopatikana kwenye data iliyosomwa.")}</div>}
             <div className="ss-map-legend"><span><i className="cyan-dot" /> GPS</span><span><i className="amber-dot" /> {t("Kifaa kilichochaguliwa")}</span></div>
           </div>
@@ -303,18 +320,18 @@ export default function SimuSalamaCommandCenter() {
 
         <aside className="ss-command-side">
           <section className="ss-command-panel ss-radar-panel">
-            <div className="ss-panel-heading"><div><span>IRIS • SECURITY SCAN</span><h3>{t("Kichanganuzi cha usalama")}</h3></div><b className="ss-scan-state"><i /> SCANNING</b></div>
+            <div className="ss-panel-heading"><div><span>{t("IRIS • UCHANGANUZI WA USALAMA")}</span><h3>{t("Kichanganuzi cha usalama")}</h3></div><b className="ss-scan-state"><i /> {t("INACHANGANUA")}</b></div>
             <div className="ss-radar-stage"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">IRIS</b><em className="radar-blip blip-a" /><em className="radar-blip blip-b" /><em className="radar-blip blip-c" /></div>
             <div className="ss-radar-caption"><span>{t("Muonekano wa scan")}</span><strong>{t("Matukio halisi")}: {alerts.length + logs.length}</strong></div>
             <p className="ss-panel-note">{t("Miondoko ya radar ni kiashirio cha muonekano tu; matukio na takwimu hutokana na rekodi halisi zilizopokelewa.")}</p>
           </section>
           <section className="ss-command-panel ss-selected-panel">
-            <div className="ss-panel-heading"><div><span>DEVICE INSPECTOR</span><h3>{t("Kifaa kilichochaguliwa")}</h3></div><b className="ss-count-pill">{selected ? "01" : "00"}</b></div>
+            <div className="ss-panel-heading"><div><span>{t("UKAGUZI WA KIFAA")}</span><h3>{t("Kifaa kilichochaguliwa")}</h3></div><b className="ss-count-pill">{selected ? "01" : "00"}</b></div>
             {selected ? <div className="ss-device-detail">
               <strong>{selected.brand} {selected.model || t("Kifaa")}</strong>
               <span>{selected.userName} • {selected.email}</span>
-              <div className="ss-detail-grid"><div><small>IMEI</small><b>{selected.imei}</b></div><div><small>{t("Hali")}</small><b>{selected.status}</b></div><div><small>{t("Battery")}</small><b>{selected.battery}{typeof selected.battery === "number" ? "%" : ""}</b></div><div><small>{t("LAST SEEN")}</small><b>{timeLabel(selected.lastSeen)}</b></div></div>
-              <p>{t("Location")}: {selected.location}</p>
+              <div className="ss-detail-grid"><div><small>IMEI</small><b>{selected.imei}</b></div><div><small>{t("Hali")}</small><b>{selected.status}</b></div><div><small>{t("Betri")}</small><b>{selected.battery}{typeof selected.battery === "number" ? "%" : ""}</b></div><div><small>{t("Mara ya mwisho")}</small><b>{timeLabel(selected.lastSeen, dateLocale)}</b></div></div>
+              <p>{t("Mahali")}: {selected.location}</p>
               {selected.latitude !== null && selected.longitude !== null && <a href={`https://www.google.com/maps/search/?api=1&query=${selected.latitude},${selected.longitude}`} target="_blank" rel="noreferrer">{t("Fungua Google Maps")} ↗</a>}
             </div> : <p className="ss-empty-copy">{t("Chagua kifaa chenye GPS kwenye ramani au orodha ya vifaa.")}</p>}
           </section>
@@ -322,14 +339,14 @@ export default function SimuSalamaCommandCenter() {
       </div>
 
       <section className="ss-command-panel ss-inventory-panel" id="ss-device-inventory">
-        <div className="ss-panel-heading"><div><span>CONNECTED ASSETS</span><h3>{t("Vifaa na taarifa za tracking")}</h3></div><b className="ss-count-pill">{filteredDevices.length} {t("vifaa")}</b></div>
+        <div className="ss-panel-heading"><div><span>{t("VIFAA VILIVYOUNGANISHWA")}</span><h3>{t("Vifaa na taarifa za tracking")}</h3></div><b className="ss-count-pill">{filteredDevices.length} {t("vifaa")}</b></div>
         <div className="ss-inventory-tools">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Tafuta IMEI, mtumiaji, email au modeli")} aria-label={t("Tafuta vifaa")} />
           <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("Chuja vifaa")}>
             <option value="all">{t("Vifaa vyote")}</option><option value="tracking">{t("Tracking")}</option><option value="lost">{t("Vilivyoripotiwa kupotea")}</option><option value="found">{t("Vilivyopatikana")}</option><option value="located">{t("Vyenye GPS")}</option>
           </select>
         </div>
-        <div className="ss-device-table-wrap"><table className="ss-device-table"><thead><tr><th>{t("Mtumiaji / Kifaa")}</th><th>IMEI</th><th>{t("Hali")}</th><th>{t("Battery")}</th><th>{t("Location")}</th><th>{t("Last seen")}</th><th /></tr></thead>
+        <div className="ss-device-table-wrap"><table className="ss-device-table"><thead><tr><th>{t("Mtumiaji / Kifaa")}</th><th>IMEI</th><th>{t("Hali")}</th><th>{t("Betri")}</th><th>{t("Mahali")}</th><th>{t("Last seen")}</th><th /></tr></thead>
           <tbody>{filteredDevices.slice(0, 100).map((device) => <tr key={device.id} className={selected?.id === device.id ? "selected" : ""} onClick={() => setSelectedId(device.id)}>
             <td><strong>{device.userName}</strong><small>{device.brand} {device.model} • {device.email}</small></td><td>{device.imei}</td><td><span className={`ss-device-state ${device.status.toLowerCase().includes("track") ? "tracking" : device.status.toLowerCase().includes("found") ? "found" : "neutral"}`}>{device.status}</span></td><td>{device.battery}{typeof device.battery === "number" ? "%" : ""}</td><td>{device.location}</td><td>{timeLabel(device.lastSeen)}</td><td><button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(device.id); jumpTo("ss-live-map"); }}>{t("Angalia")} ↗</button></td>
           </tr>)}</tbody></table>
@@ -340,19 +357,19 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-bottom-grid">
         <section className="ss-command-panel">
-          <div className="ss-panel-heading"><div><span>LIVE EVENT STREAM</span><h3>{t("Matukio ya hivi karibuni")}</h3></div><b className="ss-count-pill">{latestEvents.length}</b></div>
-          <div className="ss-event-list">{latestEvents.map((event, index) => <article key={event.id || index}><i className={event.eventKind} /><div><strong>{event.title || event.action || event.eventType || event.type || t("Tukio la mfumo")}</strong><p>{event.message || event.reason || event.outcome || event.userName || "—"}</p><small>{event.eventKind.toUpperCase()} • {timeLabel(event.eventTime)}</small></div></article>)}
+          <div className="ss-panel-heading"><div><span>{t("MTIRIRIKO WA MATUKIO HALISI")}</span><h3>{t("Matukio ya hivi karibuni")}</h3></div><b className="ss-count-pill">{latestEvents.length}</b></div>
+          <div className="ss-event-list">{latestEvents.map((event, index) => <article key={event.id || index}><i className={event.eventKind} /><div><strong>{event.title || event.action || event.eventType || event.type || t("Tukio la mfumo")}</strong><p>{event.message || event.reason || event.outcome || event.userName || "—"}</p><small>{event.eventKind.toUpperCase()} • {timeLabel(event.eventTime, dateLocale)}</small></div></article>)}
             {!latestEvents.length && <p className="ss-empty-copy">{t("Hakuna matukio yaliyorekodiwa bado.")}</p>}</div>
         </section>
         <section className="ss-command-panel">
-          <div className="ss-panel-heading"><div><span>IRIS AGENT • AUTOMATION</span><h3>{t("Shughuli za Iris Agent")}</h3></div><b className="ss-count-pill">{logs.length}</b></div>
-          <div className="ss-agent-feed">{logs.map((log, index) => <article key={log.id || index}><span className={log.outcome === "success" ? "success" : log.outcome === "error" ? "failed" : "held"}>{log.outcome || "LOG"}</span><div><strong>{log.action || t("Hatua ya Agent")}</strong><p>{log.reason || log.message || "—"}</p><small>{timeLabel(log.createdAt || log.updatedAt)}</small></div></article>)}
+          <div className="ss-panel-heading"><div><span>{t("IRIS AGENT • UENDESHAJI OTOMATIKI")}</span><h3>{t("Shughuli za Iris Agent")}</h3></div><b className="ss-count-pill">{logs.length}</b></div>
+          <div className="ss-agent-feed">{logs.map((log, index) => <article key={log.id || index}><span className={log.outcome === "success" ? "success" : log.outcome === "error" ? "failed" : "held"}>{log.outcome || "LOG"}</span><div><strong>{log.action || t("Hatua ya Agent")}</strong><p>{log.reason || log.message || "—"}</p><small>{timeLabel(log.createdAt || log.updatedAt, dateLocale)}</small></div></article>)}
             {!logs.length && <p className="ss-empty-copy">{t("Hakuna log zilizorudishwa bado.")}</p>}</div>
           <p className="ss-panel-note">{t("Command Center inaonyesha ripoti tu; haianzishi kazi za Iris Agent.")}</p>
         </section>
       </div>
 
-      <footer className="ss-command-footer"><span>SIMUSALAMA COMMAND CENTER</span><span>{t("Hali ya data")}: {collectionErrors.length ? t("Sehemu hazijapatikana") : t("Usomaji umekamilika")}</span><span>{t("Sasisho")}: {data.updatedAt ? new Date(data.updatedAt).toLocaleString() : "—"}</span></footer>
+      <footer className="ss-command-footer"><span>{t("KITUO CHA AMRI CHA SIMUSALAMA")}</span><span>{t("Hali ya data")}: {collectionErrors.length ? t("Sehemu hazijapatikana") : t("Usomaji umekamilika")}</span><span>{t("Sasisho")}: {data.updatedAt ? new Date(data.updatedAt).toLocaleString(dateLocale, { timeZone: "Africa/Dar_es_Salaam" }) : "—"}</span></footer>
       {collectionErrors.length > 0 && <div className="ss-command-error"><strong>{t("Baadhi ya data haikupatikana")}:</strong> {collectionErrors.map((x) => x.name).join(", ")}<details><summary>{t("Maelezo ya hitilafu")}</summary>{collectionErrors.map((x) => <p key={x.name}>{x.name}: {x.error}</p>)}</details></div>}
     </section>
   );
