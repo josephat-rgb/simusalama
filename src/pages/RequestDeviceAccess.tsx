@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { auth, getAppCheckToken } from "../firebase";
 
 export default function RequestDeviceAccess() {
@@ -6,7 +6,7 @@ export default function RequestDeviceAccess() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setMessage("");
