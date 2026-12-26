@@ -77,27 +77,38 @@ export default function SimuSalamaCommandCenter() {
   const rawDevices = useMemo(() => {
     const byKey = new Map<string, Device>();
     const userById = new Map(users.map((u) => [u.id, u]));
-    const liveByUser = new Map(rows("live_locations").map((x) => [x.id, x]));
+    const historyByPhone = new Map<string, any>();
+    rows("locationHistory").forEach((point) => {
+      const phoneId = String(point.phoneId || "");
+      if (!phoneId || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
+      const previous = historyByPhone.get(phoneId);
+      if (!previous || millis(point.capturedAt || point.createdAt) > millis(previous.capturedAt || previous.createdAt)) {
+        historyByPhone.set(phoneId, point);
+      }
+    });
     const add = (record: any, source: string) => {
       const ownerId = String(record.userId || record.ownerId || record.uid || "");
       const owner = userById.get(ownerId) || {};
-      const live = liveByUser.get(ownerId) || {};
       const recordHasLiveConsent = record.trackingConsent === "granted"
         && record.trackingStatus === "active"
         && Boolean(record.trackingDeviceId)
         && record.trackingConsentDeviceId === record.trackingDeviceId;
-      const liveRecordHasConsent = live.trackingConsent === "granted"
-        && live.trackingStatus === "active"
-        && Boolean(live.trackingConsentDeviceId)
-        && live.trackingConsentDeviceId === live.trackingDeviceId;
-      const requiresConsent = source === "registered" || source === "live";
-      const canShowLocation = !requiresConsent || (source === "registered" ? recordHasLiveConsent : liveRecordHasConsent);
+      const history = historyByPhone.get(String(record.id || record.phoneId || ""));
+      const historyHasConsent = Boolean(history)
+        && history.trackingConsent === "granted"
+        && history.trackingStatus === "active"
+        && Boolean(history.trackingDeviceId)
+        && history.trackingConsentDeviceId === history.trackingDeviceId
+        && history.trackingDeviceId === record.trackingDeviceId;
+      const canShowLocation = source !== "registered" || recordHasLiveConsent || historyHasConsent;
       const point = canShowLocation ? coords(
-        record.latitude ?? record.lat ?? (liveRecordHasConsent ? live.latitude ?? live.lat : undefined) ?? (source === "case" ? owner.latitude ?? owner.lat : undefined),
-        record.longitude ?? record.lng ?? (liveRecordHasConsent ? live.longitude ?? live.lng : undefined) ?? (source === "case" ? owner.longitude ?? owner.lng : undefined),
+        (historyHasConsent ? history.latitude : undefined) ?? record.latitude ?? record.lat,
+        (historyHasConsent ? history.longitude : undefined) ?? record.longitude ?? record.lng,
       ) : null;
-      const id = String(record.id || record.imei || ownerId || source);
-      const key = String(record.imei || record.phoneId || id);
+      const id = String(record.id || record.phoneId || record.imei || ownerId || source);
+      // IMEI is searchable metadata, not a primary key: never let a legacy record
+      // or a per-user live_locations document hide a registered phone.
+      const key = `${source}:${id}`;
       const previous = byKey.get(key);
       byKey.set(key, {
         id, userId: ownerId,
@@ -106,18 +117,21 @@ export default function SimuSalamaCommandCenter() {
         brand: String(record.brand || record.manufacturer || ""),
         model: String(record.model || record.phoneModel || record.deviceModel || ""),
         imei: String(record.imei || "—"),
-        status: String(record.status || record.trackingStatus || (point ? "tracking" : "unknown")),
-        battery: record.batteryLevel ?? record.battery ?? live.batteryLevel ?? live.battery ?? "—",
+        status: String(record.trackingStatus === "active" ? "tracking" : record.status || record.trackingStatus || (point ? "tracking" : "registered")),
+        battery: historyHasConsent ? history.battery ?? record.batteryLevel ?? record.battery ?? "—"
+          : record.batteryLevel ?? record.battery ?? "—",
         latitude: point?.latitude ?? previous?.latitude ?? null,
         longitude: point?.longitude ?? previous?.longitude ?? null,
-        location: canShowLocation ? String(record.location || record.locationName || record.lastLocation || (liveRecordHasConsent ? live.locationName || live.lastLocation : "") || (source === "case" ? owner.lastLocation : "") || "—") : "Location haijashirikiwa",
-        lastSeen: canShowLocation ? record.lastSeen || record.updatedAt || (liveRecordHasConsent ? live.updatedAt : undefined) || owner.updatedAt || previous?.lastSeen : undefined,
+        location: canShowLocation ? String(
+          (historyHasConsent ? history.locationText : "") || record.location || record.locationName || record.lastLocation || "—"
+        ) : "Location haijashirikiwa",
+        lastSeen: canShowLocation ? (historyHasConsent ? history.capturedAt || history.createdAt : undefined)
+          || record.lastSeen || record.updatedAt || previous?.lastSeen : undefined,
         source,
       });
     };
     rows("phones").forEach((x) => add(x, "registered"));
     rows("lostPhones").forEach((x) => add(x, "case"));
-    rows("live_locations").forEach((x) => add({ ...x, userId: x.userId || x.id }, "live"));
     return [...byKey.values()].sort((a, b) => millis(b.lastSeen) - millis(a.lastSeen));
   }, [collections, users]);
 
