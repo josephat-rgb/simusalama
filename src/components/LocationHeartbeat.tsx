@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { isValidImei } from "../lib/imei";
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
 
@@ -14,6 +15,7 @@ type HeartbeatPhone = {
   trackingDeviceId?: string;
   trackingStatus?: string;
   status?: string;
+  liveLocationConsent?: boolean;
 };
 
 type PendingPoint = {
@@ -73,7 +75,7 @@ async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
   }));
   const uniqueByImei = new Map<string, HeartbeatPhone>();
   for (const phone of records.flat()) {
-    if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
+    if (!isValidImei(phone.imei) || phone.liveLocationConsent !== true || phone.trackingDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
     const previous = uniqueByImei.get(phone.imei);
     const recordRefs = [...(previous?.recordRefs || []), ...phone.recordRefs];
     const isActive = phone.trackingStatus === "active" || phone.status === "tracking";
@@ -110,14 +112,35 @@ async function updatePhoneLocation(point: PendingPoint) {
   updates.filter((result) => result.status === "rejected").forEach((result) => {
     if (result.status === "rejected") console.error("Could not update phone's latest location", result.reason);
   });
+  try {
+    await setDoc(doc(db, "live_locations", point.userId), {
+      userId: point.userId,
+      phoneId: point.phoneId,
+      imei: point.imei,
+      lat: point.latitude,
+      lng: point.longitude,
+      latitude: point.latitude,
+      longitude: point.longitude,
+      accuracy: point.accuracy,
+      battery: point.battery,
+      sharing: true,
+      consent: true,
+      source: "consented-app-heartbeat",
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+  } catch (error) {
+    console.error("Could not publish consented live location heartbeat", error);
+  }
 }
 
-async function flushQueue(userId: string) {
+async function flushQueue(userId: string, allowedPhoneIds: Set<string>) {
   if (!navigator.onLine) return;
   const queueKey = `${QUEUE_PREFIX}${userId}`;
   const pending = readQueue(userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const remaining: PendingPoint[] = [];
   for (const point of pending) {
+    // Drop queued GPS points if consent was revoked or the IMEI is no longer eligible.
+    if (!allowedPhoneIds.has(point.phoneId)) continue;
     try {
       const { status: _status, createdAt, recordRefs, ...fields } = point;
       await addDoc(collection(db, "locationHistory"), {
@@ -147,8 +170,9 @@ export default function LocationHeartbeat() {
       if (!active || busy || !userId || !isInstalledApp()) return;
       busy = true;
       try {
-        await flushQueue(userId);
         const phones = await loadOwnedPhones(userId);
+        const allowedPhoneIds = new Set(phones.map((phone) => phone.id));
+        await flushQueue(userId, allowedPhoneIds);
         if (!phones.length) return;
         const duePhones = phones.filter((phone) => {
           const previous = Number(localStorage.getItem(`SIMU_YANGU_LAST_POINT_${phone.id}`) || 0);
