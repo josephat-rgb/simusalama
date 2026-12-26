@@ -15,7 +15,9 @@ async function verifyGitHubActionsSchedulerToken(token) {
     if (parts.length !== 3) return false;
     const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    if (header.alg !== "ES256" || typeof header.kid !== "string") return false;
+    // GitHub Actions OIDC currently signs its JWTs with RS256 (RSA).
+    // Reject every other algorithm rather than accepting an algorithm downgrade.
+    if (header.alg !== "RS256" || typeof header.kid !== "string") return false;
 
     const now = Math.floor(Date.now() / 1000);
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
@@ -26,7 +28,8 @@ async function verifyGitHubActionsSchedulerToken(token) {
       (Number.isFinite(claims.nbf) && claims.nbf > now) ||
       claims.repository !== "josephat-rgb/simusalama" ||
       claims.ref !== "refs/heads/main" ||
-      claims.workflow_ref !== "josephat-rgb/simusalama/.github/workflows/iris-agent.yml@refs/heads/main"
+      claims.workflow_ref !== "josephat-rgb/simusalama/.github/workflows/iris-agent.yml@refs/heads/main" ||
+      !["schedule", "workflow_dispatch"].includes(claims.event_name)
     ) return false;
 
     const response = await fetch("https://token.actions.githubusercontent.com/.well-known/jwks", {
@@ -35,15 +38,17 @@ async function verifyGitHubActionsSchedulerToken(token) {
     });
     if (!response.ok) return false;
     const jwks = await response.json();
-    const jwk = Array.isArray(jwks.keys) ? jwks.keys.find((key) => key.kid === header.kid && key.kty === "EC" && key.crv === "P-256") : null;
+    const jwk = Array.isArray(jwks.keys)
+      ? jwks.keys.find((key) => key.kid === header.kid && key.kty === "RSA" && (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"))
+      : null;
     if (!jwk) return false;
 
     const publicKey = createPublicKey({ key: jwk, format: "jwk" });
     const signature = Buffer.from(parts[2], "base64url");
     return verifySignature(
-      "sha256",
+      "RSA-SHA256",
       Buffer.from(parts[0] + "." + parts[1]),
-      { key: publicKey, dsaEncoding: "ieee-p1363" },
+      publicKey,
       signature,
     );
   } catch (error) {
