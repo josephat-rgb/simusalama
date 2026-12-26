@@ -62,7 +62,14 @@ export default function RequestDeviceAccess() {
       const match = phones.find((item) => String(item.imei || "").replace(/\D/g, "") === imei.trim());
       if (!match) { setMessage("IMEI hii haipo kwenye simu ulizosajili kwenye akaunti yako."); return; }
       setPhone(match);
-      const snapshot = await getDocs(query(collection(db, "locationHistory"), where("phoneId", "==", match.id), limit(100)));
+      const ownerId = auth.currentUser?.uid;
+      if (!ownerId) throw new Error("Kikao kimeisha. Ingia tena.");
+      const snapshot = await getDocs(query(
+        collection(db, "locationHistory"),
+        where("phoneId", "==", match.id),
+        where("userId", "==", ownerId),
+        limit(100)
+      ));
       const points = snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Point))
         .filter((point) => Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)))
         .sort((a, b) => timeValue(b.capturedAt || b.createdAt) - timeValue(a.capturedAt || a.createdAt));
