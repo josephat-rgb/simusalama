@@ -139,21 +139,30 @@ export default async function handler(req, res) {
       if (!["accept", "reject"].includes(decision)) return send(res, 400, { ok: false, error: "invalid_decision" });
       if (request.status !== "pending") return send(res, 409, { ok: false, error: "request_already_handled" });
       const phoneRef = db.collection("phones").doc(request.phoneId);
-      const phoneSnap = await phoneRef.get();
-      if (!phoneSnap.exists) return send(res, 404, { ok: false, error: "phone_not_found" });
-      const phone = phoneSnap.data();
-      if ((phone.ownerId || phone.userId) !== user.uid || phone.trackingDeviceId !== deviceId) {
-        return send(res, 403, { ok: false, error: "device_ownership_changed" });
-      }
-      const batch = db.batch();
-      batch.update(requestRef, { status: decision === "accept" ? "accepted" : "rejected", respondedAt: now, updatedAt: now });
-      if (decision === "accept") {
-        batch.update(phoneRef, {
-          trackingConsent: "granted", trackingConsentAt: now,
-          trackingConsentDeviceId: deviceId, trackingStatus: "active"
+      await db.runTransaction(async (transaction) => {
+        const [currentRequest, currentPhone] = await Promise.all([
+          transaction.get(requestRef),
+          transaction.get(phoneRef)
+        ]);
+        if (!currentRequest.exists || currentRequest.data().status !== "pending") {
+          throw new Error("request_already_handled");
+        }
+        if (!currentPhone.exists) throw new Error("phone_not_found");
+        const current = currentPhone.data();
+        if ((current.ownerId || current.userId) !== user.uid || current.trackingDeviceId !== deviceId) {
+          throw new Error("device_ownership_changed");
+        }
+        transaction.update(requestRef, {
+          status: decision === "accept" ? "accepted" : "rejected",
+          respondedAt: now, updatedAt: now
         });
-      }
-      await batch.commit();
+        if (decision === "accept") {
+          transaction.update(phoneRef, {
+            trackingConsent: "granted", trackingConsentAt: now,
+            trackingConsentDeviceId: deviceId, trackingStatus: "active"
+          });
+        }
+      });
       const requesterTokens = await db.collection(TOKEN_COLLECTION)
         .where("userId", "==", request.requesterId).limit(50).get();
       await deliver(app, requesterTokens.docs.filter((doc) => doc.data().active === true).map((doc) => clean(doc.data().token, 4096)), {
@@ -166,6 +175,8 @@ export default async function handler(req, res) {
     return send(res, 400, { ok: false, error: "unknown_operation" });
   } catch (error) {
     console.error("FCM endpoint failed:", error?.code || error?.message || "unknown_error");
+    const known = ["request_already_handled", "phone_not_found", "device_ownership_changed"].includes(error?.message);
+    if (known) return send(res, error.message === "request_already_handled" ? 409 : error.message === "phone_not_found" ? 404 : 403, { ok: false, error: error.message });
     return send(res, Number(error?.statusCode) || 503, { ok: false, error: "push_service_unavailable" });
   }
 }
