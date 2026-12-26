@@ -12,6 +12,8 @@ type HeartbeatPhone = {
   ownerId: string;
   userId: string;
   trackingDeviceId?: string;
+  trackingConsent?: string;
+  trackingConsentDeviceId?: string;
   trackingStatus?: string;
   status?: string;
 };
@@ -36,13 +38,6 @@ const QUEUE_PREFIX = "SIMU_YANGU_PENDING_LOCATIONS_";
 const isInstalledApp = () => window.matchMedia("(display-mode: standalone)").matches
   || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
-function readQueue(userId: string): PendingPoint[] {
-  try {
-    return JSON.parse(localStorage.getItem(`${QUEUE_PREFIX}${userId}`) || "[]");
-  } catch {
-    return [];
-  }
-}
 
 async function getBatteryPercent(): Promise<number | null> {
   try {
