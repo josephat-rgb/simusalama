@@ -124,7 +124,14 @@ service cloud.firestore {
     match /alerts/{alertId} {
       allow read: if isSystem() || ownsDocument();
       allow create: if isSystem() || ownsNewDocument();
-      allow update: if isSystem() || ownsDocument();
+      // Owners may acknowledge an alert, but cannot rewrite its evidence,
+      // recipient, delivery state, quota metadata, or security classification.
+      // Trusted server-side workers use the Admin SDK and bypass these client rules.
+      allow update: if isSystem() || (
+        ownsDocument()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["read", "isRead"])
+      );
       allow delete: if isSystem();
     }
 
