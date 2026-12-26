@@ -78,7 +78,7 @@ export default function RequestDeviceAccess() {
     try {
       const user = auth.currentUser;
       if (!user) throw new Error("Ingia kwanza kwenye SimuSalama.");
-      if (!/^\\d{15}$/.test(externalImei)) throw new Error("IMEI lazima iwe na tarakimu 15.");
+      if (!/^\d{15}$/.test(externalImei)) throw new Error("IMEI lazima iwe na tarakimu 15.");
       const idToken = await user.getIdToken();
       let appCheck = "";
       try { appCheck = await getAppCheckToken() || ""; } catch { /* backend still applies identity and request checks */ }
@@ -161,7 +161,7 @@ export default function RequestDeviceAccess() {
         {showExternalRequest && (
           <form className="mt-3 space-y-3 rounded-2xl border border-slate-700 bg-slate-800 p-4" onSubmit={(event) => { event.preventDefault(); void requestPermissionFromAnotherOwner(); }}>
             <p className="text-sm text-slate-300">Sehemu hii ni kwa kifaa cha mtu mwingine pekee. Kwa simu yako iliyosajiliwa na kuidhinishwa mapema, tumia historia ya location hapo juu—hakuna ombi jipya linalohitajika.</p>
-            <input inputMode="numeric" maxLength={15} value={externalImei} onChange={(event) => setExternalImei(event.target.value.replace(/\\D/g, "").slice(0, 15))} placeholder="IMEI ya kifaa kingine" className="w-full rounded-xl border border-slate-600 bg-slate-900 p-3 text-white" />
+            <input inputMode="numeric" maxLength={15} value={externalImei} onChange={(event) => setExternalImei(event.target.value.replace(/\D/g, "").slice(0, 15))} placeholder="IMEI ya kifaa kingine" className="w-full rounded-xl border border-slate-600 bg-slate-900 p-3 text-white" />
             <button disabled={requestBusy || externalImei.length !== 15} className="w-full rounded-xl bg-slate-700 p-3 font-bold disabled:opacity-50">{requestBusy ? "Inatuma..." : "Tuma ombi la hiari kwa mmiliki"}</button>
           </form>
         )}
