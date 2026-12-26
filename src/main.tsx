@@ -4,6 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
 import { startNativeOtaUpdateChecks } from "./lib/ota-updater";
 import App from "./App";
+import PushNotificationsBridge from "./components/PushNotificationsBridge";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 import { LanguageProvider } from "./context/LanguageContext";
@@ -51,6 +52,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <AuthProvider>
       <LanguageProvider>
         <NativeStartup />
+        <PushNotificationsBridge />
         <App />
       </LanguageProvider>
     </AuthProvider>
