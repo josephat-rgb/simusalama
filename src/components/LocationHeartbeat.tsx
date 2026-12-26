@@ -74,6 +74,7 @@ async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
   const uniqueByImei = new Map<string, HeartbeatPhone>();
   for (const phone of records.flat()) {
     if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
+    if (phone.trackingConsent !== "granted" || phone.trackingStatus !== "active") continue;
     const previous = uniqueByImei.get(phone.imei);
     const recordRefs = [...(previous?.recordRefs || []), ...phone.recordRefs];
     const isActive = phone.trackingStatus === "active" || phone.status === "tracking";
@@ -86,9 +87,7 @@ async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
     }
   }
   return [...uniqueByImei.values()].filter((phone) =>
-    phone.trackingStatus === "active"
-      || phone.status === "tracking"
-      || phone.status === "registered",
+    phone.trackingConsent === "granted" && phone.trackingStatus === "active",
   );
 }
 
@@ -112,10 +111,12 @@ async function updatePhoneLocation(point: PendingPoint) {
   });
 }
 
-async function flushQueue(userId: string) {
+async function flushQueue(userId: string, allowedPhoneIds: Set<string>) {
   if (!navigator.onLine) return;
   const queueKey = `${QUEUE_PREFIX}${userId}`;
-  const pending = readQueue(userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const queued = readQueue(userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Drop unsent points immediately when the owner revokes consent or the phone is no longer eligible.
+  const pending = queued.filter((point) => allowedPhoneIds.has(point.phoneId));
   const remaining: PendingPoint[] = [];
   for (const point of pending) {
     try {
@@ -147,8 +148,9 @@ export default function LocationHeartbeat() {
       if (!active || busy || !userId || !isInstalledApp()) return;
       busy = true;
       try {
-        await flushQueue(userId);
         const phones = await loadOwnedPhones(userId);
+        const allowedPhoneIds = new Set(phones.map((phone) => phone.id));
+        await flushQueue(userId, allowedPhoneIds);
         if (!phones.length) return;
         const duePhones = phones.filter((phone) => {
           const previous = Number(localStorage.getItem(`SIMU_YANGU_LAST_POINT_${phone.id}`) || 0);
