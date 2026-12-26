@@ -38,4 +38,4 @@ jobs:
           curl --fail-with-body --silent --show-error \
             --retry 2 --retry-delay 5 \
             -H "Authorization: Bearer ${IRIS_OIDC_TOKEN}" \
-            "https://simusalama-beta.vercel.app/api/iris-agent"
+            "https://simusalamatz.vercel.app/api/iris-agent"
