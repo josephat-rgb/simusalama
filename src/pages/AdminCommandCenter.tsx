@@ -64,7 +64,9 @@ export default function AdminCommandCenter() {
   // UKWELI: State ya kuangalia tu - hakuna state ya kuandika Alert
   const [alerts, setAlerts] = useState<any[]>([]);
   const [protectionRequests, setProtectionRequests] = useState<any[]>([]);
-  const [dataErrors, setDataErrors] = useState<string[]>([]);\n  const [deletingPhoneId, setDeletingPhoneId] = useState("");\n  const [phoneDeleteMessage, setPhoneDeleteMessage] = useState("");
+  const [dataErrors, setDataErrors] = useState<string[]>([]);
+  const [deletingPhoneId, setDeletingPhoneId] = useState("");
+  const [phoneDeleteMessage, setPhoneDeleteMessage] = useState("");
 
   useEffect(() => {
     let timer: number | undefined;
@@ -305,7 +307,8 @@ export default function AdminCommandCenter() {
       return;
     }
     const confirmation = window.prompt(
-      t("Ili kuthibitisha kufuta simu hii na location history yake, andika IMEI yote:") + "\n" + imei
+      t("Ili kuthibitisha kufuta simu hii na location history yake, andika IMEI yote:") + "
+" + imei
     );
     if (confirmation === null) return;
     if (confirmation.trim() !== imei) {
@@ -504,7 +507,8 @@ export default function AdminCommandCenter() {
     { id: "agent", label: t("🤖 Iris Agent") },
     { id: "mfumo", label: t("🛡️ SimuSalama Command Center") },
     { id: "live", label: t("Live Locations") },
-    { id: "cases", label: t("All Cases") },\n    { id: "devices", label: t("Simu zilizosajiliwa") },
+    { id: "cases", label: t("All Cases") },
+    { id: "devices", label: t("Simu zilizosajiliwa") },
     { id: "users", label: t("Users") },
     { id: "shops", label: t("Shops") },
     { id: "payments", label: t("Payments") },
