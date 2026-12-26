@@ -79,6 +79,44 @@ jobs:
         env:
           SIMUSALAMA_BUNDLE_VERSION: ${{ steps.ota_bundle.outputs.version }}
         run: npx cap add android
+      - name: Configure Firebase Cloud Messaging for Android
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Add the ANDROID_GOOGLE_SERVICES_JSON GitHub Actions secret containing the Firebase Android google-services.json."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          project_id = config.get("project_info", {}).get("project_id")
+          clients = config.get("client", [])
+          package_names = [
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for item in clients
+          ]
+          if project_id != "lostlink-e7f81" or "tz.simusalama.app" not in package_names:
+              raise SystemExit("google-services.json must belong to lostlink-e7f81 and package tz.simusalama.app")
+          root = Path("android/build.gradle")
+          source = root.read_text()
+          if "com.google.gms:google-services" not in source:
+              match = re.search(r"dependencies\\s*\\{", source)
+              if not match:
+                  raise SystemExit("Could not find Android root Gradle dependencies block")
+              insert = match.end()
+              source = source[:insert] + '\\n        classpath \'com.google.gms:google-services:4.4.2\'' + source[insert:]
+              root.write_text(source)
+          app = Path("android/app/build.gradle")
+          app_source = app.read_text()
+          if "com.google.gms.google-services" not in app_source:
+              app.write_text(app_source.rstrip() + "\\n\\napply plugin: 'com.google.gms.google-services'\\n")
+          print("Firebase Android configuration verified for tz.simusalama.app")
+          PY
       - name: Set Android 9 minimum compatibility
         run: |
           python3 - <<'PY'
