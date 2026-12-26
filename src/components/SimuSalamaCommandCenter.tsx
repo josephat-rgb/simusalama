@@ -299,7 +299,7 @@ export default function SimuSalamaCommandCenter() {
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
           <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
           <div className="ss-map-wrap">
-            <MapContainer center={[20, 0]} zoom={2} minZoom={2} maxZoom={18} scrollWheelZoom className="ss-live-map">
+            <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
               {located.map((device) => (
                 <CircleMarker key={device.id} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
