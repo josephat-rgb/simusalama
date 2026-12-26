@@ -869,3 +869,40 @@ button, a, [role="button"] {
 .ss-command .ss-sensitivity-policy>small{color:#849ab9;font-size:8px;line-height:1.35}
 @media(max-width:640px){.ss-command .ss-map-scan{width:min(76%,390px)}.ss-command .ss-map-scan em{font-size:7px}.ss-command .ss-alert-queue strong{font-size:18px}.ss-command .ss-sensitivity-policy{gap:5px}}
 @media(prefers-reduced-motion:reduce){.ss-command .ss-map-scan span{animation:none;opacity:.55}}
+
+
+/* Exact screenshot reference: straight full-world satellite map with a centered cyber radar overlay. */
+.ss-command .ss-live-map .leaflet-tile-pane{
+  filter:saturate(1.08) brightness(.9) contrast(1.05);
+}
+.ss-command .ss-live-map{
+  height:470px;
+  background:#06152d;
+}
+.ss-command .ss-live-map .leaflet-container{
+  background:#06152d;
+}
+.ss-command .ss-map-wrap{
+  overflow:hidden;
+}
+.ss-command .ss-map-scan{
+  left:50%;
+  top:50%;
+  width:min(68%,390px);
+  aspect-ratio:1;
+  transform:translate(-50%,-50%);
+  border-color:rgba(56,189,248,.7);
+  box-shadow:0 0 0 22px rgba(34,211,238,.08),0 0 0 48px rgba(34,211,238,.055),0 0 0 76px rgba(34,211,238,.035),inset 0 0 35px rgba(34,211,238,.1);
+}
+.ss-command .ss-map-scan:before{
+  inset:12%;
+  border-color:rgba(56,189,248,.38);
+}
+.ss-command .ss-map-scan:after{
+  inset:25%;
+  border-color:rgba(56,189,248,.32);
+}
+@media(max-width:640px){
+  .ss-command .ss-live-map{height:340px}
+  .ss-command .ss-map-scan{width:min(72%,260px)}
+}
