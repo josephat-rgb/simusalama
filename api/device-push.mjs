@@ -88,6 +88,7 @@ export default async function handler(req, res) {
         phoneId = matches.docs[0].id;
       }
       const requestType = clean(body.requestType, 60) || "live-location";
+      if (requestType !== "live-location") return send(res, 400, { ok: false, error: "unsupported_request_type" });
       if (!/^[A-Za-z0-9_-]{1,180}$/.test(phoneId)) return send(res, 400, { ok: false, error: "invalid_phone_id" });
       const phoneRef = db.collection("phones").doc(phoneId);
       const phoneSnap = await phoneRef.get();
@@ -98,9 +99,10 @@ export default async function handler(req, res) {
       if (!ownerId || !targetDeviceId) return send(res, 409, { ok: false, error: "target_device_not_registered" });
       if (ownerId === user.uid) return send(res, 400, { ok: false, error: "cannot_request_own_device" });
       const tokenSnap = await db.collection(TOKEN_COLLECTION)
-        .where("userId", "==", ownerId).where("deviceId", "==", targetDeviceId)
-        .where("active", "==", true).limit(5).get();
-      const tokens = tokenSnap.docs.map((doc) => clean(doc.data().token, 4096)).filter(Boolean);
+        .where("userId", "==", ownerId).limit(50).get();
+      const tokens = tokenSnap.docs
+        .filter((doc) => doc.data().deviceId === targetDeviceId && doc.data().active === true)
+        .map((doc) => clean(doc.data().token, 4096)).filter(Boolean).slice(0, 5);
       if (!tokens.length) return send(res, 409, { ok: false, error: "target_app_not_registered_for_push" });
       const requestRef = db.collection(REQUEST_COLLECTION).doc();
       const request = {
@@ -153,8 +155,8 @@ export default async function handler(req, res) {
       }
       await batch.commit();
       const requesterTokens = await db.collection(TOKEN_COLLECTION)
-        .where("userId", "==", request.requesterId).where("active", "==", true).limit(20).get();
-      await deliver(app, requesterTokens.docs.map((doc) => clean(doc.data().token, 4096)), {
+        .where("userId", "==", request.requesterId).limit(50).get();
+      await deliver(app, requesterTokens.docs.filter((doc) => doc.data().active === true).map((doc) => clean(doc.data().token, 4096)), {
         title: decision === "accept" ? "Ombi limekubaliwa" : "Ombi limekataliwa",
         body: decision === "accept" ? "Mmiliki amekubali ombi la Live Location." : "Mmiliki amekataa ombi la Live Location."
       }, { type: "device_access_response", requestId, status: decision === "accept" ? "accepted" : "rejected", route: "/notifications" });
