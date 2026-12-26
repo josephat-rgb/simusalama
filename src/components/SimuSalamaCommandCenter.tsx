@@ -299,7 +299,7 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("{t("TAARIFA ZA ENEO MUDA HALISI")}")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={mapCenter} zoom={located.length ? 6 : 5} scrollWheelZoom className="ss-live-map">
               <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
