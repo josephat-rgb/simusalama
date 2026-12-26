@@ -260,7 +260,7 @@ export default function SimuSalamaCommandCenter() {
           <div className="ss-panel-heading"><div><span>PROTECTED EMAIL NETWORK</span><h3>{t("Ufuatiliaji wa Protected Emails")}</h3></div><b className="ss-count-pill">{activeProtectedEmails.length} ACTIVE</b></div>
           <div className="ss-security-monitor">
             <div className="ss-radar-stage ss-radar-email"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">EMAIL</b>
-              {activeProtectedEmails.slice(0, 8).map((record, index) => <em key={record.email} className="ss-network-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${30 + (index % 3) * 8}%` } as React.CSSProperties} />)}
+              {activeProtectedEmails.slice(0, 8).map((record, index) => <em key={record.email} className="ss-network-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${30 + (index % 3) * 8}%` } as any} />)}
             </div>
             <div className="ss-security-readout"><strong>{uniqueProtectedEmails.length}</strong><span>{t("Emails zilizotambuliwa")}</span><strong>{activeProtectedEmails.length}</strong><span>{t("Zilizo active")}</span><small>{latestProtectedEmail ? `${t("Rekodi ya karibuni")}: ${latestProtectedEmail.email}` : t("Hakuna protected email iliyopatikana kwenye data iliyosomwa.")}</small></div>
           </div>
@@ -271,7 +271,7 @@ export default function SimuSalamaCommandCenter() {
           <div className="ss-panel-heading"><div><span>ALERTS PRODUCTION • LIVE SIGNALS</span><h3>{t("Kituo cha uzalishaji wa tahadhari")}</h3></div><b className="ss-scan-state"><i /> {t("MONITOR")}</b></div>
           <div className="ss-security-monitor">
             <div className="ss-radar-stage ss-radar-alert"><div className="ss-radar-grid"><i /><i /><i /><span /></div><div className="ss-radar-sweep" /><b className="ss-radar-core">ALERT</b>
-              {alerts.slice(0, 8).map((item, index) => <em key={item.id || index} className="ss-alert-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${28 + (index % 3) * 9}%` } as React.CSSProperties} />)}
+              {alerts.slice(0, 8).map((item, index) => <em key={item.id || index} className="ss-alert-blip" style={{ "--blip-angle": `${index * 45}deg`, "--blip-radius": `${28 + (index % 3) * 9}%` } as any} />)}
             </div>
             <div className="ss-security-readout"><strong>{alerts.length}</strong><span>{t("Alerts zilizorekodiwa")}</span><strong>{notifications.length}</strong><span>{t("Notifications")}</span><small>{latestSystemAlert ? `${t("Tukio la mwisho")}: ${latestSystemAlert.title || latestSystemAlert.type || t("Alert ya mfumo")}` : t("Hakuna system alert iliyopatikana kwenye data iliyosomwa.")}</small></div>
           </div>
