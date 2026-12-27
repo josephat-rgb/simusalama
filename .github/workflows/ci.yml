@@ -27,6 +27,7 @@ jobs:
       - name: Validate serverless JavaScript syntax
         run: |
           node --check api/device-push.mjs
+          node --check api/admin-delete-user.mjs
           node --check api/ota-update.mjs
           node --check api/iris-agent.js
           node --check api/iris-chat.mjs
