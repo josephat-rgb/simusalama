@@ -172,8 +172,10 @@ export default function MyPhones() {
                 {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? (
                   <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, false)} className="mt-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Zima Live Location"}</button>
                 ) : (
-                  <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, true)} className="mt-2 rounded-lg bg-cyan-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Kubali na Washa Live Location"}</button>
-                  {phone.trackingDeviceId && phone.trackingDeviceId !== getTrackingDeviceId() && <button disabled={requestBusyId === phone.id} onClick={() => void sendLiveLocationRequest(phone)} className="mt-2 ml-2 rounded-lg bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{requestBusyId === phone.id ? "Inatuma..." : "Tuma Ombi kwenye Simu Iliyosajiliwa"}</button>}
+                  <>
+                    {phone.trackingDeviceId === getTrackingDeviceId() && <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, true)} className="mt-2 rounded-lg bg-cyan-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Kubali na Washa Live Location"}</button>}
+                    {phone.trackingDeviceId && phone.trackingDeviceId !== getTrackingDeviceId() && <button disabled={requestBusyId === phone.id} onClick={() => void sendLiveLocationRequest(phone)} className="mt-2 rounded-lg bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{requestBusyId === phone.id ? "Inatuma..." : "Tuma Ombi kwenye Simu Iliyosajiliwa"}</button>}
+                  </>
                 )}
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
