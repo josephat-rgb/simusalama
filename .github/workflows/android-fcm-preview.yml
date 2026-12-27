@@ -42,7 +42,7 @@ jobs:
           import re
           path = Path("android/variables.gradle")
           source = path.read_text()
-          updated, count = re.subn(r'(minSdkVersion\\s*=\\s*)\\d+', r'\\g<1>28', source, count=1)
+          updated, count = re.subn(r'(minSdkVersion\s*=\s*)\d+', r'\g<1>28', source, count=1)
           if count != 1:
               raise SystemExit("Could not safely set Android minimum SDK to 28")
           path.write_text(updated)
@@ -65,14 +65,14 @@ jobs:
           if (!app || config.project_info?.project_id !== "lostlink-e7f81") {
             throw new Error("Firebase configuration must match lostlink-e7f81 / tz.simusalama.app");
           }
-          writeFileSync("android/app/google-services.json", raw + "\\n", { mode: 0o600 });
+          writeFileSync("android/app/google-services.json", raw + "\n", { mode: 0o600 });
           const rootPath = "android/build.gradle";
           let root = readFileSync(rootPath, "utf8");
           if (!root.includes("com.google.gms:google-services")) {
             const marker = "dependencies {";
             const at = root.indexOf(marker);
             if (at < 0) throw new Error("Android root Gradle dependencies block missing");
-            root = root.slice(0, at + marker.length) + "\\n        classpath 'com.google.gms:google-services:4.4.2'" + root.slice(at + marker.length);
+            root = root.slice(0, at + marker.length) + "\n        classpath 'com.google.gms:google-services:4.4.2'" + root.slice(at + marker.length);
             writeFileSync(rootPath, root);
           }
           const appPath = "android/app/build.gradle";
@@ -80,7 +80,7 @@ jobs:
           const plugin = "apply plugin: 'com.android.application'";
           if (!appGradle.includes("com.google.gms.google-services")) {
             if (!appGradle.includes(plugin)) throw new Error("Android app Gradle plugin marker missing");
-            appGradle = appGradle.replace(plugin, plugin + "\\napply plugin: 'com.google.gms.google-services'");
+            appGradle = appGradle.replace(plugin, plugin + "\napply plugin: 'com.google.gms.google-services'");
             writeFileSync(appPath, appGradle);
           }
           const manifestPath = "android/app/src/main/AndroidManifest.xml";
@@ -89,7 +89,7 @@ jobs:
             const start = manifest.indexOf("<manifest");
             const end = manifest.indexOf(">", start);
             if (start < 0 || end < 0) throw new Error("Android manifest root missing");
-            manifest = manifest.slice(0, end + 1) + '\\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' + manifest.slice(end + 1);
+            manifest = manifest.slice(0, end + 1) + '\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' + manifest.slice(end + 1);
             writeFileSync(manifestPath, manifest);
           }
           console.log("Firebase configuration validated for Android package tz.simusalama.app.");
