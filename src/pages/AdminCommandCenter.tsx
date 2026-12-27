@@ -65,6 +65,8 @@ export default function AdminCommandCenter() {
   const [alerts, setAlerts] = useState<any[]>([]);
   const [protectionRequests, setProtectionRequests] = useState<any[]>([]);
   const [dataErrors, setDataErrors] = useState<string[]>([]);
+  const [deleteUserBusyId, setDeleteUserBusyId] = useState("");
+  const [deleteUserMessage, setDeleteUserMessage] = useState("");
 
   useEffect(() => {
     let timer: number | undefined;
@@ -249,6 +251,44 @@ export default function AdminCommandCenter() {
   const formatTime = (value: any) => {
     if (!value) return "-";
     const date = value.toDate ? value.toDate() : new Date(value);    return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("sw-TZ");
+  };
+
+  const deleteUserAccount = async (targetUser: any) => {
+    const targetEmail = String(targetUser.email || "").trim().toLowerCase();
+    if (!targetUser.id || !targetEmail || targetEmail === ADMIN_EMAIL.toLowerCase()) {
+      setDeleteUserMessage("Akaunti hii haiwezi kufutwa kupitia sehemu hii.");
+      return;
+    }
+    const typedEmail = window.prompt(`Ili kufuta akaunti ya ${targetEmail}, andika email hiyo kamili kuthibitisha:`);
+    if (!typedEmail || typedEmail.trim().toLowerCase() !== targetEmail) {
+      setDeleteUserMessage("Uthibitisho haujalingana. Hakuna akaunti iliyofutwa.");
+      return;
+    }
+    if (!window.confirm(`Una uhakika? Akaunti ya ${targetEmail} na data zake zinazohusiana zitafutwa kabisa. Hatua hii haiwezi kurudishwa.`)) return;
+    setDeleteUserBusyId(targetUser.id);
+    setDeleteUserMessage("");
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error("Kikao cha Admin kimeisha. Ingia tena.");
+      const idToken = await currentUser.getIdToken();
+      const response = await fetch("/api/admin-delete-user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ userId: targetUser.id, confirmEmail: targetEmail }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || `Imeshindikana kufuta akaunti (HTTP ${response.status}).`);
+      setUsers((current) => current.filter((item) => item.id !== targetUser.id));
+      setPhones((current) => current.filter((item) => item.userId !== targetUser.id && item.ownerId !== targetUser.id));
+      setRegisteredPhones((current) => current.filter((item) => item.userId !== targetUser.id && item.ownerId !== targetUser.id));
+      setLiveLocationDocs((current) => current.filter((item) => item.id !== targetUser.id));
+      setPayments((current) => current.filter((item) => item.userId !== targetUser.id && item.ownerId !== targetUser.id));
+      setDeleteUserMessage(`Akaunti ${targetEmail} imefutwa. Rekodi ${result.deletedDocuments || 0} zimeondolewa.`);
+    } catch (error) {
+      setDeleteUserMessage(error instanceof Error ? error.message : "Imeshindikana kufuta akaunti.");
+    } finally {
+      setDeleteUserBusyId("");
+    }
   };
 
   const toggleShop = async (shop: any) => {
@@ -698,20 +738,28 @@ export default function AdminCommandCenter() {
         )}
 
         {tab === "users" && (
-          <div className="grid md:grid-cols-2 gap-3 mt-4">
-            {users.map((user) => (
-              <div key={user.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-                <p className="font-bold">{user.name || user.displayName || "Hana jina"}</p>
-                <p className="text-sm text-gray-400">{user.email || "-"}</p>
-                <p className="text-sm text-gray-400">Phone: {user.phone || "-"}</p>
-                <p className="text-sm text-gray-400">Role: {user.role || (user.email === ADMIN_EMAIL ? "admin" : "user")}</p>
-                <p className="text-sm text-gray-400">Location: {user.lastLocation || user.location || "-"}</p>
-                {user.latitude && user.longitude && <p className="text-xs text-gray-500">Lat/Lng: {user.latitude}, {user.longitude}</p>}
-                <p className="text-xs text-gray-400 mt-1">Plan: {user.plan || "free"} • Malipo: {user.paymentStatus || "pending"}</p>
-                {user.plan !== "admin_granted" && <button onClick={() => void grantFreePlan(user)} className="mt-2 bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">{t("Mpa BURE")}</button>}
-              </div>
-            ))}
-            {users.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna watumiaji.")}</p>}
+          <div className="mt-4">
+            {deleteUserMessage && <p role="status" className="mb-3 rounded-xl border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">{deleteUserMessage}</p>}
+            <p className="mb-3 text-xs text-gray-400">Futa akaunti za majaribio au za kubuni. Lazima uthibitishe email kamili. Akaunti ya Admin haiwezi kufutwa hapa.</p>
+            <div className="grid md:grid-cols-2 gap-3">
+              {users.map((user) => (
+                <div key={user.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+                  <p className="font-bold">{user.name || user.displayName || "Hana jina"}</p>
+                  <p className="text-sm text-gray-400">{user.email || "-"}</p>
+                  <p className="text-sm text-gray-400">UID: {user.id}</p>
+                  <p className="text-sm text-gray-400">Phone: {user.phone || "-"}</p>
+                  <p className="text-sm text-gray-400">Role: {user.role || (user.email === ADMIN_EMAIL ? "admin" : "user")}</p>
+                  <p className="text-sm text-gray-400">Location: {user.lastLocation || user.location || "-"}</p>
+                  {user.latitude && user.longitude && <p className="text-xs text-gray-500">Lat/Lng: {user.latitude}, {user.longitude}</p>}
+                  <p className="text-xs text-gray-400 mt-1">Plan: {user.plan || "free"} • Malipo: {user.paymentStatus || "pending"}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {user.plan !== "admin_granted" && <button onClick={() => void grantFreePlan(user)} className="bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">{t("Mpa BURE")}</button>}
+                    {user.email !== ADMIN_EMAIL && user.email && <button disabled={deleteUserBusyId === user.id} onClick={() => void deleteUserAccount(user)} className="bg-red-700 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50">{deleteUserBusyId === user.id ? "Inafuta..." : "Futa Akaunti"}</button>}
+                  </div>
+                </div>
+              ))}
+              {users.length === 0 && <p className="text-sm text-gray-500">{t("Hakuna watumiaji.")}</p>}
+            </div>
           </div>
         )}
 
