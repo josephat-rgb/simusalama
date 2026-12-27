@@ -1,0 +1,110 @@
+name: SimuSalama Android FCM Preview Build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.ts"
+      - "src/components/NativePushBridge.tsx"
+      - "src/pages/TrackingConsent.tsx"
+      - ".github/workflows/android-apk.yml"
+      - ".github/workflows/android-fcm-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-fcm-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install dependencies
+        run: npm install
+      - name: Build and type-check web app
+        run: npm run build
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Set Android 9 minimum compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android/variables.gradle")
+          source = path.read_text()
+          updated, count = re.subn(r'(minSdkVersion\\s*=\\s*)\\d+', r'\\g<1>28', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not safely set Android minimum SDK to 28")
+          path.write_text(updated)
+          PY
+      - name: Configure Firebase Cloud Messaging
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing ANDROID_GOOGLE_SERVICES_JSON GitHub Actions secret."
+            exit 1
+          fi
+          node --input-type=module - <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const raw = process.env.ANDROID_GOOGLE_SERVICES_JSON;
+          const config = JSON.parse(raw);
+          const app = (config.client || []).find((client) =>
+            client.client_info?.android_client_info?.package_name === "tz.simusalama.app"
+          );
+          if (!app || config.project_info?.project_id !== "lostlink-e7f81") {
+            throw new Error("Firebase configuration must match lostlink-e7f81 / tz.simusalama.app");
+          }
+          writeFileSync("android/app/google-services.json", raw + "\\n", { mode: 0o600 });
+          const rootPath = "android/build.gradle";
+          let root = readFileSync(rootPath, "utf8");
+          if (!root.includes("com.google.gms:google-services")) {
+            const marker = "dependencies {";
+            const at = root.indexOf(marker);
+            if (at < 0) throw new Error("Android root Gradle dependencies block missing");
+            root = root.slice(0, at + marker.length) + "\\n        classpath 'com.google.gms:google-services:4.4.2'" + root.slice(at + marker.length);
+            writeFileSync(rootPath, root);
+          }
+          const appPath = "android/app/build.gradle";
+          let appGradle = readFileSync(appPath, "utf8");
+          const plugin = "apply plugin: 'com.android.application'";
+          if (!appGradle.includes("com.google.gms.google-services")) {
+            if (!appGradle.includes(plugin)) throw new Error("Android app Gradle plugin marker missing");
+            appGradle = appGradle.replace(plugin, plugin + "\\napply plugin: 'com.google.gms.google-services'");
+            writeFileSync(appPath, appGradle);
+          }
+          const manifestPath = "android/app/src/main/AndroidManifest.xml";
+          let manifest = readFileSync(manifestPath, "utf8");
+          if (!manifest.includes("android.permission.POST_NOTIFICATIONS")) {
+            const start = manifest.indexOf("<manifest");
+            const end = manifest.indexOf(">", start);
+            if (start < 0 || end < 0) throw new Error("Android manifest root missing");
+            manifest = manifest.slice(0, end + 1) + '\\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' + manifest.slice(end + 1);
+            writeFileSync(manifestPath, manifest);
+          }
+          console.log("Firebase configuration validated for Android package tz.simusalama.app.");
+          NODE
+      - name: Sync Capacitor Android plugins
+        run: npx cap sync android
+      - name: Build Android debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Upload FCM preview APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: simusalama-fcm-preview-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
