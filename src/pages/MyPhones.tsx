@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
+import { ensureLocationPermission } from "../lib/ensureLocationPermission";
 import { useLanguage } from "../context/LanguageContext";
 import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
@@ -82,6 +83,7 @@ export default function MyPhones() {
     setConsentBusyId(phone.id);
     setConsentMessage("");
     try {
+      if (grant && !(await ensureLocationPermission())) throw new Error("Ruhusa ya GPS haijatolewa. Ruhusu Location kwenye simu kabla ya kuwasha Live Location.");
       await updateDoc(doc(db, "phones", phone.id), grant ? {
         trackingConsent: "granted",
         trackingConsentAt: serverTimestamp(),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { auth } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
+import { ensureLocationPermission } from "../lib/ensureLocationPermission";
 
 type ConsentRequest = { id: string; phoneLabel: string; createdAt: string | null };
 export default function TrackingConsent() {
@@ -38,6 +39,7 @@ export default function TrackingConsent() {
     setBusy(true);
     setMessage("");
     try {
+      if (decision === "accept" && !(await ensureLocationPermission())) throw new Error("Ruhusa ya GPS haijatolewa. Bila ruhusa ya Location hatuwezi kuwasha Live Location.");
       const result = await callApi({ action: "respond", requestId, decision });
       setRequest(null);
       setMessage(result.trackingEnabled

@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
 import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -35,7 +37,7 @@ type PendingPoint = {
 };
 
 const QUEUE_PREFIX = "SIMU_YANGU_PENDING_LOCATIONS_";
-const isInstalledApp = () => window.matchMedia("(display-mode: standalone)").matches
+const isInstalledApp = () => Capacitor.isNativePlatform() || window.matchMedia("(display-mode: standalone)").matches
   || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
 
@@ -133,48 +135,52 @@ export default function LocationHeartbeat() {
         });
         if (!duePhones.length) return;
 
-        await new Promise<void>((resolve) => {
-          navigator.geolocation.getCurrentPosition(async (position) => {
-            const battery = await getBatteryPercent();
-            for (const phone of duePhones) {
-              const point: PendingPoint = {
-                imei: phone.imei,
-                phoneId: phone.id,
-                ownerId: phone.ownerId,
-                userId: phone.userId,
-                latitude: position.coords.latitude,
-                longitude: position.coords.longitude,
-                locationText: `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)}`,
-                battery,
-                accuracy: position.coords.accuracy,
-                createdAt: new Date().toISOString(),
-                recordRefs: phone.recordRefs,
-                source: "app-heartbeat",
-                status: "pending",
-              };
-              try {
-                if (!navigator.onLine) throw new Error("Offline");
-                const { status: _status, createdAt, recordRefs, ...fields } = point;
-                await addDoc(collection(db, "locationHistory"), {
-                  ...fields,
-                  createdAt: serverTimestamp(),
-                  capturedAt: new Date(createdAt),
-                  source: "app-heartbeat",
-                  status: "sent",
-                });
-                await updatePhoneLocation({ ...point, recordRefs });
-                localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
-              } catch (error) {
-                console.warn("Saving location locally until the phone is online", error);
-                // Do not persist precise location offline; retry only after consent is revalidated.
+        const position = Capacitor.isNativePlatform()
+          ? await Geolocation.getCurrentPosition({ enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
+          : await new Promise<GeolocationPosition>((resolve, reject) => {
+              if (!navigator.geolocation) {
+                reject(new Error("Kifaa hiki hakiungi mkono GPS."));
+                return;
               }
-            }
-            resolve();
-          }, (error) => {
-            console.warn("Location heartbeat unavailable", error.message);
-            resolve();
-          }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
-        });
+              navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 15000,
+              });
+            });
+        const battery = await getBatteryPercent();
+        for (const phone of duePhones) {
+          const point: PendingPoint = {
+            imei: phone.imei,
+            phoneId: phone.id,
+            ownerId: phone.ownerId,
+            userId: phone.userId,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            locationText: `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)}`,
+            battery,
+            accuracy: position.coords.accuracy,
+            createdAt: new Date().toISOString(),
+            recordRefs: phone.recordRefs,
+            source: "app-heartbeat",
+            status: "pending",
+          };
+          try {
+            if (!navigator.onLine) throw new Error("Offline");
+            const { status: _status, createdAt, recordRefs, ...fields } = point;
+            await addDoc(collection(db, "locationHistory"), {
+              ...fields,
+              createdAt: serverTimestamp(),
+              capturedAt: new Date(createdAt),
+              source: "app-heartbeat",
+              status: "sent",
+            });
+            await updatePhoneLocation({ ...point, recordRefs });
+            localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
+          } catch (error) {
+            console.warn("Could not send location point; precise location is not queued offline.", error);
+          }
+        }
       } catch (error) {
         console.error("Location heartbeat failed", error);
       } finally {
