@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useLanguage } from "../context/LanguageContext";
 import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
@@ -29,6 +30,43 @@ export default function MyPhones() {
   const [error, setError] = useState("");
   const [consentBusyId, setConsentBusyId] = useState("");
   const [consentMessage, setConsentMessage] = useState("");
+  const [pushMessage, setPushMessage] = useState("");
+  const [requestBusyId, setRequestBusyId] = useState("");
+
+  const enablePushNotifications = () => {
+    window.dispatchEvent(new Event("simusalama:enable-push"));
+    setPushMessage("Tunaomba ruhusa ya notifications. Fuata ujumbe wa ruhusa kwenye simu.");
+  };
+
+  const sendLiveLocationRequest = async (phone: any) => {
+    setRequestBusyId(phone.id);
+    setConsentMessage("");
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error("Ingia tena kwenye akaunti yako.");
+      const response = await fetch("/api/tracking-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${await currentUser.getIdToken()}` },
+        body: JSON.stringify({ action: "request", phoneId: phone.id, phoneCollection: "phones", deviceId: getTrackingDeviceId() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || "Imeshindikana kutuma ombi.");
+      setConsentMessage("Ombi limetumwa kwenye simu iliyosajiliwa. Mmiliki wa kifaa hicho lazima abonyeze Kubali kwenye notification ili Live Location ianze.");
+    } catch (requestError) {
+      setConsentMessage(requestError instanceof Error ? requestError.message : "Imeshindikana kutuma ombi.");
+    } finally {
+      setRequestBusyId("");
+    }
+  };
+
+  useEffect(() => {
+    const onPushStatus = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      if (detail?.message) setPushMessage(detail.message);
+    };
+    window.addEventListener("simusalama:push-status", onPushStatus);
+    return () => window.removeEventListener("simusalama:push-status", onPushStatus);
+  }, []);
 
   const setLiveConsent = async (phone: any, grant: boolean) => {
     const uid = auth.currentUser?.uid;
@@ -112,6 +150,7 @@ export default function MyPhones() {
           <button onClick={() => { window.location.href = "/dashboard"; }} className="bg-gray-100 px-3 py-2 rounded-xl text-sm font-bold">{t("← Dashboard")}</button>
         </div>
         <p className="text-gray-500 mt-1">Simu zilizosajiliwa na ripoti zako, mpya zaidi kwanza.</p>
+        {Capacitor.isNativePlatform() && <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3"><p className="font-semibold text-blue-950">Push Notifications za SimuSalama</p><p className="mt-1 text-xs text-blue-900">Washa ili simu hii ipokee ombi la Live Location hata app ikiwa imefungwa.</p><button onClick={enablePushNotifications} className="mt-2 rounded-lg bg-blue-800 px-3 py-2 text-sm font-bold text-white">Washa Push Notifications</button>{pushMessage && <p className="mt-2 text-xs text-blue-900" role="status">{pushMessage}</p>}</div>}
         {loading && <SimuSalamaLoader />}
         {error && <p className="mt-4 p-3 bg-red-50 text-red-700 rounded-xl text-sm">{error}</p>}
         {consentMessage && <p className="mt-3 p-3 rounded-xl bg-cyan-50 text-cyan-950 text-sm" role="status">{consentMessage}</p>}
@@ -134,6 +173,7 @@ export default function MyPhones() {
                   <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, false)} className="mt-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Zima Live Location"}</button>
                 ) : (
                   <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, true)} className="mt-2 rounded-lg bg-cyan-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Kubali na Washa Live Location"}</button>
+                  {phone.trackingDeviceId && phone.trackingDeviceId !== getTrackingDeviceId() && <button disabled={requestBusyId === phone.id} onClick={() => void sendLiveLocationRequest(phone)} className="mt-2 ml-2 rounded-lg bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{requestBusyId === phone.id ? "Inatuma..." : "Tuma Ombi kwenye Simu Iliyosajiliwa"}</button>}
                 )}
               </div>
               <div className="flex flex-wrap gap-2 mt-3">

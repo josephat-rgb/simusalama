@@ -32,6 +32,8 @@ jobs:
           node --check api/iris-command.mjs
           node --check api/iris-admin-data.mjs
           node --check api/admin-delete-user.mjs
+          node --check api/push-register.mjs
+          node --check api/tracking-request.mjs
           node --check server/iris-backend.mjs
           node --check server/iris-agent-core.mjs
           node --test tests/ota-update.test.mjs

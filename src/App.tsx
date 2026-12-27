@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type ReactElement } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "./context/AuthContext";
 import LocationHeartbeat from "./components/LocationHeartbeat";
+import NativePushBridge from "./components/NativePushBridge";
 import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
 const Login = lazy(() => import("./pages/Login"));
@@ -16,6 +17,7 @@ const FoundPhonesList = lazy(() => import("./pages/FoundPhonesList"));
 const Tracking = lazy(() => import("./pages/Tracking"));
 const MapView = lazy(() => import("./pages/MapView"));
 const MyPhones = lazy(() => import("./pages/MyPhones"));
+const TrackingConsent = lazy(() => import("./pages/TrackingConsent"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -58,6 +60,7 @@ export default function App() {
   const withHeartbeat = (element: ReactElement) => (
     <Suspense fallback={<PageLoading />}>
       {user && <LocationHeartbeat />}
+      {user && <NativePushBridge />}
       {element}
     </Suspense>
   );
@@ -78,6 +81,7 @@ export default function App() {
   if (path === "/settings") return withHeartbeat(<Settings />);
   if (path === "/notifications") return withHeartbeat(<Notifications />);
   if (path === "/my-phones") return withHeartbeat(<MyPhones />);
+  if (path === "/tracking-consent") return withHeartbeat(<TrackingConsent />);
   if (path === "/register-phone") return withHeartbeat(<RegisterPhone />);
   if (path === "/weka-ulinzi") return withHeartbeat(<WekaUlinzi />);
   if (path === "/report") return withHeartbeat(<ReportLostPhone />);

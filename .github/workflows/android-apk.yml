@@ -79,6 +79,55 @@ jobs:
         env:
           SIMUSALAMA_BUNDLE_VERSION: ${{ steps.ota_bundle.outputs.version }}
         run: npx cap add android
+      - name: Configure Firebase Cloud Messaging for Android
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Repository secret ANDROID_GOOGLE_SERVICES_JSON is required for Android push notifications."
+            exit 1
+          fi
+          node --input-type=module - <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const raw = process.env.ANDROID_GOOGLE_SERVICES_JSON;
+          const config = JSON.parse(raw);
+          const app = (config.client || []).find((client) =>
+            client.client_info?.android_client_info?.package_name === "tz.simusalama.app"
+          );
+          if (!app) throw new Error("google-services.json does not contain Android package tz.simusalama.app");
+          if (config.project_info?.project_id !== "lostlink-e7f81") {
+            throw new Error("google-services.json belongs to a different Firebase project; expected lostlink-e7f81");
+          }
+          writeFileSync("android/app/google-services.json", raw + "\n", { mode: 0o600 });
+          const rootGradlePath = "android/build.gradle";
+          let rootGradle = readFileSync(rootGradlePath, "utf8");
+          if (!rootGradle.includes("com.google.gms:google-services")) {
+            const anchor = "dependencies {";
+            const index = rootGradle.indexOf(anchor);
+            if (index < 0) throw new Error("Could not find root Gradle buildscript dependencies block");
+            const insertAt = index + anchor.length;
+            rootGradle = rootGradle.slice(0, insertAt) + "\n        classpath 'com.google.gms:google-services:4.4.2'" + rootGradle.slice(insertAt);
+            writeFileSync(rootGradlePath, rootGradle);
+          }
+          const appGradlePath = "android/app/build.gradle";
+          let appGradle = readFileSync(appGradlePath, "utf8");
+          if (!appGradle.includes("com.google.gms.google-services")) {
+            const plugin = "apply plugin: 'com.android.application'";
+            if (!appGradle.includes(plugin)) throw new Error("Could not find Android application Gradle plugin");
+            appGradle = appGradle.replace(plugin, plugin + "\napply plugin: 'com.google.gms.google-services'");
+            writeFileSync(appGradlePath, appGradle);
+          }
+          const manifestPath = "android/app/src/main/AndroidManifest.xml";
+          let manifest = readFileSync(manifestPath, "utf8");
+          if (!manifest.includes("android.permission.POST_NOTIFICATIONS")) {
+            const start = manifest.indexOf("<manifest");
+            const end = manifest.indexOf(">", start);
+            if (start < 0 || end < 0) throw new Error("Could not locate Android manifest root");
+            manifest = manifest.slice(0, end + 1) + "\n    <uses-permission android:name=\\"android.permission.POST_NOTIFICATIONS\\" />" + manifest.slice(end + 1);
+            writeFileSync(manifestPath, manifest);
+          }
+          console.log("Firebase Android configuration validated and installed for tz.simusalama.app.");
+          NODE
       - name: Set Android 9 minimum compatibility
         run: |
           python3 - <<'PY'
