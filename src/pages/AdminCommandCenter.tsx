@@ -331,13 +331,18 @@ export default function AdminCommandCenter() {
       if (!response.ok || !result.success) throw new Error(result.error || t("Imeshindwa kufuta simu."));
       const ownerId = String(phone.userId || phone.ownerId || "");
       setRegisteredPhones((items) => items.filter((item) => item.id !== phone.id));
-      setPhones((items) => items.filter((item) =>
-        item.id !== phone.id && item.phoneId !== phone.id
-        && !(String(item.imei || "").trim() === imei
-          && (!ownerId || String(item.userId || item.ownerId || "") === ownerId))
-      ));
+      if (result.cleanupComplete !== false) {
+        setPhones((items) => items.filter((item) =>
+          item.id !== phone.id && item.phoneId !== phone.id
+          && !(String(item.imei || "").trim() === imei
+            && (!ownerId || String(item.userId || item.ownerId || "") === ownerId))
+        ));
+      }
       setPhoneDeleteMessage(
-        t("Simu imeondolewa.") + ` ${result.deletedRecords || 0} ` + t("rekodi zimefutwa; location points:") + ` ${result.deletedLocationPoints || 0}.`
+        result.cleanupComplete === false
+          ? t("Rekodi kuu ya simu imefutwa, lakini baadhi ya ripoti au historia bado zinahitaji kusafishwa. Refresh na kagua tena;")
+            + " " + (Array.isArray(result.cleanupErrors) ? result.cleanupErrors.join(" • ") : "")
+          : t("Simu imeondolewa.") + ` ${result.deletedRecords || 0} ` + t("rekodi zimefutwa; location points:") + ` ${result.deletedLocationPoints || 0}.`
       );
     } catch (error) {
       setPhoneDeleteMessage(error instanceof Error ? error.message : t("Hitilafu imetokea wakati wa kufuta simu."));
