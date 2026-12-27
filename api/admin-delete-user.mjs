@@ -66,22 +66,24 @@ export default async function adminDeleteUser(req, res) {
     const app = getAdminApp();
     const auth = app.auth();
     const db = app.firestore();
-    const account = await auth.getUser(userId);
-    if (!account.email || account.email.trim().toLowerCase() !== confirmEmail) {
-      return send(res, 409, { success: false, error: "Email ya uthibitisho haifanani na akaunti iliyochaguliwa." });
+    let account = null;
+    try {
+      account = await auth.getUser(userId);
+    } catch (error) {
+      if (error?.code !== "auth/user-not-found") throw error;
     }
-    if (account.email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
-      return send(res, 403, { success: false, error: "Akaunti ya Admin haiwezi kufutwa." });
-    }
-
     const userDoc = db.collection("users").doc(userId);
     const userSnapshot = await userDoc.get();
-    if (!userSnapshot.exists) {
-      return send(res, 404, { success: false, error: "Wasifu wa mtumiaji haupo. Hakuna kilichofutwa." });
-    }
     const storedEmail = String(userSnapshot.get("email") || "").trim().toLowerCase();
-    if (storedEmail && storedEmail !== confirmEmail) {
-      return send(res, 409, { success: false, error: "Email ya Firebase na wasifu wa Firestore hazilingani." });
+    const authEmail = String(account?.email || "").trim().toLowerCase();
+    if (!userSnapshot.exists && !account) {
+      return send(res, 404, { success: false, error: "Akaunti na wasifu wake havipo. Hakuna kilichofutwa." });
+    }
+    if ((authEmail && authEmail !== confirmEmail) || (storedEmail && storedEmail !== confirmEmail)) {
+      return send(res, 409, { success: false, error: "Email ya uthibitisho haifanani na akaunti iliyochaguliwa." });
+    }
+    if (authEmail === ADMIN_EMAIL.toLowerCase() || storedEmail === ADMIN_EMAIL.toLowerCase()) {
+      return send(res, 403, { success: false, error: "Akaunti ya Admin haiwezi kufutwa." });
     }
 
     const refs = new Map();
@@ -96,13 +98,16 @@ export default async function adminDeleteUser(req, res) {
       }
     }
 
-    // Remove the Auth identity first so the account cannot continue signing in.
-    await auth.deleteUser(userId);
+    // Delete related Firestore records first. If cleanup fails, the Auth account
+    // remains available so the Admin can safely retry this same operation.
     let deletedDocuments = 0;
     for (const reference of refs.values()) {
       await db.recursiveDelete(reference);
       deletedDocuments += 1;
     }
+    // Auth deletion is last. The endpoint is idempotent if an earlier attempt
+    // already removed Auth but left some Firestore records behind.
+    if (account) await auth.deleteUser(userId);
 
     console.info("Admin deleted a user account and related records", {
       adminUid: adminUser.uid,
