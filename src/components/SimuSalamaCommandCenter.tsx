@@ -492,6 +492,7 @@ export default function SimuSalamaCommandCenter() {
                 </Fragment>
               ))}
             </MapContainer>
+            <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
           </div>
           <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("GPS ya sasa")}</span><span>{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("rekodi")} • {located.length} {t("LIVE")} • {staleLocated.length} {t("za zamani")}</span></div>
           <div className="ss-map-foot"><span>{located.length ? `${located.length} ${t("vifaa vina GPS mpya iliyothibitishwa.")}` : t("Hakuna GPS mpya iliyothibitishwa ndani ya dakika 2. Historia ya zamani haionyeshwi kama LIVE.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
