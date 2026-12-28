@@ -226,6 +226,25 @@ export default function MyPhones() {
                   <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, true)} className="mt-2 rounded-lg bg-cyan-800 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Kubali na Washa Live Location"}</button>
                 )}
               </div>
+              {Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && phone.trackingConsent === "granted" && phone.trackingStatus === "active" && (
+                <section className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3" aria-label="Ruhusa za location ya background">
+                  <p className="font-bold text-amber-950">Ruhusa za GPS ya Background</p>
+                  <p className="mt-1 text-sm text-amber-900">Ili SimuSalama itume location simu ikiwa imefungwa au app ikiwa background, hakikisha ruhusa hizi zimewashwa:</p>
+                  <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-amber-950">
+                    <li>Location: ruhusu matumizi ya location na chagua <strong>Allow all the time</strong> / <strong>Ruhusu kila wakati</strong>.</li>
+                    <li>Washa <strong>Use precise location</strong> / Mahali sahihi.</li>
+                    <li>Ruhusu notifications za SimuSalama ili huduma ya GPS ya Android iendelee kuonekana.</li>
+                    <li>Kwenye Battery settings, chagua <strong>Unrestricted</strong> / <strong>No restrictions</strong> kwa SimuSalama ikiwa chaguo hilo lipo.</li>
+                    <li>Ikiwa simu ina Auto-start, ruhusu SimuSalama kuanza yenyewe.</li>
+                  </ol>
+                  <p className="mt-2 text-xs text-amber-900">Majina ya mipangilio hutofautiana kulingana na Android na aina ya simu. Android inaweza kukupeleka kwenye ukurasa wa ruhusa ili uthibitishe “Allow all the time”.</p>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event("simusalama:retry-background-location-permission"))}
+                    className="mt-3 w-full rounded-lg bg-amber-800 px-3 py-2 text-sm font-bold text-white"
+                  >Omba / Jaribu tena ruhusa za Background</button>
+                </section>
+              )}
               <div className="flex flex-wrap gap-2 mt-3">
                 <button onClick={() => { window.location.href = `/track/${phone.id}`; }} className="bg-blue-700 text-white font-bold px-3 py-2 rounded-xl text-sm">Tazama Hali</button>
                 <button onClick={() => { window.location.href = `/report?id=${phone.id}&source=phones`; }} className="bg-white border-2 border-blue-200 text-blue-800 font-bold px-3 py-2 rounded-xl text-sm">Ripoti Imepotea</button>
