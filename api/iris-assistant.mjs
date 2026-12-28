@@ -68,7 +68,7 @@ ${instruction}`;
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(5000),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 700, responseMimeType: "application/json" } }),
       });
       const data = await response.json().catch(() => ({}));
@@ -115,7 +115,7 @@ ${instruction}`;
       if (!response.ok || data.error) throw new Error(data.error?.message || `OpenAI HTTP ${response.status}`);
       const raw = String(data.choices?.[0]?.message?.content || "").trim();
       if (!raw) throw new Error("OpenAI haikurudisha mpango.");
-      const plan = JSON.parse(raw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, ""));
+      const plan = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
       if (!Array.isArray(plan.actions) || plan.actions.length > 5) throw new Error("Iris imerudisha mpango usio sahihi.");
       for (const item of plan.actions) {
         if (!ALLOWED_ACTIONS.has(item?.action) || !item.args || typeof item.args !== "object" || Array.isArray(item.args)) throw new Error("Mpango una hatua isiyoruhusiwa.");
