@@ -3,7 +3,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import L from "leaflet";
-import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
@@ -465,6 +465,26 @@ export default function SimuSalamaCommandCenter() {
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <LiveLocationViewport devices={located} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+              {recordedTracks.flatMap((track) => {
+                const points = track.points;
+                if (points.length < 2) return [];
+                return [
+                  <Polyline key={`track-line:${track.phoneId}`} positions={points.map((point) => [point.latitude, point.longitude] as [number, number])}
+                    pathOptions={{ color: "#fbbf24", weight: 1.5, opacity: 0.62, lineCap: "round", lineJoin: "round" }} />,
+                  ...points.slice(1).map((point, index) => {
+                    const previous = points[index];
+                    const lat1 = previous.latitude * Math.PI / 180;
+                    const lat2 = point.latitude * Math.PI / 180;
+                    const dLon = (point.longitude - previous.longitude) * Math.PI / 180;
+                    const y = Math.sin(dLon) * Math.cos(lat2);
+                    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+                    const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+                    const mid: [number, number] = [(previous.latitude + point.latitude) / 2, (previous.longitude + point.longitude) / 2];
+                    const arrowIcon = L.divIcon({ className: "ss-track-direction-arrow", html: '<span style="display:block;color:#fbbf24;font-size:13px;line-height:16px;text-shadow:0 0 4px #06152b;transform:rotate(' + bearing + 'deg)">➤</span>', iconSize: [16, 16], iconAnchor: [8, 8] });
+                    return <Marker key={`track-arrow:${track.phoneId}:${index}`} position={mid} icon={arrowIcon} interactive={false} />;
+                  })
+                ];
+              })}
               {recordedTracks.flatMap((track) => track.points.map((entry, index) => (
                 <CircleMarker key={`${track.phoneId}:${entry.point.id || index}`}
                   center={[entry.latitude, entry.longitude]}
