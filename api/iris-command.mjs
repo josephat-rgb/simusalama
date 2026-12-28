@@ -83,10 +83,15 @@ async function sendAnnouncement(projectId, userIds, message, adminUid) {
   if (unknownIds.length) throw Object.assign(new Error(`User ID hazipo: ${unknownIds.slice(0, 5).join(", ")}`), { statusCode: 404 });
 
   const now = new Date().toISOString();
+  const recipientProfiles = users.filter((user) => uniqueIds.includes(user.id)).map((user) => ({
+    userId: user.id,
+    email: user.email || null,
+    name: user.name || user.displayName || user.userName || user.username || null,
+  }));
   const created = await Promise.all(uniqueIds.map((userId) => createDocument(projectId, "notifications", {
     userId,
     ownerId: userId,
-    title: "Tangazo kutoka SimuSalama",
+    title: "Mwongozo kutoka SimuSalama",
     message: message.trim(),
     type: "announcement",
     source: "iris_admin_backend",
@@ -96,14 +101,16 @@ async function sendAnnouncement(projectId, userIds, message, adminUid) {
   })));
   await createDocument(projectId, "irisAgentLogs", {
     action: "send_announcement",
-    reason: `Admin ametuma tangazo kwa watumiaji ${uniqueIds.length}.`,
+    reason: `Iris imetuma mwongozo kwa watumiaji ${uniqueIds.length}.`,
     outcome: "success",
     source: "iris-admin-backend",
     adminUid,
     recipientCount: created.length,
+    recipients: recipientProfiles,
+    message: message.trim(),
     createdAt: now,
   });
-  return { action: "send_announcement", sent: created.length };
+  return { action: "send_announcement", sent: created.length, recipients: recipientProfiles, message: message.trim(), deliveryStatus: "notification_saved" };
 }
 
 async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
