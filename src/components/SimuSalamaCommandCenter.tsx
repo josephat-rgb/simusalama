@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { auth } from "../firebase";
+import { auth, db } from "../firebase";
+import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
@@ -60,6 +61,28 @@ export default function SimuSalamaCommandCenter() {
       refreshing.current = false;
     }
   }, [t]);
+
+  // Stream the newest consented GPS points directly from Firestore so the map
+  // updates as each registered phone reports a new position, without polling all collections.
+  useEffect(() => {
+    const liveQuery = query(
+      collection(db, "locationHistory"),
+      orderBy("createdAt", "desc"),
+      limit(200),
+    );
+    const unsubscribe = onSnapshot(liveQuery, (snapshot) => {
+      const livePoints = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      setData((current) => ({
+        ...current,
+        collections: { ...(current.collections || {}), locationHistory: livePoints },
+        updatedAt: new Date().toISOString(),
+      }));
+    }, (snapshotError) => {
+      console.error("Live GPS map subscription failed", snapshotError);
+      setError(snapshotError.message || "Imeshindikana kupokea GPS live.");
+    });
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     void refresh();
