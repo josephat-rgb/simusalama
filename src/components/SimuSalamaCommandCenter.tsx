@@ -13,6 +13,7 @@ type Device = {
   longitude: number | null; location: string; lastSeen: any; source: string;
 };
 
+const MIN_VALID_GPS_TIME = Date.UTC(2020, 0, 1);
 const millis = (value: any): number => {
   if (value === null || value === undefined || value === "") return 0;
   if (typeof value?.toDate === "function") {
@@ -23,13 +24,13 @@ const millis = (value: any): number => {
   if (typeof value === "object" && !(value instanceof Date)) {
     const seconds = Number(value.seconds ?? value._seconds);
     const nanos = Number(value.nanoseconds ?? value._nanoseconds ?? 0);
-    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000 + Math.floor(nanos / 1e6);
+    if (Number.isFinite(seconds) && seconds > 0) { const parsed = seconds * 1000 + Math.floor(nanos / 1e6); return parsed >= MIN_VALID_GPS_TIME ? parsed : 0; }
     return 0;
   }
-  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : 0;
-  if (typeof value === "number") return Number.isFinite(value) ? (value < 1e12 ? value * 1000 : value) : 0;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) && value.getTime() >= MIN_VALID_GPS_TIME ? value.getTime() : 0;
+  if (typeof value === "number") { const parsed = Number.isFinite(value) ? (value < 1e12 ? value * 1000 : value) : 0; return parsed >= MIN_VALID_GPS_TIME ? parsed : 0; }
   const parsed = new Date(value).getTime();
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  return Number.isFinite(parsed) && parsed >= MIN_VALID_GPS_TIME ? parsed : 0;
 };
 const coords = (lat: any, lng: any) => {
   const latitude = Number(lat), longitude = Number(lng);
@@ -491,7 +492,7 @@ export default function SimuSalamaCommandCenter() {
                 <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
-                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Usahihi")}: {device.source === "registered" ? "GPS" : "—"}</Popup>
+                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
                 </CircleMarker>
               ))}
             </MapContainer>
