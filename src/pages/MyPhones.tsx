@@ -44,6 +44,18 @@ export default function MyPhones() {
     setConsentBusyId(phone.id);
     setConsentMessage("");
     try {
+      if (grant) {
+        if (!navigator.geolocation) throw new Error("Kifaa hiki hakiungi mkono GPS.");
+        await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000,
+          });
+        }).catch(() => {
+          throw new Error("GPS haijaruhusiwa au haipatikani. Washa Location kwenye mipangilio ya simu/kivinjari kisha ujaribu tena.");
+        });
+      }
       await updateDoc(doc(db, "phones", phone.id), grant ? {
         trackingConsent: "granted",
         trackingConsentAt: serverTimestamp(),
@@ -59,7 +71,8 @@ export default function MyPhones() {
         trackingConsent: grant ? "granted" : "revoked",
         trackingStatus: grant ? "active" : "inactive",
       } : item));
-      setConsentMessage(grant ? "Umeruhusu Live Location kwenye kifaa hiki. Unaweza kusitisha ruhusa wakati wowote." : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
+      window.dispatchEvent(new Event("simusalama:tracking-consent-changed"));
+      setConsentMessage(grant ? "Umeruhusu Live Location na GPS imethibitishwa. Mfumo unaanza kutuma taarifa za eneo kifaa hiki kikiwa wazi na mtandaoni." : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
     } catch (consentError) {
       console.error("Could not update live-location consent", consentError);
       setConsentMessage("Imeshindikana kuhifadhi ruhusa. Hakikisha uko online kisha jaribu tena.");
