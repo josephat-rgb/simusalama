@@ -75,7 +75,7 @@ async function getAgentReport(res) {
     const projectId = getProjectId();
     const logs = await listDocuments(projectId, "irisAgentLogs", 100);
     const recent = logs
-      .filter((item) => item.source === "iris-agent" || item.source === "iris-agent-auto")
+      .filter((item) => item.source === "iris-agent" || item.source === "iris-agent-auto" || item.source === "iris-agent-admin-command")
       .sort((a, b) => new Date(b.createdAt || b.updatedAt || 0).getTime() - new Date(a.createdAt || a.updatedAt || 0).getTime())
       .slice(0, 50);
     const latestRun = recent.find((item) => item.action === "scheduled_agent_run");
