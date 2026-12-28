@@ -38,14 +38,29 @@ export default function MyPhones() {
       return;
     }
     const currentDeviceId = getTrackingDeviceId();
-    if (grant && phone.trackingDeviceId !== currentDeviceId) {
-      setConsentMessage("Fungua SimuSalama kwenye simu/kifaa kilekile kilichotumika kusajili simu hii, kisha ukubali Live Location hapo.");
-      return;
-    }
     setConsentBusyId(phone.id);
     setConsentMessage("");
     try {
       if (grant) {
+        // A phone must claim tracking from the physical device that is actually
+        // running SimuSalama. One app installation must never stream the same
+        // GPS fix into several registered phone records.
+        const [registeredDevices, lostDevices] = await Promise.all(
+          (["phones", "lostPhones"] as const).map((collectionName) =>
+            getDocs(query(collection(db, collectionName), where("trackingDeviceId", "==", currentDeviceId))),
+          ),
+        );
+        const anotherActivePhone = registeredDevices
+          .flatMap((snapshot) => snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
+          .concat(lostDevices.docs.map((item) => ({ id: item.id, ...item.data() })))
+          .find((item: any) =>
+            item.id !== phone.id
+            && item.trackingConsent === "granted"
+            && item.trackingStatus === "active",
+          );
+        if (anotherActivePhone) {
+          throw new Error("Kifaa hiki tayari kimeunganishwa na simu nyingine inayofuatiliwa. Zima Live Location ya simu hiyo kwanza, kisha jaribu tena.");
+        }
         const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
         if (isNativeAndroid) {
           // Do not call WebView navigator.geolocation first: on Android this can
@@ -70,6 +85,10 @@ export default function MyPhones() {
         }
       }
       await updateDoc(doc(db, "phones", phone.id), grant ? {
+        // Claim/rebind this registration to the device currently granting
+        // consent; registration may originally have been entered elsewhere.
+        trackingDeviceId: currentDeviceId,
+        deviceId: currentDeviceId,
         trackingConsent: "granted",
         trackingConsentAt: serverTimestamp(),
         trackingConsentDeviceId: currentDeviceId,
@@ -219,7 +238,7 @@ export default function MyPhones() {
               </div>
               <div className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
                 <p className="font-semibold text-cyan-950">Live Location: {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? "Imewashwa kwa ridhaa yako" : "Haijawashwa"}</p>
-                <p className="mt-1 text-xs text-cyan-900">Hali ya GPS itaonyeshwa hapa na kwenye Notifications za akaunti. Ruhusa inaweza kuzimwa wakati wowote.</p>
+                <p className="mt-1 text-xs text-cyan-900">Washa Live Location ukiwa kwenye simu yenyewe unayotaka kufuatilia. Kila kifaa kitaunganishwa na rekodi yake; kifaa kimoja hakiwezi kutuma GPS kwa simu nyingine. Ruhusa inaweza kuzimwa wakati wowote.</p>
                 {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? (
                   <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, false)} className="mt-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Zima Live Location"}</button>
                 ) : (
