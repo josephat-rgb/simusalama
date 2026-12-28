@@ -380,7 +380,8 @@ export default function LocationHeartbeat() {
     });
 
     window.addEventListener("online", onOnline);
-    window.addEventListener("simusalama:tracking-consent-changed", onConsentChanged);\n    window.addEventListener("simusalama:retry-background-location-permission", onBackgroundPermissionRetry);
+    window.addEventListener("simusalama:tracking-consent-changed", onConsentChanged);
+    window.addEventListener("simusalama:retry-background-location-permission", onBackgroundPermissionRetry);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
@@ -388,7 +389,8 @@ export default function LocationHeartbeat() {
       stopGpsWatch();
       if (refreshTimer) window.clearInterval(refreshTimer);
       window.removeEventListener("online", onOnline);
-      window.removeEventListener("simusalama:tracking-consent-changed", onConsentChanged);\n      window.removeEventListener("simusalama:retry-background-location-permission", onBackgroundPermissionRetry);
+      window.removeEventListener("simusalama:tracking-consent-changed", onConsentChanged);
+      window.removeEventListener("simusalama:retry-background-location-permission", onBackgroundPermissionRetry);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unsubscribe();
     };
