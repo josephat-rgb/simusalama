@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer } from "react-leaflet";
+import L from "leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
@@ -22,7 +23,25 @@ const coords = (lat: any, lng: any) => {
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
     ? { latitude, longitude } : null;
 };
-const timeLabel = (value: any, locale = "en-GB") => value ? new Date(millis(value)).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam" }) : "—";
+const timeLabel = (value: any, locale = "en-GB") => value ? new Date(millis(value)).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam", hour12: false }) : "—";
+const distanceBetween = (a: any, b: any) => {
+  const rad = (n: number) => n * Math.PI / 180;
+  const dLat = rad(b.latitude - a.latitude), dLng = rad(b.longitude - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+};
+const bearingBetween = (a: any, b: any) => {
+  const rad = (n: number) => n * Math.PI / 180;
+  const y = Math.sin(rad(b.longitude - a.longitude)) * Math.cos(rad(b.latitude));
+  const x = Math.cos(rad(a.latitude)) * Math.sin(rad(b.latitude)) - Math.sin(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.cos(rad(b.longitude - a.longitude));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+};
+const elapsedLabel = (from: any, to: any) => {
+  const delta = Math.max(0, millis(to) - millis(from));
+  if (!delta) return "—";
+  const minutes = Math.round(delta / 60000);
+  return minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${Math.floor(minutes / 1440)} d ${Math.floor(minutes % 1440 / 60)} h`;
+};
 
 export default function SimuSalamaCommandCenter() {
   const { t, language } = useLanguage();
@@ -199,6 +218,8 @@ export default function SimuSalamaCommandCenter() {
       points: points.sort((a, b) => millis(a.point.capturedAt || a.point.createdAt) - millis(b.point.capturedAt || b.point.createdAt)),
     }));
   }, [collections, rawDevices]);
+  const selectedTrack = recordedTracks.find((track) => track.phoneId === selected?.id);
+  const selectedHistory = selectedTrack?.points || [];
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const alertDelivery = {
     pending: alerts.filter((item) => ["pending", "processing"].includes(String(item.emailDeliveryStatus || "").toLowerCase())).length,
@@ -380,6 +401,21 @@ export default function SimuSalamaCommandCenter() {
                   positions={track.points.map((entry) => [entry.latitude, entry.longitude] as [number, number])}
                   pathOptions={{ color: selected?.id === track.phoneId ? "#fbbf24" : "#22d3ee", weight: selected?.id === track.phoneId ? 5 : 3, opacity: .8 }} />
               ))}
+              {recordedTracks.flatMap((track) => track.points.slice(1).map((entry, index) => {
+                const previous = track.points[index];
+                const bearing = bearingBetween(previous, entry);
+                const midpoint = [(previous.latitude + entry.latitude) / 2, (previous.longitude + entry.longitude) / 2] as [number, number];
+                return <Marker key={`direction:${track.phoneId}:${entry.point.id || index}`} position={midpoint}
+                  icon={L.divIcon({ className: "ss-direction-icon", html: `<span style="transform:rotate(${bearing}deg)">➤</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
+                  <Popup>
+                    <strong>{t("Mwelekeo wa mwendo")}: {Math.round(bearing)}°</strong><br />
+                    {t("Kutoka")}: {timeLabel(previous.point.capturedAt || previous.point.createdAt, dateLocale)}<br />
+                    {t("Mpaka")}: {timeLabel(entry.point.capturedAt || entry.point.createdAt, dateLocale)}<br />
+                    {t("Muda kati ya rekodi")}: {elapsedLabel(previous.point.capturedAt || previous.point.createdAt, entry.point.capturedAt || entry.point.createdAt)}<br />
+                    {t("Umbali wa moja kwa moja")}: {(distanceBetween(previous, entry) / 1000).toFixed(2)} km
+                  </Popup>
+                </Marker>;
+              }))}
               {recordedTracks.flatMap((track) => track.points.map((entry, index) => (
                 <CircleMarker key={`${track.phoneId}:${entry.point.id || index}`}
                   center={[entry.latitude, entry.longitude]}
@@ -395,7 +431,7 @@ export default function SimuSalamaCommandCenter() {
                   </Popup>
                 </CircleMarker>
               )))}
-              {located.filter((device) => !recordedTracks.some((track) => track.phoneId === device.id)).map((device) => (
+              {located.map((device) => (
                 <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
@@ -409,6 +445,20 @@ export default function SimuSalamaCommandCenter() {
             <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("Rekodi ya mwisho / iliyochaguliwa")}</span></div>
           </div>
           <div className="ss-map-foot"><span>{t("Ramani huonyesha coordinates zilizopo kwenye rekodi; haibuni location.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+          <section className="ss-location-timeline" aria-label="GPS location timeline">
+            <div className="ss-timeline-heading"><strong>{t("Mtiririko wa location kwa muda")}</strong><span>{selectedHistory.length} {t("rekodi")}</span></div>
+            {!selectedHistory.length ? <p className="ss-empty-copy">{t("Hakuna historia ya GPS ya kifaa hiki iliyopatikana.")}</p> :
+              <ol>{selectedHistory.slice(-12).reverse().map((entry, index, newestFirst) => {
+                const previous = newestFirst[index + 1];
+                const currentTime = entry.point.capturedAt || entry.point.createdAt;
+                const previousTime = previous?.point.capturedAt || previous?.point.createdAt;
+                return <li key={entry.point.id || `${entry.latitude}:${entry.longitude}:${index}`}>
+                  <span className="ss-timeline-dot" />
+                  <div><b>{timeLabel(currentTime, dateLocale)}</b><small>{entry.point.locationText || `${entry.latitude.toFixed(6)}, ${entry.longitude.toFixed(6)}`}</small>
+                    <small>{t("Usahihi")}: {entry.point.accuracy != null ? `${Math.round(Number(entry.point.accuracy))} m` : "—"}{previous ? ` • ${t("Muda hadi rekodi inayofuata")}: ${elapsedLabel(currentTime, previousTime)}` : ` • ${t("Rekodi ya mwisho")}`}</small></div>
+                </li>;
+              })}</ol>}
+          </section>
         </section>
 
         <aside className="ss-command-side">
