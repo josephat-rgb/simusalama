@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { collection, query, where, getDocs, doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import { onAuthStateChanged, signOut, updateProfile } from "firebase/auth";
+import { onAuthStateChanged, signOut, updateProfile, reload } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
 
@@ -15,12 +15,18 @@ export default function Profile() {
   const [lost, setLost] = useState(0);
   const [found, setFound] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState("");
+  const [verificationError, setVerificationError] = useState("");
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) { window.location.href = "/login"; return; }
       setName(user.displayName || "");
       setEmail(user.email || "");
+      setEmailVerified(user.emailVerified);
       const profileSnap = await getDoc(doc(db, "users", user.uid));
       if (profileSnap.exists()) {
         const profile = profileSnap.data();
@@ -37,6 +43,51 @@ export default function Profile() {
     });
     return () => unsub();
   }, []);
+
+  const requestVerificationCode = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    setVerificationBusy(true); setVerificationError(""); setVerificationMessage("");
+    try {
+      const token = await user.getIdToken(true);
+      const response = await fetch("/api/email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ action: "send" }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || "Code haikutumwa.");
+      if (data.alreadyVerified) {
+        await reload(user); setEmailVerified(user.emailVerified);
+        setVerificationMessage("Email hii tayari imethibitishwa.");
+      } else setVerificationMessage(data.message || "Code imetumwa. Angalia Inbox na Spam/Junk.");
+    } catch (error: any) { setVerificationError(error.message || "Imeshindikana kutuma code."); }
+    finally { setVerificationBusy(false); }
+  };
+
+  const confirmVerificationCode = async () => {
+    const user = auth.currentUser;
+    if (!user || !/^\\d{6}$/.test(verificationCode)) {
+      setVerificationError("Weka code sahihi ya tarakimu 6."); return;
+    }
+    setVerificationBusy(true); setVerificationError(""); setVerificationMessage("");
+    try {
+      const token = await user.getIdToken(true);
+      const response = await fetch("/api/email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ action: "verify", code: verificationCode }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || "Uthibitishaji umeshindikana.");
+      await reload(user);
+      setEmailVerified(user.emailVerified);
+      if (!user.emailVerified) throw new Error("Firebase bado haijaonyesha uthibitisho. Jaribu tena.");
+      setVerificationCode("");
+      setVerificationMessage("Hongera! Email yako imethibitishwa kikamilifu.");
+    } catch (error: any) { setVerificationError(error.message || "Code haijathibitishwa."); }
+    finally { setVerificationBusy(false); }
+  };
 
   const saveProfile = async () => {
     if (!auth.currentUser) return;
@@ -73,6 +124,35 @@ export default function Profile() {
           <p className="text-gray-500 text-sm">{email}</p>
           <p className="text-gray-500 text-sm">{location}</p>
         </div>
+
+        <section className={`mt-6 rounded-2xl border p-4 shadow-sm ${emailVerified ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-gray-900">Uthibitisho wa Email</h2>
+              <p className="mt-1 text-sm break-all text-gray-700">{email}</p>
+            </div>
+            <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${emailVerified ? "bg-green-700 text-white" : "bg-amber-700 text-white"}`}>
+              {emailVerified ? "VERIFIED" : "NOT VERIFIED"}
+            </span>
+          </div>
+          {emailVerified ? (
+            <p className="mt-3 text-sm font-medium text-green-800">Email yako imethibitishwa. Hakuna hatua nyingine inayohitajika.</p>
+          ) : (
+            <>
+              <p className="mt-3 text-sm text-amber-950">Thibitisha email yako ili kulinda akaunti na kuhakikisha mawasiliano muhimu ya SimuSalama yanakufikia.</p>
+              <button type="button" onClick={requestVerificationCode} disabled={verificationBusy} className="mt-3 w-full rounded-xl bg-blue-700 px-4 py-3 font-bold text-white disabled:opacity-50">
+                {verificationBusy ? "Inatuma..." : "Tuma code ya uthibitisho"}
+              </button>
+              <label className="mt-3 block text-sm font-semibold text-gray-800">Code ya tarakimu 6</label>
+              <input value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="Ingiza code uliyotumiwa" className="mt-1 w-full rounded-xl border bg-white p-3 text-center text-xl tracking-[0.4em]" />
+              <button type="button" onClick={confirmVerificationCode} disabled={verificationBusy || verificationCode.length !== 6} className="mt-2 w-full rounded-xl bg-green-700 px-4 py-3 font-bold text-white disabled:opacity-50">
+                {verificationBusy ? "Inathibitisha..." : "Thibitisha email sasa"}
+              </button>
+            </>
+          )}
+          {verificationMessage && <p role="status" className="mt-3 text-sm font-semibold text-green-800">{verificationMessage}</p>}
+          {verificationError && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{verificationError}</p>}
+        </section>
 
         <div className="bg-blue-50 rounded-2xl p-4 mt-6 space-y-3 shadow">
           <div className="flex justify-between bg-white p-3 rounded-xl">
