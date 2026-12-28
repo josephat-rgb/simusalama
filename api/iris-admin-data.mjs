@@ -3,7 +3,7 @@ import { readCollections, verifyAdminRequest } from "../server/iris-backend.mjs"
 function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
   res.end(JSON.stringify(payload));
 }
 
