@@ -3,14 +3,14 @@ import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import L from "leaflet";
-import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
 type Device = {
   id: string; userId: string; userName: string; email: string; brand: string; model: string;
   imei: string; status: string; battery: string | number; latitude: number | null;
-  longitude: number | null; location: string; lastSeen: any; source: string;
+  longitude: number | null; location: string; lastSeen: any; capturedAt: any; accuracy: number | null; source: string;
 };
 
 const MIN_VALID_GPS_TIME = Date.UTC(2020, 0, 1);
@@ -66,6 +66,24 @@ const elapsedLabel = (from: any, to: any) => {
   const minutes = Math.round(delta / 60000);
   return minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${Math.floor(minutes / 1440)} d ${Math.floor(minutes % 1440 / 60)} h`;
 };
+
+
+function LiveLocationViewport({ devices }: { devices: Device[] }) {
+  const map = useMap();
+  const signature = devices.map((device) => `${device.id}:${device.latitude}:${device.longitude}:${millis(device.lastSeen)}`).join("|");
+  useEffect(() => {
+    if (!devices.length) return;
+    const points = devices.filter((device) => device.latitude !== null && device.longitude !== null);
+    if (!points.length) return;
+    if (points.length === 1) {
+      map.setView([points[0].latitude!, points[0].longitude!], Math.max(map.getZoom(), 15), { animate: true });
+      return;
+    }
+    const bounds = L.latLngBounds(points.map((device) => [device.latitude!, device.longitude!] as [number, number]));
+    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: true });
+  }, [map, signature]);
+  return null;
+}
 
 export default function SimuSalamaCommandCenter() {
   const { t, language } = useLanguage();
@@ -193,9 +211,9 @@ export default function SimuSalamaCommandCenter() {
           (historyHasConsent ? history.locationText : "") || record.location || record.locationName || record.lastLocation || "—"
         ) : "Location haijashirikiwa",
         // createdAt is the server receipt time; capturedAt is the device GPS fix time.
-        lastSeen: canShowLocation && historyHasConsent
-          ? (history.createdAt || history.capturedAt)
-          : undefined,
+        lastSeen: canShowLocation && historyHasConsent ? history.createdAt : undefined,
+        capturedAt: canShowLocation && historyHasConsent ? history.capturedAt : undefined,
+        accuracy: canShowLocation && historyHasConsent && Number.isFinite(Number(history.accuracy)) ? Number(history.accuracy) : null,
         source,
       });
     };
@@ -428,6 +446,7 @@ export default function SimuSalamaCommandCenter() {
           <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("Rekodi za GPS")}</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
+              <LiveLocationViewport devices={located} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
               {recordedTracks.map((track) => track.points.length > 1 && (
                 <Polyline key={`route:${track.phoneId}`}
@@ -492,16 +511,16 @@ export default function SimuSalamaCommandCenter() {
                 <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
-                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
+                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.capturedAt, dateLocale)}<br />{t("Usahihi wa GPS")}: {device.accuracy != null ? `${Math.round(device.accuracy)} m` : "—"}</Popup>
                 </CircleMarker>
               ))}
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
-            {recordedTracks.length === 0 && located.length === 0 && <div className="ss-map-empty">{t("Hakuna rekodi za GPS zilizothibitishwa kwa ruhusa kwenye data iliyosomwa.")}</div>}
+            {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS mpya iliyothibitishwa kutoka kifaa ndani ya dakika 2. Ramani haionyeshi location ya zamani kama LIVE.")}</div>}
             {recordedTracks.length > 0 && <div className="ss-map-history-count">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("rekodi za GPS zinaonyeshwa kwenye ramani")} • {located.length} {t("live zilizopokelewa ndani ya dakika 2")} • {staleLocated.length} {t("zenye taarifa za zamani")}</div>}
             <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("Rekodi ya mwisho / iliyochaguliwa")}</span></div>
           </div>
-          <div className="ss-map-foot"><span>{t("LIVE huonyeshwa tu kwa GPS iliyopokelewa ndani ya dakika 2. Rekodi za zamani hubaki historia; muda usiopatikana hauonyeshwi kama 1970.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+          <div className="ss-map-foot"><span>{t("LIVE hutegemea GPS halisi iliyopokelewa na server ndani ya dakika 2. Muda wa GPS na muda wa server huonyeshwa tofauti; bila GPS mpya ramani haitabuni eneo.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
           <section className="ss-location-timeline" aria-label="GPS location timeline">
             <div className="ss-timeline-heading"><strong>{t("Mtiririko wa location kwa muda")}</strong><span>{selectedHistory.length} {t("rekodi")}</span></div>
             {!selectedHistory.length ? <p className="ss-empty-copy">{t("Hakuna historia ya GPS ya kifaa hiki iliyopatikana.")}</p> :
