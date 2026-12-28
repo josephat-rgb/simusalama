@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { Capacitor } from "@capacitor/core";
 import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -40,11 +39,6 @@ type PendingPoint = {
 };
 
 const QUEUE_PREFIX = "SIMU_YANGU_PENDING_LOCATIONS_";
-const isInstalledApp = () => Capacitor.isNativePlatform()
-  || window.matchMedia("(display-mode: standalone)").matches
-  || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-
-
 async function getBatteryPercent(): Promise<number | null> {
   try {
     const batteryApi = navigator as Navigator & { getBattery?: () => Promise<{ level: number }> };
@@ -125,7 +119,7 @@ export default function LocationHeartbeat() {
     let timer: number | undefined;
 
     const heartbeat = async () => {
-      if (!active || busy || !userId || !isInstalledApp()) return;
+      if (!active || busy || !userId || document.visibilityState !== "visible" || !("geolocation" in navigator)) return;
       busy = true;
       try {
         const phones = await loadOwnedPhones(userId);
@@ -208,12 +202,17 @@ export default function LocationHeartbeat() {
       if (userId) startForUser(userId);
     });
     const onOnline = () => { void heartbeat(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void heartbeat();
+    };
     window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
       if (timer) window.clearInterval(timer);
       window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       unsub();
     };
   }, []);
