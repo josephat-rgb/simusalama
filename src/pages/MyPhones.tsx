@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { useLanguage } from "../context/LanguageContext";
 import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
@@ -55,6 +57,12 @@ export default function MyPhones() {
         }).catch(() => {
           throw new Error("GPS haijaruhusiwa au haipatikani. Washa Location kwenye mipangilio ya simu/kivinjari kisha ujaribu tena.");
         });
+        if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+          const notificationPermission = await LocalNotifications.requestPermissions();
+          if (notificationPermission.display !== "granted") {
+            throw new Error("Ruhusu notifications ili Android ionyeshe arifa ya kudumu wakati Live Location inafanya kazi.");
+          }
+        }
       }
       await updateDoc(doc(db, "phones", phone.id), grant ? {
         trackingConsent: "granted",
@@ -72,7 +80,9 @@ export default function MyPhones() {
         trackingStatus: grant ? "active" : "inactive",
       } : item));
       window.dispatchEvent(new Event("simusalama:tracking-consent-changed"));
-      setConsentMessage(grant ? "Umeruhusu Live Location na GPS imethibitishwa. Mfumo unaanza kutuma taarifa za eneo kifaa hiki kikiwa wazi na mtandaoni." : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
+      setConsentMessage(grant
+        ? "Live Location imewashwa. Kwa ufuatiliaji wa background kwenye Android, nenda Settings > Apps > SimuSalama > Permissions > Location, chagua Allow all the time (ikiwa Android inatoa chaguo hilo), ruhusu Notifications, na weka Battery usage kuwa Unrestricted. Arifa ya SimuSalama itaonekana wakati GPS inatumwa."
+        : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
     } catch (consentError) {
       console.error("Could not update live-location consent", consentError);
       setConsentMessage("Imeshindikana kuhifadhi ruhusa. Hakikisha uko online kisha jaribu tena.");
