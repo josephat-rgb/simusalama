@@ -54,10 +54,12 @@ export default function IrisAgent() {
   const [report, setReport] = useState<AgentReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [commandAction, setCommandAction] = useState<"deep_scan" | "send_announcement" | "send_announcement_all" | "delete_registered_phone" | "lookup_phone" | "lookup_locations">("deep_scan");
+  const [commandAction, setCommandAction] = useState<"deep_scan" | "send_announcement" | "send_announcement_all" | "delete_registered_phone" | "lookup_phone" | "lookup_locations" | "delete_user_account">("deep_scan");
   const [commandMessage, setCommandMessage] = useState("");
   const [commandUserIds, setCommandUserIds] = useState("");
   const [commandPhoneDocId, setCommandPhoneDocId] = useState("");
+  const [commandUserId, setCommandUserId] = useState("");
+  const [commandConfirmEmail, setCommandConfirmEmail] = useState("");
   const [commandTarget, setCommandTarget] = useState("");
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandResult, setCommandResult] = useState("");
@@ -100,6 +102,10 @@ export default function IrisAgent() {
     }
     if ((commandAction === "lookup_phone" || commandAction === "lookup_locations") && !commandTarget.trim()) { setCommandError("Weka IMEI au User/Phone ID inayotafutwa."); return; }
     if (commandAction === "send_announcement_all" && !window.confirm("Unakaribia kutuma notification kwa USERS WOTE. Hakikisha ujumbe uko sahihi. Endelea?")) return;
+    if (commandAction === "delete_user_account") {
+      if (!commandUserId.trim() || !commandConfirmEmail.trim()) { setCommandError("Weka User ID na email halisi ya akaunti kuthibitisha kufutwa."); return; }
+      if (!window.confirm(`Una uhakika unataka kufuta akaunti ya ${commandConfirmEmail.trim()} pamoja na data zake zinazohusiana? Hatua hii haiwezi kutenduliwa.`)) return;
+    }
     if (commandAction === "delete_registered_phone") {
       if (!commandPhoneDocId.trim()) { setCommandError("Weka document ID ya simu iliyosajiliwa."); return; }
       if (!window.confirm("Tahadhari: hatua hii itafuta rekodi ya simu iliyochaguliwa na historia yake inayohusiana. Endelea?")) return;
@@ -108,12 +114,13 @@ export default function IrisAgent() {
     try {
       const token = await user.getIdToken(true);
       const body: Record<string, unknown> = { action: commandAction };
-      if (commandAction === "send_announcement") { body.userIds = commandUserIds.split(/[\\s,;]+/).map((value) => value.trim()).filter(Boolean); body.message = commandMessage.trim(); }
+      if (commandAction === "send_announcement") { body.userIds = commandUserIds.split(/[\s,;]+/).map((value) => value.trim()).filter(Boolean); body.message = commandMessage.trim(); }
       if (commandAction === "send_announcement_all") body.message = commandMessage.trim();
       if (commandAction === "lookup_phone") body.imei = commandTarget.trim();
       if (commandAction === "lookup_locations") body.targetId = commandTarget.trim();
       if (commandAction === "delete_registered_phone") body.phoneDocId = commandPhoneDocId.trim();
-      const response = await fetch("/api/iris-command", {
+      if (commandAction === "delete_user_account") { body.userId = commandUserId.trim(); body.confirmEmail = commandConfirmEmail.trim(); }
+      const response = await fetch(commandAction === "delete_user_account" ? "/api/admin-delete-user" : "/api/iris-command", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         cache: "no-store",
@@ -121,8 +128,8 @@ export default function IrisAgent() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || `Amri imeshindwa (HTTP ${response.status}).`);
-      setCommandResult(commandAction === "deep_scan" ? `Deep Scan: ${data.scannedLost ?? 0} lost, ${data.scannedFound ?? 0} found; matches ${data.matches?.length ?? 0}.` : commandAction.startsWith("send_announcement") ? `Notifications zimewekwa kwa watumiaji ${data.sent ?? 0}.` : commandAction === "delete_registered_phone" ? `Rekodi zilizoondolewa: ${data.deletedRecords ?? 0}.` : commandAction === "lookup_phone" ? `Rekodi za simu: ${JSON.stringify(data.records ?? [])}` : `Live location: ${JSON.stringify(data.liveLocation ?? null)}; historia: ${data.history?.length ?? 0} point(s).`);
-      setCommandMessage(""); setCommandUserIds(""); setCommandPhoneDocId(""); setCommandTarget("");
+      setCommandResult(commandAction === "delete_user_account" ? `Akaunti imefutwa; rekodi ${data.deletedDocuments ?? 0} zimeondolewa.` : commandAction === "deep_scan" ? `Deep Scan: ${data.scannedLost ?? 0} lost, ${data.scannedFound ?? 0} found; matches ${data.matches?.length ?? 0}.` : commandAction.startsWith("send_announcement") ? `Notifications zimewekwa kwa watumiaji ${data.sent ?? 0}.` : commandAction === "delete_registered_phone" ? `Rekodi zilizoondolewa: ${data.deletedRecords ?? 0}.` : commandAction === "lookup_phone" ? `Rekodi za simu: ${JSON.stringify(data.records ?? [])}` : `Live location: ${JSON.stringify(data.liveLocation ?? null)}; historia: ${data.history?.length ?? 0} point(s).`);
+      setCommandMessage(""); setCommandUserIds(""); setCommandPhoneDocId(""); setCommandTarget(""); setCommandUserId(""); setCommandConfirmEmail("");
       await loadReport();
     } catch (e) {
       setCommandError(e instanceof Error ? e.message : "Amri haikuweza kutekelezwa.");
@@ -146,14 +153,28 @@ export default function IrisAgent() {
         <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-action">Aina ya kazi</label>
         <select id="iris-command-action" value={commandAction} onChange={(event) => setCommandAction(event.target.value as typeof commandAction)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm">
           <option value="deep_scan">Deep Scan • linganisha lost na found phones</option>
-          <option value="send_announcement">Tuma tangazo kwa watumiaji waliochaguliwa</option>\n          <option value="send_announcement_all">Tuma notification kwa USERS WOTE</option>\n          <option value="lookup_phone">Tafuta details za simu kwa IMEI</option>\n          <option value="lookup_locations">Tafuta live location na historia</option>
+          <option value="send_announcement">Tuma tangazo kwa watumiaji waliochaguliwa</option>
+          <option value="send_announcement_all">Tuma notification kwa USERS WOTE</option>
+          <option value="lookup_phone">Tafuta details za simu kwa IMEI</option>
+          <option value="lookup_locations">Tafuta live location na historia</option>
           <option value="delete_registered_phone">Futa rekodi ya simu iliyosajiliwa</option>
+          <option value="delete_user_account">Futa akaunti ya mtumiaji</option>
         </select>
-        {(commandAction === "lookup_phone" || commandAction === "lookup_locations") && <>\n          <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-target">{commandAction === "lookup_phone" ? "IMEI ya tarakimu 15" : "User ID au Phone document ID"}</label>\n          <input id="iris-command-target" value={commandTarget} onChange={(event) => setCommandTarget(event.target.value)} placeholder={commandAction === "lookup_phone" ? "Weka IMEI" : "Weka User ID / Phone ID"} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm" />\n        </>}\n        {(commandAction === "send_announcement" || commandAction === "send_announcement_all") && <>
+        {(commandAction === "lookup_phone" || commandAction === "lookup_locations") && <>
+          <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-target">{commandAction === "lookup_phone" ? "IMEI ya tarakimu 15" : "User ID au Phone document ID"}</label>
+          <input id="iris-command-target" value={commandTarget} onChange={(event) => setCommandTarget(event.target.value)} placeholder={commandAction === "lookup_phone" ? "Weka IMEI" : "Weka User ID / Phone ID"} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm" />
+        </>}
+        {(commandAction === "send_announcement" || commandAction === "send_announcement_all") && <>
           {commandAction === "send_announcement" && <><label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-users">User IDs (tenganisha kwa nafasi au koma)</label>
           <textarea id="iris-command-users" value={commandUserIds} onChange={(event) => setCommandUserIds(event.target.value)} rows={2} placeholder="Weka User ID..." className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm" /></>}
           <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-message">Ujumbe</label>
           <textarea id="iris-command-message" value={commandMessage} onChange={(event) => setCommandMessage(event.target.value)} rows={3} maxLength={1500} placeholder="Andika tangazo..." className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm" />
+        </>}
+        {commandAction === "delete_user_account" && <>
+          <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-user-id">User ID ya akaunti</label>
+          <input id="iris-command-user-id" value={commandUserId} onChange={(event) => setCommandUserId(event.target.value)} placeholder="Weka User ID" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm" />
+          <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-confirm-email">Email halisi ya akaunti (uthibitisho)</label>
+          <input id="iris-command-confirm-email" type="email" value={commandConfirmEmail} onChange={(event) => setCommandConfirmEmail(event.target.value)} placeholder="user@example.com" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm" />
         </>}
         {commandAction === "delete_registered_phone" && <>
           <label className="block text-xs font-semibold text-zinc-300" htmlFor="iris-command-phone">Phone document ID</label>
@@ -164,7 +185,7 @@ export default function IrisAgent() {
         </button>
         {commandError && <p role="alert" className="rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{commandError}</p>}
         {commandResult && <p role="status" className="rounded-lg border border-emerald-800 bg-emerald-950 p-3 text-sm text-emerald-200">{commandResult}</p>}
-        <p className="text-[11px] text-amber-300">Kazi zinazoharibu data zinahitaji uthibitisho. Uidhinishaji wa tracking, malipo, kufuta akaunti na mabadiliko ya ruhusa hayaruhusiwi kupitia console hii bila sera na hatua maalum za uthibitisho.</p>
+        <p className="text-[11px] text-amber-300">Kazi zinazoharibu data zinahitaji uthibitisho. Uidhinishaji wa tracking, malipo na mabadiliko ya ruhusa hubaki kwenye taratibu zake maalum. Kufuta akaunti kunahitaji User ID, email halisi na uthibitisho wa Admin.</p>
       </div>
       <div className="rounded-xl border border-cyan-900 bg-zinc-900 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
