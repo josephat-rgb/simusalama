@@ -406,6 +406,30 @@ export default function SimuSalamaCommandCenter() {
                   positions={track.points.map((entry) => [entry.latitude, entry.longitude] as [number, number])}
                   pathOptions={{ color: selected?.id === track.phoneId ? "#fbbf24" : "#22d3ee", weight: selected?.id === track.phoneId ? 5 : 3, opacity: .8 }} />
               ))}
+              {located.flatMap((device) => {
+                const track = recordedTracks.find((item) => item.phoneId === device.id);
+                const last = track?.points[track.points.length - 1];
+                if (!last || device.latitude === null || device.longitude === null) return [];
+                const live = { latitude: device.latitude, longitude: device.longitude };
+                if (distanceBetween(last, live) < 5) return [];
+                const bearing = bearingBetween(last, live);
+                const position = [(last.latitude + live.latitude) / 2, (last.longitude + live.longitude) / 2] as [number, number];
+                return [
+                  <Polyline key={`to-live:${device.id}`} positions={[[last.latitude, last.longitude], [live.latitude, live.longitude]]}
+                    pathOptions={{ color: "#f59e0b", weight: 4, opacity: .95, dashArray: "7 7" }} />,
+                  <Marker key={`to-live-arrow:${device.id}`} position={position}
+                    icon={L.divIcon({ className: "ss-direction-icon", html: `<span style="transform:rotate(${bearing - 90}deg)">➤</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
+                    <Popup>
+                      <strong>{t("Njia kutoka rekodi ya mwisho hadi live")}</strong><br />
+                      {t("Rekodi ya mwisho")}: {timeLabel(last.point.capturedAt || last.point.createdAt, dateLocale)}<br />
+                      {t("Live location")}: {timeLabel(device.lastSeen, dateLocale)}<br />
+                      {t("Muda uliopita")}: {elapsedLabel(last.point.capturedAt || last.point.createdAt, device.lastSeen)}<br />
+                      {t("Umbali wa moja kwa moja")}: {(distanceBetween(last, live) / 1000).toFixed(2)} km<br />
+                      {t("Mwelekeo")}: {Math.round(bearing)}°
+                    </Popup>
+                  </Marker>
+                ];
+              })}
               {recordedTracks.flatMap((track) => track.points.slice(1).map((entry, index) => {
                 const previous = track.points[index];
                 const bearing = bearingBetween(previous, entry);
