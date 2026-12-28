@@ -39,7 +39,8 @@ function verifyPlan(token, adminUid) {
 
 async function planWithGemini(instruction) {
   const apiKey = process.env.GEMINI_API_KEY || "";
-  if (!apiKey) throw Object.assign(new Error("GEMINI_API_KEY haijawekwa kwenye Vercel; Iris haiwezi kutafsiri maelekezo."), { statusCode: 503 });
+  const openAiKey = process.env.OPENAI_API_KEY || "";
+  if (!apiKey && !openAiKey) throw Object.assign(new Error("Hakuna AI provider iliyosanidiwa kwenye Vercel."), { statusCode: 503 });
   const prompt = `Wewe ni mpangaji wa kazi wa Iris Agent ya SimuSalama. Tafsiri maelekezo ya Admin kwa Kiswahili au Kiingereza kuwa JSON pekee.
 Schema: {"summary":"maelezo mafupi","clarificationQuestion":null,"actions":[{"action":"deep_scan|send_announcement|send_announcement_all|delete_registered_phone|lookup_phone|lookup_locations|delete_user_account|lookup_user|system_overview|search_records|run_approval_review","args":{}}]}
 Kanuni:
@@ -62,18 +63,20 @@ Kanuni:
 Maelekezo ya Admin:
 ${instruction}`;
   const errors = [];
-  for (const model of MODELS) {
+  for (const model of (apiKey ? MODELS : [])) {
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(7000),
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 700, responseMimeType: "application/json" } }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.error) {
         errors.push(data.error?.message || `Gemini HTTP ${response.status}`);
-        if ([401, 403].includes(response.status)) break;
+        // A daily quota/rate-limit response will not recover by trying more
+        // Gemini models on the same exhausted project. Fall through to OpenAI.
+        if ([401, 403, 429].includes(response.status) || /quota exceeded|free_tier_requests|rate limit/i.test(String(data.error?.message || ""))) break;
         continue;
       }
       const raw = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
@@ -89,8 +92,41 @@ ${instruction}`;
       errors.push(error instanceof Error ? error.message : "AI planning failed");
     }
   }
+
+  // Use the configured OpenAI backup when Gemini is quota-limited or unavailable.
+  if (openAiKey) {
+    try {
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${openAiKey}` },
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          temperature: 0,
+          max_tokens: 700,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: "Tafsiri ombi la Admin wa SimuSalama kuwa mpango wa JSON pekee. Fuata schema na masharti yote yaliyomo kwenye ujumbe wa user. Usibuni data, usiongeze hatua, na tumia actions zilizo kwenye ALLOWED_ACTIONS pekee." },
+            { role: "user", content: prompt },
+          ],
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error) throw new Error(data.error?.message || `OpenAI HTTP ${response.status}`);
+      const raw = String(data.choices?.[0]?.message?.content || "").trim();
+      if (!raw) throw new Error("OpenAI haikurudisha mpango.");
+      const plan = JSON.parse(raw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, ""));
+      if (!Array.isArray(plan.actions) || plan.actions.length > 5) throw new Error("Iris imerudisha mpango usio sahihi.");
+      for (const item of plan.actions) {
+        if (!ALLOWED_ACTIONS.has(item?.action) || !item.args || typeof item.args !== "object" || Array.isArray(item.args)) throw new Error("Mpango una hatua isiyoruhusiwa.");
+      }
+      return { summary: String(plan.summary || "Iris imeandaa mpango wa kazi.").slice(0, 500), clarificationQuestion: typeof plan.clarificationQuestion === "string" ? plan.clarificationQuestion.slice(0, 500) : null, actions: plan.actions };
+    } catch (error) {
+      errors.push(error instanceof Error ? `OpenAI backup: ${error.message}` : "OpenAI backup failed");
+    }
+  }
   console.error("Iris command planning failed:", errors);
-  throw Object.assign(new Error("Iris haikuweza kutafsiri maelekezo haya kwa sasa. Jaribu kuyaandika kwa uwazi zaidi."), { statusCode: 502 });
+  throw Object.assign(new Error("Iris haikuweza kutafsiri maelekezo haya kwa sasa. Jaribu tena baada ya muda mfupi."), { statusCode: 502 });
 }
 
 function invoke(handler, req, body) {
