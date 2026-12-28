@@ -26,7 +26,7 @@ type TrackedPhone = {
 
 const LAST_POINT_PREFIX = "SIMU_YANGU_LAST_POINT_";
 const MIN_POINT_INTERVAL_MS = 15_000;
-const MIN_MOVE_METERS = 15;
+const MIN_MOVE_METERS = 5;
 const REFRESH_PHONES_MS = 60_000;
 
 async function getBatteryPercent(): Promise<number | null> {
@@ -275,7 +275,7 @@ export default function LocationHeartbeat() {
           backgroundMessage: "Huduma ya ulinzi wa kifaa inaendelea.",
           requestPermissions: true,
           stale: false,
-          distanceFilter: 20,
+          distanceFilter: 5,
         }, (location, error) => {
           if (error) {
             onPositionError(error);
