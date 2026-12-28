@@ -79,7 +79,18 @@ async function loadConsentedPhones(userId: string, deviceId: string): Promise<Tr
       });
     }
   }
-  return [...byId.values()];
+  const claimedPhones = [...byId.values()];
+  // A single physical installation has one GPS sensor/location stream. If old
+  // data has multiple active phone records claimed by this same device ID,
+  // fail closed instead of copying one handset's coordinates into every phone.
+  if (claimedPhones.length > 1) {
+    console.error(
+      "GPS tracking paused: this device is linked to multiple active phone records.",
+      claimedPhones.map((phone) => phone.id),
+    );
+    return [];
+  }
+  return claimedPhones;
 }
 
 function distanceMeters(a: GeolocationCoordinates, b: GeolocationCoordinates) {
