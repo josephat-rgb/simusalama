@@ -344,12 +344,15 @@ export default function LocationHeartbeat() {
       });
     };
     const onConsentChanged = () => { void refreshPhones(); };
-    const onBackgroundPermissionRetry = () => {
-      if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android" || !phones.length) return;
+    const onBackgroundPermissionRetry = async () => {
+      if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android" || !phones.length || nativeWatchStarting) return;
       // Recreate the native watcher only after an explicit user action so Android
       // can show its current permission flow again (including background access).
-      stopGpsWatch();
-      nativeWatchStarting = false;
+      if (typeof watchId === "string") {
+        try { await NativeBackgroundGeolocation.removeWatcher({ id: watchId }); }
+        catch (error) { console.warn("Could not restart Android GPS watcher for permission retry", error); }
+      }
+      watchId = null;
       startGpsWatch();
     };
 
