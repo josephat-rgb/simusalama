@@ -178,6 +178,62 @@ export async function listDocuments(projectId, collectionName, limit = 10) {
 // A small worker pool prevents each endpoint from opening every collection stream
 // at once. Failed reads are never cached, so a later manual refresh can recover.
 const collectionReadCache = new Map();
+const collectionReadInflight = new Map();
+const STALE_CACHE_MAX_MS = 10 * 60 * 1000;
+
+export async function readCollections(collectionLimits, options = {}) {
+  const concurrency = Math.max(1, Math.min(Number(options.concurrency) || 1, 2));
+  const cacheMs = Math.max(0, Number(options.cacheMs ?? 120000));
+  const projectId = getProjectId();
+  const entries = Object.entries(collectionLimits);
+  const results = new Array(entries.length);
+  let nextIndex = 0;
+
+  async function readOne(name, maxDocuments) {
+    const cacheKey = `${projectId}:${name}:${maxDocuments}`;
+    const cached = collectionReadCache.get(cacheKey);
+    const age = cached ? Date.now() - cached.cachedAt : Infinity;
+    if (cached && cacheMs > 0 && age < cacheMs) {
+      return { documents: cached.documents, error: null, cached: true, stale: false };
+    }
+
+    let pending = collectionReadInflight.get(cacheKey);
+    if (!pending) {
+      pending = listDocuments(projectId, name, maxDocuments)
+        .then((documents) => {
+          collectionReadCache.set(cacheKey, { documents, cachedAt: Date.now() });
+          return documents;
+        })
+        .finally(() => collectionReadInflight.delete(cacheKey));
+      collectionReadInflight.set(cacheKey, pending);
+    }
+
+    try {
+      const documents = await pending;
+      return { documents, error: null, cached: false, stale: false };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Firestore read failed.";
+      // During a Firestore quota/rate-limit incident, serve a recent successful
+      // snapshot rather than forcing every dashboard request to fail or retry.
+      if (cached && age < STALE_CACHE_MAX_MS) {
+        return { documents: cached.documents, error: null, cached: true, stale: true, warning: message };
+      }
+      return { documents: [], error: message, cached: false, stale: false };
+    }
+  }
+
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= entries.length) return;
+      const [name, maxDocuments] = entries[index];
+      results[index] = [name, await readOne(name, maxDocuments)];
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, () => worker()));
+  return results;
+}
 
 export async function readCollections(collectionLimits, options = {}) {
   const concurrency = Math.max(1, Math.min(Number(options.concurrency) || 2, 4));
