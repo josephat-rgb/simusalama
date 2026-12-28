@@ -25,7 +25,8 @@
     "@capgo/capacitor-updater": "lts-v7",
     "@capacitor/splash-screen": "^7.0.2",
     "@capacitor/push-notifications": "^7.0.3",
-    "@capacitor/local-notifications": "^7.0.2"
+    "@capacitor/local-notifications": "^7.0.2",
+    "@capacitor-community/background-geolocation": "1.2.25"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
