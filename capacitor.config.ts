@@ -14,6 +14,11 @@ const config: CapacitorConfig = {
     cleartext: false
   },
   plugins: {
+    // Route native app fetch/XHR through Android HTTP instead of WebView networking.
+    // This avoids Android background WebView request throttling for Firestore/Auth sync.
+    CapacitorHttp: {
+      enabled: true,
+    },
     CapacitorUpdater: {
       appId: "tz.simusalama.app",
       // CI pins this to the exact web bundle embedded in each native APK.
