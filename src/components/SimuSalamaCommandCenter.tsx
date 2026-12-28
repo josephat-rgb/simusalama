@@ -105,7 +105,7 @@ export default function SimuSalamaCommandCenter() {
       const phoneId = String(point.phoneId || "");
       if (!phoneId || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
       const previous = historyByPhone.get(phoneId);
-      if (!previous || millis(point.capturedAt || point.createdAt) > millis(previous.capturedAt || previous.createdAt)) {
+      if (!previous || millis(point.createdAt || point.capturedAt) > millis(previous.createdAt || previous.capturedAt)) {
         historyByPhone.set(phoneId, point);
       }
     });
@@ -148,7 +148,7 @@ export default function SimuSalamaCommandCenter() {
         location: canShowLocation ? String(
           (historyHasConsent ? history.locationText : "") || record.location || record.locationName || record.lastLocation || "—"
         ) : "Location haijashirikiwa",
-        lastSeen: canShowLocation ? (historyHasConsent ? history.capturedAt || history.createdAt : undefined)
+        lastSeen: canShowLocation ? (historyHasConsent ? history.createdAt || history.capturedAt : undefined)
           || record.lastSeen || record.updatedAt || previous?.lastSeen : undefined,
         source,
       });
