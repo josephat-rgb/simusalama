@@ -906,3 +906,18 @@ button, a, [role="button"] {
   .ss-command .ss-live-map{height:340px}
   .ss-command .ss-map-scan{width:min(72%,260px)}
 }
+
+/* GPS route direction and chronological location details */
+.ss-direction-icon{background:transparent!important;border:0!important}
+.ss-direction-icon span{display:grid;place-items:center;width:20px;height:20px;color:#fbbf24;font-size:20px;font-weight:900;line-height:20px;text-shadow:0 0 5px #071329,0 0 9px #22d3ee;transform-origin:50% 50%}
+.ss-location-timeline{margin-top:13px;padding:13px;border:1px solid rgba(103,232,249,.16);border-radius:12px;background:rgba(3,11,27,.58)}
+.ss-timeline-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;color:#dbeafe;font-size:12px}
+.ss-timeline-heading span{color:#67e8f9;font-size:10px}
+.ss-location-timeline ol{list-style:none;margin:12px 0 0;padding:0 0 0 8px}
+.ss-location-timeline li{position:relative;display:flex;gap:11px;padding:0 0 14px 0}
+.ss-location-timeline li:not(:last-child):before{content:"";position:absolute;left:4px;top:12px;bottom:-1px;border-left:1px solid rgba(34,211,238,.42)}
+.ss-timeline-dot{position:relative;z-index:1;flex:0 0 9px;height:9px;margin-top:3px;border-radius:50%;background:#22d3ee;box-shadow:0 0 8px rgba(34,211,238,.7)}
+.ss-location-timeline li:first-child .ss-timeline-dot{background:#f59e0b;box-shadow:0 0 9px rgba(245,158,11,.7)}
+.ss-location-timeline li div{min-width:0;display:grid;gap:4px}
+.ss-location-timeline li b{color:#e2eefa;font-size:10px}
+.ss-location-timeline li small{color:#91a8c9;font-size:9px;overflow-wrap:anywhere;line-height:1.45}
