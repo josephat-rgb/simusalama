@@ -40,7 +40,7 @@ async function planWithGemini(instruction) {
   const apiKey = process.env.GEMINI_API_KEY || "";
   if (!apiKey) throw Object.assign(new Error("GEMINI_API_KEY haijawekwa kwenye Vercel; Iris haiwezi kutafsiri maelekezo."), { statusCode: 503 });
   const prompt = `Wewe ni mpangaji wa kazi wa Iris Agent ya SimuSalama. Tafsiri maelekezo ya Admin kwa Kiswahili au Kiingereza kuwa JSON pekee.
-Schema: {"summary":"maelezo mafupi","clarificationQuestion":null,"actions":[{"action":"deep_scan|send_announcement|send_announcement_all|delete_registered_phone|lookup_phone|lookup_locations|delete_user_account|lookup_user","args":{}}]}
+Schema: {"summary":"maelezo mafupi","clarificationQuestion":null,"actions":[{"action":"deep_scan|send_announcement|send_announcement_all|delete_registered_phone|lookup_phone|lookup_locations|delete_user_account|lookup_user|system_overview|search_records","args":{}}]}
 Kanuni:
 - Usibuni IDs, IMEI, email, walengwa au ujumbe. Ikiwa taarifa muhimu haipo, weka actions=[] na clarificationQuestion yenye swali moja.
 - deep_scan: args {}.
