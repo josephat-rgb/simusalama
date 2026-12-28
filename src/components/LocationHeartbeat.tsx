@@ -105,6 +105,9 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+  // The history write is the authoritative GPS delivery. Firestore's persistent
+  // cache queues it offline; metadata mirrors are best-effort and must not turn
+  // a successful history write into a false send_failed state.
   await addDoc(collection(db, "locationHistory"), {
     phoneId: phone.id,
     imei: phone.imei,
@@ -115,7 +118,7 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     locationText,
     battery,
     accuracy,
-    source: "consented-live-gps",
+    source: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
     status: "received",
     capturedAt: new Date(position.timestamp || Date.now()),
     createdAt: serverTimestamp(),
@@ -134,12 +137,15 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     updatedAt: serverTimestamp(),
     lastLocationAccuracy: accuracy,
     lastLocationStatus: "live",
-    lastLocationSource: "consented-live-gps",
+    lastLocationSource: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
     lastLocationUpdatedAt: serverTimestamp(),
   };
-  await Promise.all(phone.refs.map(({ collectionName, id }) =>
+  const mirrorResults = await Promise.allSettled(phone.refs.map(({ collectionName, id }) =>
     updateDoc(doc(db, collectionName, id), latestUpdate),
   ));
+  if (mirrorResults.some((result) => result.status === "rejected")) {
+    console.warn("GPS history saved, but one or more phone summary mirrors could not update", phone.id, mirrorResults);
+  }
 }
 
 async function reportGpsState(phones: TrackedPhone[], status: string, message: string) {
@@ -163,6 +169,7 @@ export default function LocationHeartbeat() {
     let phones: TrackedPhone[] = [];
     let loadingPhones = false;
     let writing = false;
+    let pendingPosition: GeolocationPosition | null = null;
     let lastCoordinates: GeolocationCoordinates | null = null;
     let lastWrittenAt = 0;
     let lastGpsError = "";
@@ -182,36 +189,65 @@ export default function LocationHeartbeat() {
     };
 
     const onPosition = async (position: GeolocationPosition) => {
-      if (!active || !phones.length || writing) return;
-      const now = Date.now();
-      const movedEnough = !lastCoordinates || distanceMeters(lastCoordinates, position.coords) >= MIN_MOVE_METERS;
-      if (!movedEnough && now - lastWrittenAt < 60_000) return;
-      if (now - lastWrittenAt < MIN_POINT_INTERVAL_MS) return;
+      if (!active || !phones.length) return;
+      // Keep the newest GPS fix if Firestore is still processing the previous
+      // one; never silently discard every callback during a slow network write.
+      if (writing) {
+        pendingPosition = position;
+        return;
+      }
+
       writing = true;
+      let nextPosition: GeolocationPosition | null = position;
       try {
-        const battery = await getBatteryPercent();
-        for (const phone of phones) {
-          if (!active) break;
-          try {
-            await saveLocation(phone, position, battery);
-            if (!navigator.onLine) {
-              await Promise.all(phone.refs.map(({ collectionName, id }) => updateDoc(doc(db, collectionName, id), {
-                lastLocationStatus: "offline_queued",
-                lastLocationFeedback: "GPS imehifadhiwa kwenye hifadhi ya ndani ya Firestore; itasawazishwa intaneti itakaporudi.",
-                lastLocationCheckedAt: serverTimestamp(),
-              })));
-            }
-            localStorage.setItem(`${LAST_POINT_PREFIX}${phone.id}`, String(now));
-          } catch (error) {
-            console.error("Could not send registered phone GPS feedback", phone.id, error);
-            await reportGpsState([phone], "send_failed", "GPS imepatikana lakini imeshindwa kutumwa. Hakikisha intaneti na ruhusa za akaunti zipo.");
+        while (active && nextPosition) {
+          const currentPosition = nextPosition;
+          nextPosition = null;
+          const now = Date.now();
+          const movedEnough = !lastCoordinates
+            || distanceMeters(lastCoordinates, currentPosition.coords) >= MIN_MOVE_METERS;
+          if ((!movedEnough && now - lastWrittenAt < 60_000)
+            || now - lastWrittenAt < MIN_POINT_INTERVAL_MS) {
+            nextPosition = pendingPosition;
+            pendingPosition = null;
+            continue;
           }
+
+          const battery = await getBatteryPercent();
+          let savedAtLeastOne = false;
+          for (const phone of phones) {
+            if (!active) break;
+            try {
+              await saveLocation(phone, currentPosition, battery);
+              savedAtLeastOne = true;
+              if (!navigator.onLine) {
+                await Promise.allSettled(phone.refs.map(({ collectionName, id }) => updateDoc(doc(db, collectionName, id), {
+                  lastLocationStatus: "offline_queued",
+                  lastLocationFeedback: "GPS imehifadhiwa kwenye hifadhi ya ndani ya Firestore; itasawazishwa intaneti ikirudi.",
+                  lastLocationCheckedAt: serverTimestamp(),
+                })));
+              }
+            } catch (error) {
+              console.error("Could not save registered phone GPS history", phone.id, error);
+              await reportGpsState([phone], "send_failed", "GPS imepatikana lakini historia haijahifadhiwa. Angalia mtandao na ruhusa za Firestore.");
+            }
+          }
+          if (savedAtLeastOne) {
+            lastCoordinates = currentPosition.coords;
+            lastWrittenAt = now;
+            lastGpsError = "";
+          }
+          nextPosition = pendingPosition;
+          pendingPosition = null;
         }
-        lastCoordinates = position.coords;
-        lastWrittenAt = now;
-        lastGpsError = "";
       } finally {
         writing = false;
+        // A callback may have arrived as the loop was finishing.
+        if (active && pendingPosition) {
+          const queued = pendingPosition;
+          pendingPosition = null;
+          void onPosition(queued);
+        }
       }
     };
 
