@@ -9,17 +9,16 @@ function send(res, status, payload) {
 }
 
 const COLLECTIONS = {
-  users: 500,
-  lostPhones: 500,
-  phones: 500,
-  blockedShops: 200,
-  live_locations: 500,
-  locationHistory: 200,
-  payments: 500,
-  protectedAccounts: 500,
-  alerts: 200,
-  protectionRequests: 200,
-  notifications: 200,
+  users: 100,
+  lostPhones: 120,
+  phones: 120,
+  blockedShops: 40,
+  live_locations: 120,
+  payments: 80,
+  protectedAccounts: 80,
+  alerts: 80,
+  protectionRequests: 80,
+  notifications: 80,
   irisAgentLogs: 50,
 };
 
@@ -47,7 +46,7 @@ export default async function irisMfumoData(req, res) {
 
   try {
     // Reads are bounded and shared briefly within this serverless instance.
-    const entries = await readCollections(COLLECTIONS, { concurrency: 2, cacheMs: 30000 });
+    const entries = await readCollections(COLLECTIONS, { concurrency: 1, cacheMs: 120000 });
     entries.filter(([, result]) => result.error).forEach(([name, result]) => {
       console.error(`Iris data endpoint could not read ${name}:`, result.error);
     });
