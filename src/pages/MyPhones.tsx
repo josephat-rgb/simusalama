@@ -47,21 +47,28 @@ export default function MyPhones() {
     setConsentMessage("");
     try {
       if (grant) {
-        if (!navigator.geolocation) throw new Error("Kifaa hiki hakiungi mkono GPS.");
-        await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 15000,
-          });
-        }).catch(() => {
-          throw new Error("GPS haijaruhusiwa au haipatikani. Washa Location kwenye mipangilio ya simu/kivinjari kisha ujaribu tena.");
-        });
-        if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+        const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
+        if (isNativeAndroid) {
+          // Do not call WebView navigator.geolocation first: on Android this can
+          // fail before the native background-geolocation plugin gets a chance
+          // to request runtime location permission. Consent is saved first;
+          // LocationHeartbeat then starts the native watcher with
+          // requestPermissions:true and Android presents its own permission flow.
           const notificationPermission = await LocalNotifications.requestPermissions();
           if (notificationPermission.display !== "granted") {
             throw new Error("Ruhusu notifications ili Android ionyeshe arifa ya kudumu wakati Live Location inafanya kazi.");
           }
+        } else {
+          if (!navigator.geolocation) throw new Error("Kifaa hiki hakiungi mkono GPS.");
+          await new Promise<GeolocationPosition>((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true,
+              maximumAge: 0,
+              timeout: 15000,
+            });
+          }).catch(() => {
+            throw new Error("GPS haijaruhusiwa au haipatikani. Washa Location kwenye mipangilio ya simu/kivinjari kisha ujaribu tena.");
+          });
         }
       }
       await updateDoc(doc(db, "phones", phone.id), grant ? {
@@ -87,7 +94,8 @@ export default function MyPhones() {
         : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
     } catch (consentError) {
       console.error("Could not update live-location consent", consentError);
-      setConsentMessage("Imeshindikana kuhifadhi ruhusa. Hakikisha uko online kisha jaribu tena.");
+      const message = consentError instanceof Error ? consentError.message : "Hitilafu isiyojulikana.";
+      setConsentMessage(`Imeshindikana kuwasha Live Location: ${message}`);
     } finally {
       setConsentBusyId("");
     }
