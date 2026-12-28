@@ -50,6 +50,43 @@ const formatDate = (value?: string) => {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("sw-TZ");
 };
 
+const actionLabels: Record<string, string> = {
+  send_announcement: "Kutuma ujumbe kwa watumiaji waliochaguliwa",
+  send_announcement_all: "Kutuma tangazo kwa watumiaji wote",
+  lookup_user: "Kutafuta akaunti ya mtumiaji",
+  lookup_locations: "Kukagua maeneo ya kifaa",
+  lookup_phone: "Kutafuta simu iliyosajiliwa",
+  system_overview: "Muhtasari wa mfumo",
+  search_records: "Kutafuta taarifa kwenye mfumo",
+  deep_scan: "Ukaguzi wa kina wa usalama",
+  run_approval_review: "Ukaguzi wa maombi ya Ulinzi na Tracking",
+  delete_registered_phone: "Kufuta simu iliyosajiliwa",
+  delete_user_account: "Kufuta akaunti ya mtumiaji",
+};
+const fieldLabels: Record<string, string> = {
+  message: "Ujumbe uliotumwa", recipient: "Mpokeaji", recipients: "Wapokeaji",
+  sent: "Zilizotumwa", failed: "Zilizoshindwa", skipped: "Zilizorukwa",
+  matched: "Rekodi zilizopatikana", email: "Barua pepe", userName: "Jina la mtumiaji",
+  status: "Hali", title: "Kichwa", error: "Sababu ya kushindwa",
+};
+function readableResults(results: any[], summary: string) {
+  const lines = [summary, ""];
+  (results || []).forEach((item, index) => {
+    lines.push((index + 1) + ". " + (actionLabels[item.action] || String(item.action || "Hatua").replaceAll("_", " ")));
+    if (!item.success) { lines.push("Hali: Imeshindwa — " + (item.error || "Sababu haijaripotiwa")); return; }
+    lines.push("Hali: Imefanikiwa");
+    const data = item.data || {};
+    Object.entries(data).forEach(([key, value]: [string, any]) => {
+      if (key === "action" || value === undefined || value === null || value === "") return;
+      if (key === "records" && Array.isArray(value)) { lines.push("Rekodi zilizopatikana: " + value.length); return; }
+      const label = fieldLabels[key] || key.replaceAll("_", " ");
+      const display = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+      lines.push(label + ": " + display);
+    });
+  });
+  return lines.join("\n");
+}
+
 export default function IrisAgent() {
   const { t } = useLanguage();
   const [report, setReport] = useState<AgentReport | null>(null);
@@ -110,7 +147,7 @@ export default function IrisAgent() {
       } else if (data.confirmationRequired) {
         setPendingCommand({ token: data.confirmToken, summary: data.summary, actions: data.actions || [] });
       } else {
-        setCommandResult(`${data.summary || "Kazi imekamilika."} (hatua ${data.completed ?? 0}/${data.total ?? 0} zimefanikiwa)\n${JSON.stringify(data.results || [], null, 2)}`);
+        setCommandResult(`${readableResults(data.results || [], (data.summary || "Kazi imekamilika.") + " — hatua " + (data.completed ?? 0) + "/" + (data.total ?? 0) + " zimefanikiwa.")}`);
         setCommandInstruction("");
         await loadReport();
       }
@@ -134,7 +171,7 @@ export default function IrisAgent() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || `Utekelezaji umeshindwa (HTTP ${response.status}).`);
-      setCommandResult(`${data.summary || "Kazi imekamilika."} (hatua ${data.completed ?? 0}/${data.total ?? 0} zimefanikiwa)\n${JSON.stringify(data.results || [], null, 2)}`);
+      setCommandResult(`${readableResults(data.results || [], (data.summary || "Kazi imekamilika.") + " — hatua " + (data.completed ?? 0) + "/" + (data.total ?? 0) + " zimefanikiwa.")}`);
       setPendingCommand(null); setCommandInstruction("");
       await loadReport();
     } catch (e) {
@@ -173,7 +210,7 @@ export default function IrisAgent() {
           </div>
         </div>}
         {commandError && <p role="alert" className="rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-200">{commandError}</p>}
-        {commandResult && <pre role="status" className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-emerald-800 bg-emerald-950 p-3 text-xs text-emerald-200">{commandResult}</pre>}
+        {commandResult && <div role="status" className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-emerald-800 bg-emerald-950 p-3 text-sm leading-6 text-emerald-100"><strong className="mb-2 block text-emerald-300">Ripoti ya Iris kwa lugha ya kawaida</strong>{commandResult}</div>}
         <p className="text-[11px] text-amber-300">Amri za kufuta akaunti/simu au kutuma kwa watumiaji wote huonyesha mpango kwanza na zinahitaji uthibitisho wa Admin. Iris haiwezi kukwepa ridhaa ya mtumiaji, uthibitisho wa malipo au sera za usalama.</p>
       </div>
       <div className="rounded-xl border border-cyan-900 bg-zinc-900 p-4">
