@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { BackgroundGeolocationPlugin } from "@capacitor-community/background-geolocation";
 import { onAuthStateChanged } from "firebase/auth";
 import {
-  addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where,
+  addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, waitForPendingWrites, where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
@@ -194,6 +194,13 @@ export default function LocationHeartbeat() {
           if (!active) break;
           try {
             await saveLocation(phone, position, battery);
+            if (!navigator.onLine) {
+              await Promise.all(phone.refs.map(({ collectionName, id }) => updateDoc(doc(db, collectionName, id), {
+                lastLocationStatus: "offline_queued",
+                lastLocationFeedback: "GPS imehifadhiwa kwenye hifadhi ya ndani ya Firestore; itasawazishwa intaneti itakaporudi.",
+                lastLocationCheckedAt: serverTimestamp(),
+              })));
+            }
             localStorage.setItem(`${LAST_POINT_PREFIX}${phone.id}`, String(now));
           } catch (error) {
             console.error("Could not send registered phone GPS feedback", phone.id, error);
@@ -286,7 +293,20 @@ export default function LocationHeartbeat() {
       watchId = null;
     };
 
-    const onOnline = () => { void refreshPhones(); };
+    const onOnline = () => {
+      void refreshPhones().then(async () => {
+        if (!active || !phones.length) return;
+        try {
+          // Firestore persistentLocalCache stores offline writes on-device and
+          // automatically replays them when connectivity returns.
+          await waitForPendingWrites(db);
+          if (active) await reportGpsState(phones, "live", "Locations zilizokuwa kwenye foleni ya offline zimesawazishwa na server.");
+        } catch (error) {
+          console.warn("SimuSalama offline location sync is still pending", error);
+          if (active) await reportGpsState(phones, "offline_queued", "Locations zimehifadhiwa kwenye foleni; usawazishaji utaendelea mtandao ukiimarika.");
+        }
+      });
+    };
     const onConsentChanged = () => { void refreshPhones(); };
 
     const onVisibilityChange = () => {
