@@ -1,0 +1,249 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { getAdminApp, verifyAdminRequest } from "../server/iris-backend.mjs";
+import irisCommand from "./iris-command.mjs";
+import adminDeleteUser from "./admin-delete-user.mjs";
+
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"];
+const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
+const ALLOWED_ACTIONS = new Set(["deep_scan", "send_announcement", "send_announcement_all", "delete_registered_phone", "lookup_phone", "lookup_locations", "delete_user_account", "lookup_user"]);
+
+function send(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(payload));
+}
+function signingSecret() {
+  return process.env.IRIS_COMMAND_SIGNING_SECRET || process.env.CRON_SECRET || process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "";
+}
+function signPlan(payload) {
+  const secret = signingSecret();
+  if (!secret) throw new Error("Iris command signing secret haipo.");
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const signature = createHmac("sha256", secret).update(encoded).digest("base64url");
+  return encoded + "." + signature;
+}
+function verifyPlan(token, adminUid) {
+  const [encoded, signature] = String(token || "").split(".");
+  if (!encoded || !signature) throw Object.assign(new Error("Uthibitisho wa amri si sahihi."), { statusCode: 400 });
+  const secret = signingSecret();
+  if (!secret) throw Object.assign(new Error("Iris command signing secret haipo."), { statusCode: 503 });
+  const expected = createHmac("sha256", secret).update(encoded).digest();
+  const supplied = Buffer.from(signature, "base64url");
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) throw Object.assign(new Error("Uthibitisho wa amri umebadilishwa au si sahihi."), { statusCode: 403 });
+  const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+  if (payload.adminUid !== adminUid || payload.expiresAt < Date.now() || !Array.isArray(payload.actions)) throw Object.assign(new Error("Uthibitisho umeisha muda au si wa kikao hiki cha Admin."), { statusCode: 403 });
+  return payload;
+}
+
+async function planWithGemini(instruction) {
+  const apiKey = process.env.GEMINI_API_KEY || "";
+  if (!apiKey) throw Object.assign(new Error("GEMINI_API_KEY haijawekwa kwenye Vercel; Iris haiwezi kutafsiri maelekezo."), { statusCode: 503 });
+  const prompt = `Wewe ni mpangaji wa kazi wa Iris Agent ya SimuSalama. Tafsiri maelekezo ya Admin kwa Kiswahili au Kiingereza kuwa JSON pekee.
+Schema: {"summary":"maelezo mafupi","clarificationQuestion":null,"actions":[{"action":"deep_scan|send_announcement|send_announcement_all|delete_registered_phone|lookup_phone|lookup_locations|delete_user_account|lookup_user","args":{}}]}
+Kanuni:
+- Usibuni IDs, IMEI, email, walengwa au ujumbe. Ikiwa taarifa muhimu haipo, weka actions=[] na clarificationQuestion yenye swali moja.
+- deep_scan: args {}.
+- send_announcement_all: args {"message":"ujumbe"}; tumia tu Admin akisema wote/all users.
+- send_announcement: args {"userIds":["..."],"emails":["..."],"message":"..."}.
+- lookup_phone: args {"imei":"IMEI ya tarakimu 15"}.
+- lookup_locations: args {"targetId":"User ID, Phone document ID au IMEI iliyoandikwa"}.
+- delete_registered_phone: args {"imei":"..."} au {"phoneDocId":"..."}.
+- delete_user_account: args {"email":"..."} au {"userId":"...","email":"..."}.
+- lookup_user: args {"email":"..."} au {"userId":"..."}.
+- Usipange tracking approvals, payment approvals, permission changes, au kazi isiyo kwenye orodha. Uliza swali la ufafanuzi badala ya kubuni.
+- Kila hatua lazima itokane moja kwa moja na ombi la Admin. Usiongeze kazi nyingine. Hadi hatua 5.
+Maelekezo ya Admin:
+${instruction}`;
+  const errors = [];
+  for (const model of MODELS) {
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 700, responseMimeType: "application/json" } }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error) {
+        errors.push(data.error?.message || `Gemini HTTP ${response.status}`);
+        if ([401, 403].includes(response.status)) break;
+        continue;
+      }
+      const raw = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
+      if (!raw) continue;
+      const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const plan = JSON.parse(clean);
+      if (!Array.isArray(plan.actions) || plan.actions.length > 5) throw new Error("Iris imerudisha mpango usio sahihi.");
+      for (const item of plan.actions) {
+        if (!ALLOWED_ACTIONS.has(item?.action) || !item.args || typeof item.args !== "object" || Array.isArray(item.args)) throw new Error("Mpango una hatua isiyoruhusiwa.");
+      }
+      return { summary: String(plan.summary || "Iris imeandaa mpango wa kazi.").slice(0, 500), clarificationQuestion: typeof plan.clarificationQuestion === "string" ? plan.clarificationQuestion.slice(0, 500) : null, actions: plan.actions };
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "AI planning failed");
+    }
+  }
+  console.error("Iris command planning failed:", errors);
+  throw Object.assign(new Error("Iris haikuweza kutafsiri maelekezo haya kwa sasa. Jaribu kuyaandika kwa uwazi zaidi."), { statusCode: 502 });
+}
+
+function invoke(handler, req, body) {
+  return new Promise((resolve, reject) => {
+    const proxy = {
+      statusCode: 200,
+      setHeader() {},
+      end(raw) {
+        let payload = {};
+        try { payload = JSON.parse(String(raw || "{}")); } catch {}
+        if (this.statusCode >= 400 || payload.success === false) {
+          const error = new Error(payload.error || "Hatua haikukamilika.");
+          error.statusCode = this.statusCode || 500;
+          reject(error);
+        } else resolve(payload);
+      },
+    };
+    Promise.resolve(handler({ ...req, method: "POST", body }, proxy)).catch(reject);
+  });
+}
+
+async function resolvePhoneId(args) {
+  const db = getAdminApp().firestore();
+  if (args.phoneDocId) return String(args.phoneDocId);
+  const imei = String(args.imei || "").trim();
+  if (!/^\d{15}$/.test(imei)) throw Object.assign(new Error("Taja IMEI ya tarakimu 15 au Phone document ID."), { statusCode: 400 });
+  const snapshot = await db.collection("phones").where("imei", "==", imei).limit(2).get();
+  if (snapshot.empty) throw Object.assign(new Error("Hakuna simu iliyosajiliwa yenye IMEI hiyo."), { statusCode: 404 });
+  if (snapshot.size > 1) throw Object.assign(new Error("IMEI hii ina rekodi zaidi ya moja. Tumia Phone document ID ili kuepusha kufuta rekodi isiyo sahihi."), { statusCode: 409 });
+  return snapshot.docs[0].id;
+}
+async function resolveRecipients(args) {
+  const ids = Array.isArray(args.userIds) ? args.userIds.map(String) : [];
+  const emails = Array.isArray(args.emails) ? args.emails.map((value) => String(value).trim().toLowerCase()) : [];
+  const auth = getAdminApp().auth();
+  const resolved = [];
+  for (const email of emails) {
+    try { resolved.push((await auth.getUserByEmail(email)).uid); }
+    catch { throw Object.assign(new Error(`Hakuna akaunti iliyosajiliwa kwa email ${email}.`), { statusCode: 404 }); }
+  }
+  return [...new Set([...ids, ...resolved])];
+}
+
+async function executeAction(action, args, req) {
+  if (action === "lookup_user") {
+    const auth = getAdminApp().auth();
+    const db = getAdminApp().firestore();
+    let account;
+    if (args.userId) account = await auth.getUser(String(args.userId));
+    else if (args.email) account = await auth.getUserByEmail(String(args.email).trim().toLowerCase());
+    else throw Object.assign(new Error("Taja email au User ID ya mtumiaji."), { statusCode: 400 });
+    if (account.email?.toLowerCase() === ADMIN_EMAIL) throw Object.assign(new Error("Taarifa za akaunti ya Admin zimezuiwa kwenye amri hii."), { statusCode: 403 });
+    const userDoc = await db.collection("users").doc(account.uid).get();
+    const data = userDoc.exists ? userDoc.data() : {};
+    return { action, user: { userId: account.uid, email: account.email || null, displayName: account.displayName || data.name || data.displayName || null, emailVerified: account.emailVerified, disabled: account.disabled, createdAt: account.metadata?.creationTime || null, lastSignInAt: account.metadata?.lastSignInTime || null, role: data.role || "user", accountRecordExists: userDoc.exists } };
+  }
+  if (action === "delete_user_account") {
+    const auth = getAdminApp().auth();
+    let account;
+    if (args.userId) account = await auth.getUser(String(args.userId));
+    else if (args.email) account = await auth.getUserByEmail(String(args.email).trim().toLowerCase());
+    else throw Object.assign(new Error("Taja email au User ID ya akaunti ya kufuta."), { statusCode: 400 });
+    const email = String(account.email || args.email || "").trim().toLowerCase();
+    if (!email || email === ADMIN_EMAIL) throw Object.assign(new Error("Akaunti ya Admin au akaunti isiyo na email haiwezi kufutwa kwa amri hii."), { statusCode: 403 });
+    return invoke(adminDeleteUser, req, { userId: account.uid, confirmEmail: email });
+  }
+  if (action === "delete_registered_phone") {
+    const phoneDocId = await resolvePhoneId(args);
+    return invoke(irisCommand, req, { action, phoneDocId });
+  }
+  if (action === "send_announcement") {
+    const userIds = await resolveRecipients(args);
+    return invoke(irisCommand, req, { action, userIds, message: args.message });
+  }
+  if (action === "send_announcement_all") return invoke(irisCommand, req, { action, message: args.message });
+  if (action === "lookup_locations") {
+    const targetId = String(args.targetId || "").trim();
+    if (/^\d{15}$/.test(targetId)) {
+      const db = getAdminApp().firestore();
+      const found = await db.collection("phones").where("imei", "==", targetId).limit(2).get();
+      if (found.size !== 1) throw Object.assign(new Error(found.empty ? "Hakuna simu iliyosajiliwa yenye IMEI hiyo." : "IMEI ina rekodi zaidi ya moja; taja Phone ID."), { statusCode: 404 });
+      const phone = found.docs[0];
+      const ownerId = phone.get("userId") || phone.get("ownerId");
+      if (!ownerId) throw Object.assign(new Error("Simu hii haina mmiliki aliyeunganishwa."), { statusCode: 404 });
+      const byOwner = await invoke(irisCommand, req, { action, targetId: String(ownerId) });
+      const byPhone = await invoke(irisCommand, req, { action, targetId: phone.id });
+      return { action, liveLocation: byOwner.liveLocation || byPhone.liveLocation || null, history: [...(byOwner.history || []), ...(byPhone.history || [])] };
+    }
+    return invoke(irisCommand, req, { action, targetId });
+  }
+  return invoke(irisCommand, req, { action, ...args });
+}
+
+async function writeReport(admin, instruction, plan, results, outcome) {
+  const db = getAdminApp().firestore();
+  const createdAt = new Date().toISOString();
+  await db.collection("irisAgentLogs").add({
+    source: "iris-agent-admin-command", action: "admin_command_execution",
+    category: "admin_command", actor: "admin", adminUid: admin.uid,
+    instruction: String(instruction || "").slice(0, 2000), reason: plan.summary,
+    outcome, details: { actions: plan.actions.map((item) => item.action), results },
+    createdAt, finishedAt: createdAt,
+  });
+}
+
+export default async function irisAssistant(req, res) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return send(res, 405, { success: false, error: "Tumia POST kwa maelekezo ya Admin." });
+  }
+  let admin;
+  try { admin = await verifyAdminRequest(req); }
+  catch (error) { return send(res, error.statusCode || 401, { success: false, error: error.message || "Unauthorized." }); }
+  if (admin.email !== ADMIN_EMAIL || admin.email_verified !== true) return send(res, 403, { success: false, error: "Admin aliyethibitishwa pekee ndiye anayeruhusiwa." });
+
+  const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim() : "";
+  if (instruction.length > 2000) return send(res, 400, { success: false, error: "Maelekezo yasizidi herufi 2,000." });
+  try {
+    if (req.body?.confirmToken) {
+      const signed = verifyPlan(req.body.confirmToken, admin.uid);
+      const risky = signed.actions.some((item) => ["delete_user_account", "delete_registered_phone", "send_announcement_all"].includes(item.action));
+      if (risky && req.body?.confirmed !== true) return send(res, 409, { success: false, error: "Hatua hii inahitaji uthibitisho wa Admin." });
+      const plan = { summary: signed.summary, actions: signed.actions };
+      const results = [];
+      for (const item of plan.actions) {
+        try { results.push({ action: item.action, success: true, data: await executeAction(item.action, item.args || {}, req) }); }
+        catch (error) { results.push({ action: item.action, success: false, error: error instanceof Error ? error.message : "Hatua imeshindwa." }); }
+      }
+      const succeeded = results.filter((item) => item.success).length;
+      const outcome = succeeded === results.length ? "success" : succeeded ? "partial" : "error";
+      await writeReport(admin, signed.instruction, plan, results, outcome);
+      return send(res, 200, { success: true, completed: succeeded, total: results.length, outcome, summary: plan.summary, results });
+    }
+    if (!instruction) return send(res, 400, { success: false, error: "Andika maelekezo ya kazi unayotaka Iris ifanye." });
+    const plan = await planWithGemini(instruction);
+    if (!plan.actions.length) return send(res, 200, { success: true, needsClarification: true, question: plan.clarificationQuestion || "Tafadhali fafanua unachotaka nifanye.", summary: plan.summary });
+
+    const risky = plan.actions.some((item) => ["delete_user_account", "delete_registered_phone", "send_announcement_all"].includes(item.action));
+    const token = signPlan({ adminUid: admin.uid, instruction, summary: plan.summary, actions: plan.actions, expiresAt: Date.now() + 5 * 60 * 1000 });
+    if (risky) {
+      await getAdminApp().firestore().collection("irisAgentLogs").add({
+        source: "iris-agent-admin-command", action: "admin_command_awaiting_confirmation",
+        category: "admin_command", actor: "admin", adminUid: admin.uid,
+        instruction, reason: plan.summary, outcome: "pending_confirmation",
+        details: { actions: plan.actions.map((item) => item.action) }, createdAt: new Date().toISOString(),
+      });
+      return send(res, 200, { success: true, confirmationRequired: true, summary: plan.summary, actions: plan.actions.map((item) => ({ action: item.action, args: item.args })), confirmToken: token });
+    }
+    const results = [];
+    for (const item of plan.actions) {
+      try { results.push({ action: item.action, success: true, data: await executeAction(item.action, item.args || {}, req) }); }
+      catch (error) { results.push({ action: item.action, success: false, error: error instanceof Error ? error.message : "Hatua imeshindwa." }); }
+    }
+    const succeeded = results.filter((item) => item.success).length;
+    const outcome = succeeded === results.length ? "success" : succeeded ? "partial" : "error";
+    await writeReport(admin, instruction, plan, results, outcome);
+    return send(res, 200, { success: true, completed: succeeded, total: results.length, outcome, summary: plan.summary, results });
+  } catch (error) {
+    console.error("Iris natural-language Admin command failed:", error);
+    return send(res, error.statusCode || 500, { success: false, error: error.message || "Iris haikuweza kutekeleza maelekezo." });
+  }
+}
