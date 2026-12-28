@@ -184,6 +184,8 @@ export default function MyPhones() {
               <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" role="status" aria-live="polite">
                 <p className="font-semibold">Feedback ya GPS: {
                   phone.lastLocationStatus === "live" ? "Location imepokelewa na kuhifadhiwa."
+                  : phone.lastLocationStatus === "background_active" ? "Huduma ya Android ya GPS inaendelea nyuma ya pazia; arifa ya ufuatiliaji imewashwa."
+                  : phone.lastLocationStatus === "background_permission_required" ? "Washa ruhusa ya Background location kwenye mipangilio ya Android."
                   : phone.lastLocationStatus === "permission_denied" ? "Ruhusa ya GPS imekataliwa kwenye kifaa."
                   : phone.lastLocationStatus === "gps_unavailable" ? "GPS haipatikani; washa Location."
                   : phone.lastLocationStatus === "gps_timeout" ? "GPS imechelewa; mfumo utajaribu tena."
