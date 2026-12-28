@@ -120,7 +120,7 @@ export default function SimuSalamaCommandCenter() {
     try {
       const token = await user.getIdToken();
       const response = await fetch("/api/iris-mfumo-data", {
-        headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
@@ -140,7 +140,7 @@ export default function SimuSalamaCommandCenter() {
     const liveQuery = query(
       collection(db, "locationHistory"),
       orderBy("createdAt", "desc"),
-      limit(1000),
+      limit(150),
     );
     const unsubscribe = onSnapshot(liveQuery, (snapshot) => {
       const livePoints = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
