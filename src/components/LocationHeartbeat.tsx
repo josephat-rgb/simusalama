@@ -234,6 +234,8 @@ export default function LocationHeartbeat() {
       watchId = null;
     };
 
+    const onOnline = () => { void refreshPhones(); };
+
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         void refreshPhones();
@@ -260,13 +262,14 @@ export default function LocationHeartbeat() {
       if (userId) startForUser(userId);
     });
 
-    window.addEventListener("online", () => { void refreshPhones(); });
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
       stopGpsWatch();
       if (refreshTimer) window.clearInterval(refreshTimer);
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unsubscribe();
     };
