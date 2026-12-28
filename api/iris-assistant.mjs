@@ -104,7 +104,15 @@ function invoke(handler, req, body) {
         } else resolve(payload);
       },
     };
-    Promise.resolve(handler({ ...req, method: "POST", body }, proxy)).catch(reject);
+    // Explicitly preserve headers: spreading some Vercel request objects can
+    // omit non-enumerable headers, causing nested handlers to crash while
+    // reading req.headers.authorization.
+    const forwardedReq = {
+      headers: req?.headers || {},
+      method: "POST",
+      body,
+    };
+    Promise.resolve(handler(forwardedReq, proxy)).catch(reject);
   });
 }
 
