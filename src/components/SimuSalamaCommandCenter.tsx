@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
@@ -522,7 +522,7 @@ export default function SimuSalamaCommandCenter() {
                 </CircleMarker>
               )))}
               {located.map((device) => (
-                <React.Fragment key={`live-group:${device.id}`}>
+                <Fragment key={`live-group:${device.id}`}>
                 <CircleMarker key={`accuracy:${device.id}`} center={[device.latitude!, device.longitude!]} radius={Math.max(8, Math.min(28, (device.accuracy || 0) / 2))}
                   pathOptions={{ color: "#22d3ee", fillColor: "#22d3ee", fillOpacity: .12, weight: 1, opacity: .65 }} />
                 <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
@@ -530,7 +530,7 @@ export default function SimuSalamaCommandCenter() {
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
                   <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.capturedAt, dateLocale)}<br />{t("Usahihi wa GPS")}: {device.accuracy != null ? `${Math.round(device.accuracy)} m` : "—"}</Popup>
                 </CircleMarker>
-                </React.Fragment>
+                </Fragment>
               ))}
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
