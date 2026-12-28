@@ -13,11 +13,23 @@ type Device = {
   longitude: number | null; location: string; lastSeen: any; source: string;
 };
 
-const millis = (value: any) => {
-  const raw = value?.toDate ? value.toDate() : value;
-  const numeric = typeof raw === "number" ? (raw < 1e12 ? raw * 1000 : raw) : raw;
-  const date = numeric instanceof Date ? numeric : new Date(numeric || 0);
-  return Number.isFinite(date.getTime()) ? date.getTime() : 0;
+const millis = (value: any): number => {
+  if (value === null || value === undefined || value === "") return 0;
+  if (typeof value?.toDate === "function") {
+    const date = value.toDate();
+    return date instanceof Date && Number.isFinite(date.getTime()) ? date.getTime() : 0;
+  }
+  // Firebase Admin Timestamp objects are JSON-serialized as {_seconds, _nanoseconds}.
+  if (typeof value === "object" && !(value instanceof Date)) {
+    const seconds = Number(value.seconds ?? value._seconds);
+    const nanos = Number(value.nanoseconds ?? value._nanoseconds ?? 0);
+    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000 + Math.floor(nanos / 1e6);
+    return 0;
+  }
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : 0;
+  if (typeof value === "number") return Number.isFinite(value) ? (value < 1e12 ? value * 1000 : value) : 0;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 const coords = (lat: any, lng: any) => {
   const latitude = Number(lat), longitude = Number(lng);
@@ -25,7 +37,16 @@ const coords = (lat: any, lng: any) => {
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
     ? { latitude, longitude } : null;
 };
-const timeLabel = (value: any, locale = "en-GB") => value ? new Date(millis(value)).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam", hour12: false }) : "—";
+const timeLabel = (value: any, locale = "en-GB") => {
+  const timestamp = millis(value);
+  return timestamp > 0
+    ? new Date(timestamp).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam", hour12: false })
+    : "Muda haujapokelewa";
+};
+const isFreshGps = (value: any) => {
+  const receivedAt = millis(value);
+  return receivedAt > 0 && Date.now() - receivedAt >= -30_000 && Date.now() - receivedAt <= 120_000;
+};
 const distanceBetween = (a: any, b: any) => {
   const rad = (n: number) => n * Math.PI / 180;
   const dLat = rad(b.latitude - a.latitude), dLng = rad(b.longitude - a.longitude);
@@ -147,11 +168,9 @@ export default function SimuSalamaCommandCenter() {
       const canShowLocation = source !== "registered" || recordHasLiveConsent || historyHasConsent;
       const recordPoint = coords(record.latitude ?? record.lat, record.longitude ?? record.lng);
       const historyPoint = historyHasConsent ? coords(history.latitude, history.longitude) : null;
-      const recordTime = millis(record.lastLocationUpdatedAt || record.lastSeen || record.updatedAt);
-      const historyTime = history ? millis(history.capturedAt || history.createdAt) : 0;
-      const point = canShowLocation
-        ? (recordPoint && recordTime >= historyTime ? recordPoint : historyPoint || recordPoint)
-        : null;
+      // Only consent-verified GPS history is authoritative for the map.
+      // Phone summary coordinates can be stale and must never masquerade as live GPS.
+      const point = canShowLocation ? historyPoint : null;
       const id = String(record.id || record.phoneId || record.imei || ownerId || source);
       // IMEI is searchable metadata, not a primary key: never let a legacy record
       // or a per-user live_locations document hide a registered phone.
@@ -172,8 +191,10 @@ export default function SimuSalamaCommandCenter() {
         location: canShowLocation ? String(
           (historyHasConsent ? history.locationText : "") || record.location || record.locationName || record.lastLocation || "—"
         ) : "Location haijashirikiwa",
-        lastSeen: canShowLocation ? (historyHasConsent ? history.createdAt || history.capturedAt : undefined)
-          || record.lastSeen || record.updatedAt || previous?.lastSeen : undefined,
+        // createdAt is the server receipt time; capturedAt is the device GPS fix time.
+        lastSeen: canShowLocation && historyHasConsent
+          ? (history.createdAt || history.capturedAt)
+          : undefined,
         source,
       });
     };
@@ -197,7 +218,13 @@ export default function SimuSalamaCommandCenter() {
   }, [rawDevices, selectedId]);
 
   const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
-  const located = filteredDevices.filter((d) => d.latitude !== null && d.longitude !== null);
+  // A point is called LIVE only when Firestore confirms it was received recently.
+  const located = filteredDevices.filter((d) =>
+    d.latitude !== null && d.longitude !== null && isFreshGps(d.lastSeen)
+  );
+  const staleLocated = filteredDevices.filter((d) =>
+    d.latitude !== null && d.longitude !== null && !isFreshGps(d.lastSeen)
+  );
   // Build route trails from actual, consent-verified GPS history records.
   // Each point remains tied to its registered phone and is plotted on this map;
   // Google Maps is only an optional external navigation link, not the history viewer.
@@ -464,16 +491,16 @@ export default function SimuSalamaCommandCenter() {
                 <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
-                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {device.status}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
+                  <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Usahihi")}: {device.source === "registered" ? "GPS" : "—"}</Popup>
                 </CircleMarker>
               ))}
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
             {recordedTracks.length === 0 && located.length === 0 && <div className="ss-map-empty">{t("Hakuna rekodi za GPS zilizothibitishwa kwa ruhusa kwenye data iliyosomwa.")}</div>}
-            {recordedTracks.length > 0 && <div className="ss-map-history-count">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("rekodi za GPS zinaonyeshwa kwenye ramani")}</div>}
+            {recordedTracks.length > 0 && <div className="ss-map-history-count">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("rekodi za GPS zinaonyeshwa kwenye ramani")} • {located.length} {t("live zilizopokelewa ndani ya dakika 2")} • {staleLocated.length} {t("zenye taarifa za zamani")}</div>}
             <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("Rekodi ya mwisho / iliyochaguliwa")}</span></div>
           </div>
-          <div className="ss-map-foot"><span>{t("Ramani huonyesha coordinates zilizopo kwenye rekodi; haibuni location.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+          <div className="ss-map-foot"><span>{t("LIVE huonyeshwa tu kwa GPS iliyopokelewa ndani ya dakika 2. Rekodi za zamani hubaki historia; muda usiopatikana hauonyeshwi kama 1970.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
           <section className="ss-location-timeline" aria-label="GPS location timeline">
             <div className="ss-timeline-heading"><strong>{t("Mtiririko wa location kwa muda")}</strong><span>{selectedHistory.length} {t("rekodi")}</span></div>
             {!selectedHistory.length ? <p className="ss-empty-copy">{t("Hakuna historia ya GPS ya kifaa hiki iliyopatikana.")}</p> :
