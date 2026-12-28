@@ -45,19 +45,25 @@ export default function MyPhones() {
         // A phone must claim tracking from the physical device that is actually
         // running SimuSalama. One app installation must never stream the same
         // GPS fix into several registered phone records.
-        const [registeredDevices, lostDevices] = await Promise.all(
-          (["phones", "lostPhones"] as const).map((collectionName) =>
-            getDocs(query(collection(db, collectionName), where("trackingDeviceId", "==", currentDeviceId))),
-          ),
+        const loadOwnedDevices = async (collectionName: "phones" | "lostPhones") => {
+          const [byUser, byOwner] = await Promise.all([
+            getDocs(query(collection(db, collectionName), where("userId", "==", uid))),
+            getDocs(query(collection(db, collectionName), where("ownerId", "==", uid))),
+          ]);
+          return [...new Map([...byUser.docs, ...byOwner.docs].map((item) => [
+            item.id, { id: item.id, ...item.data() },
+          ])).values()];
+        };
+        const [registeredDevices, lostDevices] = await Promise.all([
+          loadOwnedDevices("phones"),
+          loadOwnedDevices("lostPhones"),
+        ]);
+        const anotherActivePhone = [...registeredDevices, ...lostDevices].find((item: any) =>
+          item.id !== phone.id
+          && item.trackingDeviceId === currentDeviceId
+          && item.trackingConsent === "granted"
+          && item.trackingStatus === "active",
         );
-        const anotherActivePhone = [
-          ...registeredDevices.docs.map((item) => ({ id: item.id, ...item.data() })),
-          ...lostDevices.docs.map((item) => ({ id: item.id, ...item.data() })),
-        ].find((item: any) =>
-            item.id !== phone.id
-            && item.trackingConsent === "granted"
-            && item.trackingStatus === "active",
-          );
         if (anotherActivePhone) {
           throw new Error("Kifaa hiki tayari kimeunganishwa na simu nyingine inayofuatiliwa. Zima Live Location ya simu hiyo kwanza, kisha jaribu tena.");
         }
