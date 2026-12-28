@@ -190,6 +190,7 @@ export default function MyPhones() {
                   : phone.lastLocationStatus === "gps_unavailable" ? "GPS haipatikani; washa Location."
                   : phone.lastLocationStatus === "gps_timeout" ? "GPS imechelewa; mfumo utajaribu tena."
                   : phone.lastLocationStatus === "send_failed" ? "GPS imepatikana lakini kutuma kumeshindikana."
+                  : phone.lastLocationStatus === "offline_queued" ? "Simu iko offline: locations zimehifadhiwa kwenye foleni na zitasawazishwa internet ikirudi."
                   : "Inasubiri GPS kutoka kwenye kifaa kilichoruhusiwa."
                 }</p>
                 <p className="mt-1 text-xs text-gray-500">Sasisho la mwisho: {phone.lastLocationUpdatedAt ? new Date(createdAtValue(phone.lastLocationUpdatedAt)).toLocaleString("sw-TZ", { timeZone: "Africa/Dar_es_Salaam" }) : "Bado hakuna GPS iliyopokelewa."}</p>
