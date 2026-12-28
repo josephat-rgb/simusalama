@@ -1,5 +1,5 @@
 // FILE: api/iris-mfumo-data.js - VERCEL - INAFANYA KAZI
-import { readCollections, verifySystemRequest } from "../server/iris-backend.mjs";
+import { readCollections, verifyAdminRequest } from "../server/iris-backend.mjs";
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -30,7 +30,10 @@ export default async function irisMfumoData(req, res) {
   }
 
   try {
-    await verifySystemRequest(req);
+    // Match AdminGuard and firestore.rules:isSystem(): the configured admin email
+    // is the authorization boundary; do not silently hide all Command Center
+    // inventory/history behind a separate email_verified requirement.
+    await verifyAdminRequest(req);
   } catch (error) {
     return send(res, error.statusCode || 401, {
       success: false,
