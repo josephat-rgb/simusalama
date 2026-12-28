@@ -44,9 +44,17 @@ const timeLabel = (value: any, locale = "en-GB") => {
     ? new Date(timestamp).toLocaleString(locale, { timeZone: "Africa/Dar_es_Salaam", hour12: false })
     : "Muda haujapokelewa";
 };
-const isFreshGps = (value: any) => {
-  const receivedAt = millis(value);
-  return receivedAt > 0 && Date.now() - receivedAt >= -30_000 && Date.now() - receivedAt <= 120_000;
+// A server receipt timestamp alone is NOT proof of a fresh GPS fix:
+ // Firestore can replay an offline-queued location much later. Require both
+ // the device capture time and the server receipt time to be recent.
+const isFreshGps = (capturedAt: any, receivedAtValue?: any) => {
+  const now = Date.now();
+  const capturedAtMs = millis(capturedAt);
+  const receivedAtMs = receivedAtValue === undefined ? capturedAtMs : millis(receivedAtValue);
+  const isRecent = (timestamp: number) =>
+    timestamp > 0 && timestamp <= now + 30_000 && now - timestamp <= 120_000;
+  return isRecent(capturedAtMs) && isRecent(receivedAtMs)
+    && receivedAtMs >= capturedAtMs - 30_000;
 };
 const distanceBetween = (a: any, b: any) => {
   const rad = (n: number) => n * Math.PI / 180;
@@ -166,7 +174,8 @@ export default function SimuSalamaCommandCenter() {
       const phoneId = String(point.phoneId || "");
       if (!phoneId || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
       const previous = historyByPhone.get(phoneId);
-      if (!previous || millis(point.createdAt || point.capturedAt) > millis(previous.createdAt || previous.capturedAt)) {
+      // Pick the newest device-measured fix, not the newest server replay.
+      if (!previous || millis(point.capturedAt) > millis(previous.capturedAt)) {
         historyByPhone.set(phoneId, point);
       }
     });
@@ -239,7 +248,8 @@ export default function SimuSalamaCommandCenter() {
   const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
   // A point is called LIVE only when Firestore confirms it was received recently.
   const located = filteredDevices.filter((d) =>
-    d.latitude !== null && d.longitude !== null && isFreshGps(d.lastSeen)
+    d.latitude !== null && d.longitude !== null
+    && isFreshGps(d.capturedAt, d.lastSeen)
   );
   const staleLocated = filteredDevices.filter((d) =>
     d.latitude !== null && d.longitude !== null && !isFreshGps(d.lastSeen)
@@ -266,7 +276,8 @@ export default function SimuSalamaCommandCenter() {
     return [...grouped.entries()].map(([phoneId, points]) => ({
       phoneId,
       device: rawDevices.find((item) => item.id === phoneId),
-      points: points.sort((a, b) => millis(a.point.capturedAt || a.point.createdAt) - millis(b.point.capturedAt || b.point.createdAt)),
+      // Route chronology must follow the GPS fix time from the device.
+      points: points.sort((a, b) => millis(a.point.capturedAt) - millis(b.point.capturedAt)),
     }));
   }, [collections, rawDevices]);
   const selectedTrack = recordedTracks.find((track) => track.phoneId === selected?.id);
