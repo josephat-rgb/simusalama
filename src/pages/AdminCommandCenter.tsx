@@ -257,16 +257,26 @@ export default function AdminCommandCenter() {
 
   const deleteUserAccount = async (targetUser: any) => {
     const targetEmail = String(targetUser.email || "").trim().toLowerCase();
-    if (!targetUser.id || !targetEmail || targetEmail === ADMIN_EMAIL.toLowerCase()) {
+    const hasName = Boolean(String(targetUser.name || targetUser.displayName || "").trim());
+    const deleteUnnamed = !hasName;
+    if (!targetUser.id || targetEmail === ADMIN_EMAIL.toLowerCase()) {
       setDeleteUserMessage("Akaunti hii haiwezi kufutwa kupitia sehemu hii.");
       return;
     }
-    const typedEmail = window.prompt(`Ili kufuta akaunti ya ${targetEmail}, andika email hiyo kamili kuthibitisha:`);
-    if (!typedEmail || typedEmail.trim().toLowerCase() !== targetEmail) {
-      setDeleteUserMessage("Uthibitisho haujalingana. Hakuna akaunti iliyofutwa.");
-      return;
+    if (deleteUnnamed) {
+      if (!window.confirm(`Akaunti hii haina jina la mtumiaji. Unataka kuifuta moja kwa moja pamoja na data zake zote zinazohusiana? UID: ${targetUser.id}. Hatua hii haiwezi kurudishwa.`)) return;
+    } else {
+      if (!targetEmail) {
+        setDeleteUserMessage("Akaunti hii ina jina lakini haina email ya kuthibitisha; haijafutwa.");
+        return;
+      }
+      const typedEmail = window.prompt(`Ili kufuta akaunti ya ${targetEmail}, andika email hiyo kamili kuthibitisha:`);
+      if (!typedEmail || typedEmail.trim().toLowerCase() !== targetEmail) {
+        setDeleteUserMessage("Uthibitisho haujalingana. Hakuna akaunti iliyofutwa.");
+        return;
+      }
+      if (!window.confirm(`Una uhakika? Akaunti ya ${targetEmail} na data zake zinazohusiana zitafutwa kabisa. Hatua hii haiwezi kurudishwa.`)) return;
     }
-    if (!window.confirm(`Una uhakika? Akaunti ya ${targetEmail} na data zake zinazohusiana zitafutwa kabisa. Hatua hii haiwezi kurudishwa.`)) return;
     setDeleteUserBusyId(targetUser.id);
     setDeleteUserMessage("");
     try {
@@ -275,7 +285,7 @@ export default function AdminCommandCenter() {
       const response = await fetch("/api/admin-delete-user", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${await currentUser.getIdToken()}` },
-        body: JSON.stringify({ userId: targetUser.id, confirmEmail: targetEmail }),
+        body: JSON.stringify({ userId: targetUser.id, confirmEmail: deleteUnnamed ? "" : targetEmail, deleteUnnamed }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.error || "Imeshindikana kufuta akaunti.");
@@ -831,7 +841,7 @@ export default function AdminCommandCenter() {
         {tab === "users" && (
           <div className="mt-4">
             {deleteUserMessage && <p role="status" className="mb-3 rounded-xl border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">{deleteUserMessage}</p>}
-            <p className="mb-3 text-xs text-gray-400">Futa akaunti za majaribio au za kubuni. Lazima uthibitishe email kamili. Akaunti ya Admin inalindwa.</p>
+            <p className="mb-3 text-xs text-gray-400">Futa akaunti za majaribio au za kubuni. Akaunti zenye jina zinahitaji uthibitisho wa email; akaunti zisizo na jina zina uthibitisho wa mara moja. Akaunti ya Admin inalindwa.</p>
             <div className="grid md:grid-cols-2 gap-3">
               {users.map((user) => (
                 <div key={user.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
@@ -845,7 +855,7 @@ export default function AdminCommandCenter() {
                   <p className="text-xs text-gray-400 mt-1">Plan: {user.plan || "free"} • Malipo: {user.paymentStatus || "pending"}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {user.plan !== "admin_granted" && <button onClick={() => void grantFreePlan(user)} className="bg-green-700 px-3 py-2 rounded-lg text-xs font-bold">{t("Mpa BURE")}</button>}
-                    {user.email && user.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase() && <button disabled={deleteUserBusyId === user.id} onClick={() => void deleteUserAccount(user)} className="bg-red-700 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50">{deleteUserBusyId === user.id ? "Inafuta..." : "Futa Akaunti"}</button>}
+                    {user.email?.toLowerCase() !== ADMIN_EMAIL.toLowerCase() && (user.email || !(user.name || user.displayName)) && <button disabled={deleteUserBusyId === user.id} onClick={() => void deleteUserAccount(user)} className="bg-red-700 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50">{deleteUserBusyId === user.id ? "Inafuta..." : "Futa Akaunti"}</button>}
                   </div>
                 </div>
               ))}

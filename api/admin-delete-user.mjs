@@ -58,8 +58,9 @@ export default async function adminDeleteUser(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const userId = String(body.userId || "").trim();
     const confirmEmail = String(body.confirmEmail || "").trim().toLowerCase();
-    if (!userId || userId.length > 128 || !confirmEmail || confirmEmail.length > 254) {
-      return send(res, 400, { success: false, error: "User ID na email ya uthibitisho vinahitajika." });
+    const deleteUnnamed = body.deleteUnnamed === true;
+    if (!userId || userId.length > 128 || (!deleteUnnamed && (!confirmEmail || confirmEmail.length > 254))) {
+      return send(res, 400, { success: false, error: "User ID na uthibitisho unaohitajika vinahitajika." });
     }
     if (userId === adminUser.uid || confirmEmail === ADMIN_EMAIL.toLowerCase()) {
       return send(res, 403, { success: false, error: "Akaunti ya Admin haiwezi kufutwa." });
@@ -79,7 +80,13 @@ export default async function adminDeleteUser(req, res) {
     const authEmail = String(account?.email || "").trim().toLowerCase();
     const storedEmail = String(userSnapshot.get("email") || "").trim().toLowerCase();
     if (!account && !userSnapshot.exists) return send(res, 404, { success: false, error: "Akaunti haipo." });
-    if ((authEmail && authEmail !== confirmEmail) || (storedEmail && storedEmail !== confirmEmail)) {
+    if (deleteUnnamed) {
+      const authName = String(account?.displayName || "").trim();
+      const storedName = String(userSnapshot.get("name") || userSnapshot.get("displayName") || "").trim();
+      if (authName || storedName) {
+        return send(res, 409, { success: false, error: "Uthibitisho wa moja kwa moja unaruhusiwa kwa akaunti zisizo na jina pekee." });
+      }
+    } else if ((authEmail && authEmail !== confirmEmail) || (storedEmail && storedEmail !== confirmEmail)) {
       return send(res, 409, { success: false, error: "Email haifanani na akaunti iliyochaguliwa." });
     }
     if (authEmail === ADMIN_EMAIL.toLowerCase() || storedEmail === ADMIN_EMAIL.toLowerCase()) {
