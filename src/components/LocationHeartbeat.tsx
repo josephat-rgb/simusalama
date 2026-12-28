@@ -235,6 +235,7 @@ export default function LocationHeartbeat() {
     };
 
     const onOnline = () => { void refreshPhones(); };
+    const onConsentChanged = () => { void refreshPhones(); };
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -263,6 +264,7 @@ export default function LocationHeartbeat() {
     });
 
     window.addEventListener("online", onOnline);
+    window.addEventListener("simusalama:tracking-consent-changed", onConsentChanged);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
@@ -270,6 +272,7 @@ export default function LocationHeartbeat() {
       stopGpsWatch();
       if (refreshTimer) window.clearInterval(refreshTimer);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("simusalama:tracking-consent-changed", onConsentChanged);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unsubscribe();
     };
