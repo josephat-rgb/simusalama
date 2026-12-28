@@ -50,10 +50,10 @@ export default function MyPhones() {
             getDocs(query(collection(db, collectionName), where("trackingDeviceId", "==", currentDeviceId))),
           ),
         );
-        const anotherActivePhone = registeredDevices
-          .flatMap((snapshot) => snapshot.docs.map((item) => ({ id: item.id, ...item.data() })))
-          .concat(lostDevices.docs.map((item) => ({ id: item.id, ...item.data() })))
-          .find((item: any) =>
+        const anotherActivePhone = [
+          ...registeredDevices.docs.map((item) => ({ id: item.id, ...item.data() })),
+          ...lostDevices.docs.map((item) => ({ id: item.id, ...item.data() })),
+        ].find((item: any) =>
             item.id !== phone.id
             && item.trackingConsent === "granted"
             && item.trackingStatus === "active",
