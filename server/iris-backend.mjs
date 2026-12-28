@@ -41,6 +41,29 @@ export function getProjectId() {
   return process.env.FIREBASE_PROJECT_ID || sa.project_id;
 }
 
+
+// Shared Firestore document helpers used by Iris Admin commands.
+// Keep the projectId argument for compatibility with the existing command API;
+// the initialized Admin SDK app is already pinned to the configured project.
+export async function writeDocument(projectId, collectionName, documentId, data) {
+  if (!collectionName || !documentId || !data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Invalid Firestore document update.");
+  }
+  const ref = getApp().firestore().collection(String(collectionName)).doc(String(documentId));
+  await ref.set(data, { merge: true });
+  return { id: ref.id };
+}
+
+export async function createDocument(projectId, collectionName, data, documentId = null) {
+  if (!collectionName || !data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Invalid Firestore document creation.");
+  }
+  const collection = getApp().firestore().collection(String(collectionName));
+  const ref = documentId ? collection.doc(String(documentId)) : collection.doc();
+  await ref.set(data);
+  return { id: ref.id };
+}
+
 // System automation remains restricted to the verified administrator identity.
 export async function verifySystemRequest(req) {
   const authHeader = req.headers.authorization || req.headers.Authorization || "";
