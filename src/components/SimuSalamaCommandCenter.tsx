@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
@@ -68,7 +68,7 @@ export default function SimuSalamaCommandCenter() {
     const liveQuery = query(
       collection(db, "locationHistory"),
       orderBy("createdAt", "desc"),
-      limit(200),
+      limit(1000),
     );
     const unsubscribe = onSnapshot(liveQuery, (snapshot) => {
       const livePoints = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -174,6 +174,31 @@ export default function SimuSalamaCommandCenter() {
 
   const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
   const located = filteredDevices.filter((d) => d.latitude !== null && d.longitude !== null);
+  // Build route trails from actual, consent-verified GPS history records.
+  // Each point remains tied to its registered phone and is plotted on this map;
+  // Google Maps is only an optional external navigation link, not the history viewer.
+  const recordedTracks = useMemo(() => {
+    const grouped = new Map<string, { point: any; latitude: number; longitude: number }[]>();
+    rows("locationHistory").forEach((point) => {
+      const phoneId = String(point.phoneId || "");
+      const latitude = coords(point.latitude, point.longitude);
+      const device = rawDevices.find((item) => item.id === phoneId);
+      const consentIsValid = point.trackingConsent === "granted"
+        && point.trackingStatus === "active"
+        && Boolean(point.trackingDeviceId)
+        && point.trackingConsentDeviceId === point.trackingDeviceId
+        && (!device || !device.userId || device.userId === String(point.userId || point.ownerId || ""));
+      if (!phoneId || !latitude || !consentIsValid) return;
+      const points = grouped.get(phoneId) || [];
+      points.push({ point, latitude: latitude.latitude, longitude: latitude.longitude });
+      grouped.set(phoneId, points);
+    });
+    return [...grouped.entries()].map(([phoneId, points]) => ({
+      phoneId,
+      device: rawDevices.find((item) => item.id === phoneId),
+      points: points.sort((a, b) => millis(a.point.capturedAt || a.point.createdAt) - millis(b.point.capturedAt || b.point.createdAt)),
+    }));
+  }, [collections, rawDevices]);
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const alertDelivery = {
     pending: alerts.filter((item) => ["pending", "processing"].includes(String(item.emailDeliveryStatus || "").toLowerCase())).length,
@@ -346,12 +371,32 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{located.length} GPS</b></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("Rekodi za GPS")}</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
-              {located.map((device) => (
-                <CircleMarker key={device.id} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
+              {recordedTracks.map((track) => track.points.length > 1 && (
+                <Polyline key={`route:${track.phoneId}`}
+                  positions={track.points.map((entry) => [entry.latitude, entry.longitude] as [number, number])}
+                  pathOptions={{ color: selected?.id === track.phoneId ? "#fbbf24" : "#22d3ee", weight: selected?.id === track.phoneId ? 5 : 3, opacity: .8 }} />
+              ))}
+              {recordedTracks.flatMap((track) => track.points.map((entry, index) => (
+                <CircleMarker key={`${track.phoneId}:${entry.point.id || index}`}
+                  center={[entry.latitude, entry.longitude]}
+                  radius={index === track.points.length - 1 ? 7 : 4}
+                  pathOptions={{ color: index === track.points.length - 1 ? "#fbbf24" : "#67e8f9", fillColor: index === track.points.length - 1 ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
+                  eventHandlers={{ click: () => track.device && setSelectedId(track.device.id) }}>
+                  <Popup>
+                    <strong>{track.device?.userName || t("Kifaa kilichosajiliwa")}</strong><br />
+                    {track.device ? `${track.device.brand} ${track.device.model}` : track.phoneId}<br />
+                    {entry.point.locationText || `${entry.latitude}, ${entry.longitude}`}<br />
+                    {t("Rekodi ya GPS")}: {timeLabel(entry.point.capturedAt || entry.point.createdAt, dateLocale)}<br />
+                    {t("Usahihi")}: {entry.point.accuracy != null ? `${Math.round(Number(entry.point.accuracy))} m` : "—"}
+                  </Popup>
+                </CircleMarker>
+              )))}
+              {located.filter((device) => !recordedTracks.some((track) => track.phoneId === device.id)).map((device) => (
+                <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
                   <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: {device.status}<br />{t("Mara ya mwisho")}: {timeLabel(device.lastSeen, dateLocale)}</Popup>
@@ -359,8 +404,9 @@ export default function SimuSalamaCommandCenter() {
               ))}
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
-            {located.length === 0 && <div className="ss-map-empty">{t("Hakuna GPS coordinates zilizopatikana kwenye data iliyosomwa.")}</div>}
-            <div className="ss-map-legend"><span><i className="cyan-dot" /> GPS</span><span><i className="amber-dot" /> {t("Kifaa kilichochaguliwa")}</span></div>
+            {recordedTracks.length === 0 && located.length === 0 && <div className="ss-map-empty">{t("Hakuna rekodi za GPS zilizothibitishwa kwa ruhusa kwenye data iliyosomwa.")}</div>}
+            {recordedTracks.length > 0 && <div className="ss-map-history-count">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("rekodi za GPS zinaonyeshwa kwenye ramani")}</div>}
+            <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("Rekodi ya mwisho / iliyochaguliwa")}</span></div>
           </div>
           <div className="ss-map-foot"><span>{t("Ramani huonyesha coordinates zilizopo kwenye rekodi; haibuni location.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
         </section>
