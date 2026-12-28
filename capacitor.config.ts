@@ -5,6 +5,10 @@ const config: CapacitorConfig = {
   appName: "SimuSalama",
   webDir: "dist",
   bundledWebRuntime: false,
+  android: {
+    // Keep the native JS bridge alive for the foreground GPS service when the screen is off.
+    useLegacyBridge: true,
+  },
   server: {
     androidScheme: "https",
     cleartext: false
