@@ -1,44 +1,30 @@
 import { useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import {
+  addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where,
+} from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
 
-type HeartbeatPhone = {
+type PhoneRef = { collectionName: "phones" | "lostPhones"; id: string };
+type TrackedPhone = {
   id: string;
-  collectionName: "phones" | "lostPhones";
-  recordRefs: { collectionName: "phones" | "lostPhones"; id: string }[];
   imei: string;
-  ownerId: string;
   userId: string;
+  ownerId: string;
   trackingDeviceId?: string;
   trackingConsent?: string;
   trackingConsentDeviceId?: string;
   trackingStatus?: string;
   status?: string;
+  refs: PhoneRef[];
 };
 
-type PendingPoint = {
-  imei: string;
-  phoneId: string;
-  ownerId: string;
-  userId: string;
-  latitude: number;
-  longitude: number;
-  locationText: string;
-  battery: number | null;
-  accuracy: number | null;
-  createdAt: string;
-  recordRefs: { collectionName: "phones" | "lostPhones"; id: string }[];
-  source: "app-heartbeat";
-  status: "pending";
-  trackingDeviceId: string;
-  trackingConsent: "granted";
-  trackingConsentDeviceId: string;
-  trackingStatus: "active";
-};
+const LAST_POINT_PREFIX = "SIMU_YANGU_LAST_POINT_";
+const MIN_POINT_INTERVAL_MS = 15_000;
+const MIN_MOVE_METERS = 15;
+const REFRESH_PHONES_MS = 60_000;
 
-const QUEUE_PREFIX = "SIMU_YANGU_PENDING_LOCATIONS_";
 async function getBatteryPercent(): Promise<number | null> {
   try {
     const batteryApi = navigator as Navigator & { getBattery?: () => Promise<{ level: number }> };
@@ -49,171 +35,240 @@ async function getBatteryPercent(): Promise<number | null> {
   }
 }
 
-async function loadOwnedPhones(userId: string): Promise<HeartbeatPhone[]> {
-  const trackingDeviceId = getTrackingDeviceId();
-  const collections = ["phones", "lostPhones"] as const;
-  const records = await Promise.all(collections.map(async (name) => {
-    const [byUserId, byOwnerId] = await Promise.all([
-      getDocs(query(collection(db, name), where("userId", "==", userId))),
-      getDocs(query(collection(db, name), where("ownerId", "==", userId))),
+async function loadConsentedPhones(userId: string, deviceId: string): Promise<TrackedPhone[]> {
+  const names = ["phones", "lostPhones"] as const;
+  const groups = await Promise.all(names.map(async (collectionName) => {
+    const [byUser, byOwner] = await Promise.all([
+      getDocs(query(collection(db, collectionName), where("userId", "==", userId))),
+      getDocs(query(collection(db, collectionName), where("ownerId", "==", userId))),
     ]);
-    return [...new Map([...byUserId.docs, ...byOwnerId.docs].map((snapshot) => [snapshot.id, snapshot])).values()].map((snapshot) => ({
+    const unique = new Map([...byUser.docs, ...byOwner.docs].map((snapshot) => [snapshot.id, snapshot]));
+    return [...unique.values()].map((snapshot) => ({
       id: snapshot.id,
-      collectionName: name,
+      collectionName,
       ...snapshot.data(),
-      userId,
-      ownerId: userId,
-      recordRefs: [{ collectionName: name, id: snapshot.id }],
-    } as HeartbeatPhone));
+    }));
   }));
-  const uniqueByImei = new Map<string, HeartbeatPhone>();
-  for (const phone of records.flat()) {
-    if (!phone.imei || phone.trackingDeviceId !== trackingDeviceId || phone.trackingConsentDeviceId !== trackingDeviceId || phone.status === "found" || phone.status === "blocked") continue;
+
+  const byId = new Map<string, TrackedPhone>();
+  for (const record of groups.flat()) {
+    const phone = record as any;
+    if (!phone.imei || phone.status === "found" || phone.status === "blocked") continue;
     if (phone.trackingConsent !== "granted" || phone.trackingStatus !== "active") continue;
-    const previous = uniqueByImei.get(phone.imei);
-    const recordRefs = [...(previous?.recordRefs || []), ...phone.recordRefs];
-    const isActive = phone.trackingStatus === "active" || phone.status === "tracking";
-    const previousActive = previous?.trackingStatus === "active" || previous?.status === "tracking";
-    if (!previous || (isActive && !previousActive) || namePriority(phone.collectionName) < namePriority(previous.collectionName)) {
-      phone.recordRefs = recordRefs;
-      uniqueByImei.set(phone.imei, phone);
+    if (phone.trackingDeviceId !== deviceId || phone.trackingConsentDeviceId !== deviceId) continue;
+    const previous = byId.get(phone.id);
+    const ref = { collectionName: phone.collectionName, id: phone.id } as PhoneRef;
+    if (previous) {
+      previous.refs.push(ref);
     } else {
-      previous.recordRefs = recordRefs;
+      byId.set(phone.id, {
+        id: phone.id,
+        imei: String(phone.imei),
+        userId,
+        ownerId: userId,
+        trackingDeviceId: phone.trackingDeviceId,
+        trackingConsent: phone.trackingConsent,
+        trackingConsentDeviceId: phone.trackingConsentDeviceId,
+        trackingStatus: phone.trackingStatus,
+        status: phone.status,
+        refs: [ref],
+      });
     }
   }
-  return [...uniqueByImei.values()].filter((phone) =>
-    phone.trackingConsent === "granted" && phone.trackingStatus === "active",
-  );
+  return [...byId.values()];
 }
 
-function namePriority(collectionName: "phones" | "lostPhones") {
-  return collectionName === "phones" ? 0 : 1;
+function distanceMeters(a: GeolocationCoordinates, b: GeolocationCoordinates) {
+  const radians = (value: number) => value * Math.PI / 180;
+  const dLat = radians(b.latitude - a.latitude);
+  const dLng = radians(b.longitude - a.longitude);
+  const lat1 = radians(a.latitude);
+  const lat2 = radians(b.latitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-async function updatePhoneLocation(point: PendingPoint) {
-  const updates = await Promise.allSettled((point.recordRefs || []).map(({ collectionName, id }) =>
-    updateDoc(doc(db, collectionName, id), {
-      latitude: point.latitude,
-      longitude: point.longitude,
-      location: point.locationText,
-      lastLocation: point.locationText,
-      lastSeen: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    }),
-  ));
-  updates.filter((result) => result.status === "rejected").forEach((result) => {
-    if (result.status === "rejected") console.error("Could not update phone's latest location", result.reason);
+async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, battery: number | null) {
+  // Re-check the device consent identity immediately before writing location data.
+  const currentDeviceId = getTrackingDeviceId();
+  if (phone.trackingConsent !== "granted"
+    || phone.trackingStatus !== "active"
+    || phone.trackingDeviceId !== currentDeviceId
+    || phone.trackingConsentDeviceId !== currentDeviceId) return;
+
+  const { latitude, longitude, accuracy } = position.coords;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
+
+  const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+  await addDoc(collection(db, "locationHistory"), {
+    phoneId: phone.id,
+    imei: phone.imei,
+    userId: phone.userId,
+    ownerId: phone.ownerId,
+    latitude,
+    longitude,
+    locationText,
+    battery,
+    accuracy,
+    source: "consented-live-gps",
+    status: "received",
+    capturedAt: new Date(position.timestamp || Date.now()),
+    createdAt: serverTimestamp(),
+    trackingDeviceId: currentDeviceId,
+    trackingConsent: "granted",
+    trackingConsentDeviceId: currentDeviceId,
+    trackingStatus: "active",
   });
+
+  const latestUpdate = {
+    latitude,
+    longitude,
+    location: locationText,
+    lastLocation: locationText,
+    lastSeen: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastLocationAccuracy: accuracy,
+    lastLocationStatus: "live",
+    lastLocationSource: "consented-live-gps",
+    lastLocationUpdatedAt: serverTimestamp(),
+  };
+  await Promise.all(phone.refs.map(({ collectionName, id }) =>
+    updateDoc(doc(db, collectionName, id), latestUpdate),
+  ));
 }
 
-async function flushQueue(userId: string) {
-  // Location points are never retained for later upload: revoking consent must stop future transmission.
-  localStorage.removeItem(`${QUEUE_PREFIX}${userId}`);
+async function reportGpsState(phones: TrackedPhone[], status: string, message: string) {
+  await Promise.allSettled(phones.flatMap((phone) => phone.refs.map(({ collectionName, id }) =>
+    updateDoc(doc(db, collectionName, id), {
+      lastLocationStatus: status,
+      lastLocationFeedback: message,
+      lastLocationCheckedAt: serverTimestamp(),
+    }),
+  )));
 }
 
 export default function LocationHeartbeat() {
   useEffect(() => {
     let active = true;
-    let busy = false;
     let userId = "";
-    let timer: number | undefined;
+    let deviceId = "";
+    let watchId: number | null = null;
+    let refreshTimer: number | undefined;
+    let phones: TrackedPhone[] = [];
+    let loadingPhones = false;
+    let writing = false;
+    let lastCoordinates: GeolocationCoordinates | null = null;
+    let lastWrittenAt = 0;
+    let lastGpsError = "";
 
-    const heartbeat = async () => {
-      if (!active || busy || !userId || document.visibilityState !== "visible" || !("geolocation" in navigator)) return;
-      busy = true;
+    const refreshPhones = async () => {
+      if (!active || !userId || loadingPhones) return;
+      loadingPhones = true;
       try {
-        const phones = await loadOwnedPhones(userId);
-        await flushQueue(userId);
-        if (!phones.length) return;
-        const duePhones = phones.filter((phone) => {
-          const previous = Number(localStorage.getItem(`SIMU_YANGU_LAST_POINT_${phone.id}`) || 0);
-          const period = phone.trackingStatus === "active" || phone.status === "tracking"
-            ? 15 * 60 * 1000 : 3 * 60 * 60 * 1000;
-          return Date.now() - previous >= period;
-        });
-        if (!duePhones.length) return;
-
-        await new Promise<void>((resolve) => {
-          navigator.geolocation.getCurrentPosition(async (position) => {
-            const battery = await getBatteryPercent();
-            for (const phone of duePhones) {
-              const point: PendingPoint = {
-                imei: phone.imei,
-                phoneId: phone.id,
-                ownerId: phone.ownerId,
-                userId: phone.userId,
-                latitude: position.coords.latitude,
-                longitude: position.coords.longitude,
-                locationText: `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)}`,
-                battery,
-                accuracy: position.coords.accuracy,
-                createdAt: new Date().toISOString(),
-                recordRefs: phone.recordRefs,
-                source: "app-heartbeat",
-                status: "pending",
-                trackingDeviceId: phone.trackingDeviceId || getTrackingDeviceId(),
-                trackingConsent: "granted",
-                trackingConsentDeviceId: phone.trackingConsentDeviceId || getTrackingDeviceId(),
-                trackingStatus: "active",
-              };
-              try {
-                if (!navigator.onLine) throw new Error("Offline");
-                const { status: _status, createdAt, recordRefs, ...fields } = point;
-                await addDoc(collection(db, "locationHistory"), {
-                  ...fields,
-                  createdAt: serverTimestamp(),
-                  capturedAt: new Date(createdAt),
-                  source: "app-heartbeat",
-                  status: "sent",
-                  trackingDeviceId: point.trackingDeviceId,
-                  trackingConsent: point.trackingConsent,
-                  trackingConsentDeviceId: point.trackingConsentDeviceId,
-                  trackingStatus: point.trackingStatus,
-                });
-                await updatePhoneLocation({ ...point, recordRefs });
-                localStorage.setItem(`SIMU_YANGU_LAST_POINT_${phone.id}`, String(Date.now()));
-              } catch (error) {
-                console.warn("Saving location locally until the phone is online", error);
-                // Do not persist precise location offline; retry only after consent is revalidated.
-              }
-            }
-            resolve();
-          }, (error) => {
-            console.warn("Location heartbeat unavailable", error.message);
-            resolve();
-          }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
-        });
+        phones = await loadConsentedPhones(userId, deviceId);
+        if (!phones.length && watchId !== null) {
+          navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+        }
+        if (phones.length && watchId === null && "geolocation" in navigator) startGpsWatch();
       } catch (error) {
-        console.error("Location heartbeat failed", error);
+        console.error("Could not load consented registered phones for GPS tracking", error);
       } finally {
-        busy = false;
+        loadingPhones = false;
+      }
+    };
+
+    const onPosition = async (position: GeolocationPosition) => {
+      if (!active || !phones.length || writing || document.visibilityState !== "visible") return;
+      const now = Date.now();
+      const movedEnough = !lastCoordinates || distanceMeters(lastCoordinates, position.coords) >= MIN_MOVE_METERS;
+      if (!movedEnough && now - lastWrittenAt < 60_000) return;
+      if (now - lastWrittenAt < MIN_POINT_INTERVAL_MS) return;
+      writing = true;
+      try {
+        const battery = await getBatteryPercent();
+        for (const phone of phones) {
+          if (!active) break;
+          try {
+            await saveLocation(phone, position, battery);
+            localStorage.setItem(`${LAST_POINT_PREFIX}${phone.id}`, String(now));
+          } catch (error) {
+            console.error("Could not send registered phone GPS feedback", phone.id, error);
+            await reportGpsState([phone], "send_failed", "GPS imepatikana lakini imeshindwa kutumwa. Hakikisha intaneti na ruhusa za akaunti zipo.");
+          }
+        }
+        lastCoordinates = position.coords;
+        lastWrittenAt = now;
+        lastGpsError = "";
+      } finally {
+        writing = false;
+      }
+    };
+
+    const onPositionError = (error: GeolocationPositionError) => {
+      const status = error.code === error.PERMISSION_DENIED ? "permission_denied"
+        : error.code === error.POSITION_UNAVAILABLE ? "gps_unavailable" : "gps_timeout";
+      const message = error.code === error.PERMISSION_DENIED
+        ? "Ruhusa ya GPS imekataliwa. Washa Location kwenye mipangilio ya simu/kivinjari."
+        : error.code === error.POSITION_UNAVAILABLE
+          ? "GPS haipatikani. Washa Location/GPS na ujaribu sehemu yenye mwonekano wa anga."
+          : "GPS imechelewa kujibu. Mfumo utajaribu tena.";
+      if (lastGpsError === status) return;
+      lastGpsError = status;
+      void reportGpsState(phones, status, message);
+      console.warn("SimuSalama live GPS status:", status, error.message);
+    };
+
+    function startGpsWatch() {
+      if (watchId !== null || !phones.length || !("geolocation" in navigator)) return;
+      watchId = navigator.geolocation.watchPosition(
+        (position) => { void onPosition(position); },
+        onPositionError,
+        { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
+      );
+    }
+
+    const stopGpsWatch = () => {
+      if (watchId !== null && "geolocation" in navigator) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refreshPhones();
+        if (phones.length) startGpsWatch();
+      } else {
+        // Browsers may throttle GPS in background; stop cleanly and restart on return.
+        stopGpsWatch();
       }
     };
 
     const startForUser = (id: string) => {
       userId = id;
-      if (timer) window.clearInterval(timer);
-      void heartbeat();
-      timer = window.setInterval(() => void heartbeat(), 15 * 60_000);
+      deviceId = getTrackingDeviceId();
+      void refreshPhones();
+      if (refreshTimer) window.clearInterval(refreshTimer);
+      refreshTimer = window.setInterval(() => void refreshPhones(), REFRESH_PHONES_MS);
     };
-    const unsub = onAuthStateChanged(auth, (user) => {
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      stopGpsWatch();
       userId = user?.uid || "";
-      if (timer) window.clearInterval(timer);
+      phones = [];
+      if (refreshTimer) window.clearInterval(refreshTimer);
       if (userId) startForUser(userId);
     });
-    const onOnline = () => { void heartbeat(); };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") void heartbeat();
-    };
-    window.addEventListener("online", onOnline);
+
+    window.addEventListener("online", () => { void refreshPhones(); });
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
-      if (timer) window.clearInterval(timer);
-      window.removeEventListener("online", onOnline);
+      stopGpsWatch();
+      if (refreshTimer) window.clearInterval(refreshTimer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      unsub();
+      unsubscribe();
     };
   }, []);
 
