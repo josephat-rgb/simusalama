@@ -271,8 +271,8 @@ export default function LocationHeartbeat() {
       if (Capacitor.isNativePlatform()) {
         nativeWatchStarting = true;
         void NativeBackgroundGeolocation.addWatcher({
-          backgroundTitle: "SimuSalama — Ulinzi wa Location",
-          backgroundMessage: "Live Location inatumwa kwa ridhaa yako. Fungua SimuSalama kusitisha.",
+          backgroundTitle: "SimuSalama — Ulinzi wa kifaa",
+          backgroundMessage: "Huduma ya ulinzi wa kifaa inaendelea.",
           requestPermissions: true,
           stale: false,
           distanceFilter: 20,
