@@ -87,13 +87,34 @@ export default function Tracking() {
       const phoneId = found.phoneId || found.id;
       // Avoid a composite Firestore index: fetch a bounded set by phoneId,
       // then sort locally so history works with the existing single-field index.
-      const points = await getDocs(query(
-        collection(db, "locationHistory"),
-        where("phoneId", "==", phoneId),
-        limit(100),
-      ));
-      const orderedHistory = points.docs
-        .map((item) => ({ id: item.id, ...item.data() }))
+      // Firestore security rules require an owner filter for non-admin reads.
+      // Querying only by phoneId cannot prove ownership and returns
+      // "Missing or insufficient permissions" even after the phone is found.
+      const points = isAdmin
+        ? await getDocs(query(
+            collection(db, "locationHistory"),
+            where("phoneId", "==", phoneId),
+            limit(100),
+          ))
+        : await Promise.all([
+            getDocs(query(
+              collection(db, "locationHistory"),
+              where("phoneId", "==", phoneId),
+              where("userId", "==", ownerId),
+              limit(100),
+            )),
+            getDocs(query(
+              collection(db, "locationHistory"),
+              where("phoneId", "==", phoneId),
+              where("ownerId", "==", ownerId),
+              limit(100),
+            )),
+          ]);
+      const pointDocs = Array.isArray(points)
+        ? points
+        : [...new Map(points.flatMap((snapshot) => snapshot.docs).map((item) => [item.id, item])).values()];
+      const orderedHistory = pointDocs
+        .map((item: any) => ({ id: item.id, ...item.data() }))
         .sort((a: any, b: any) => timeValue(b.createdAt || b.capturedAt) - timeValue(a.createdAt || a.capturedAt));
       setHistory(orderedHistory);
     } catch (trackError) {
