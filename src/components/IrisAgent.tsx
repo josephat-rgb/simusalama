@@ -80,6 +80,10 @@ function readableResults(results: any[], summary: string) {
       if (key === "action" || value === undefined || value === null || value === "") return;
       if (key === "records" && Array.isArray(value)) { lines.push("Rekodi zilizopatikana: " + value.length); return; }
       const label = fieldLabels[key] || key.replace(/_/g, " ");
+      if (key === "recipients" && Array.isArray(value)) {
+        value.forEach((recipient: any, recipientIndex: number) => lines.push("Mpokeaji " + (recipientIndex + 1) + ": " + [recipient.name, recipient.email].filter(Boolean).join(" — ")));
+        return;
+      }
       const display = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
       lines.push(label + ": " + display);
     });
@@ -202,7 +206,13 @@ export default function IrisAgent() {
           <p className="font-semibold text-amber-200">Iris inahitaji uthibitisho kabla ya hatua isiyoweza kutenduliwa au tangazo la jumla.</p>
           <p className="text-sm text-zinc-100">{pendingCommand.summary}</p>
           <div className="space-y-1 text-xs text-zinc-300">
-            {pendingCommand.actions.map((item, index) => <p key={index}>• {item.action}: {JSON.stringify(item.args)}</p>)}
+            {pendingCommand.actions.map((item, index) => <div key={index} className="space-y-1 rounded-lg bg-zinc-950/70 p-2 text-sm">
+              <p className="font-semibold">{actionLabels[item.action] || item.action.replace(/_/g, " ")}</p>
+              {typeof item.args.message === "string" && <p className="whitespace-pre-wrap leading-6 text-zinc-200">{item.args.message}</p>}
+              {Array.isArray(item.args.emails) && <p className="text-xs text-zinc-300">Email: {item.args.emails.join(", ")}</p>}
+              {Array.isArray(item.args.userNames) && <p className="text-xs text-zinc-300">Jina la profile: {item.args.userNames.join(", ")}</p>}
+              {!item.args.message && <p className="text-xs text-zinc-300">{JSON.stringify(item.args)}</p>}
+            </div>)}
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => void confirmAdminCommand()} disabled={commandBusy} className="flex-1 rounded-xl bg-amber-700 px-3 py-2 text-sm font-bold disabled:opacity-50">{commandBusy ? "Inatekeleza..." : "Thibitisha na tekeleza"}</button>
