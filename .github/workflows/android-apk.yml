@@ -98,7 +98,7 @@ jobs:
           for permission in permissions:
               tag = f'<uses-permission android:name="{permission}"'
               if tag not in source:
-                  source = source.replace("<application", f'    {tag} />\\n    <application', 1)
+                  source = source.replace("<application", f'    {tag} />\n    <application', 1)
           path.write_text(source)
           print("Android foreground/background location permissions declared.")
           PY
