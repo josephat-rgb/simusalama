@@ -22,11 +22,11 @@ function iso(value) {
 
 async function loadAdminContext(projectId) {
   const collectionLimits = {
-    lostPhones: 500, users: 500, blockedShops: 200, live_locations: 500,
-    foundPhones: 200, payments: 500, notifications: 200, settings: 100,
-    irisAgentLogs: 300, alerts: 200, protectionRequests: 500,
+    lostPhones: 100, users: 100, blockedShops: 40, live_locations: 100,
+    foundPhones: 40, payments: 80, notifications: 80, settings: 30,
+    irisAgentLogs: 80, alerts: 80, protectionRequests: 100,
   };
-  const results = await readCollections(collectionLimits, { concurrency: 2, cacheMs: 30000 });
+  const results = await readCollections(collectionLimits, { concurrency: 1, cacheMs: 120000 });
   results.filter(([, value]) => value.error).forEach(([name, value]) => {
     console.error(`Iris backend could not read ${name}:`, value.error);
   });
