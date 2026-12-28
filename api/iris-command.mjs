@@ -169,6 +169,54 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
   };
 }
 
+
+async function sendAnnouncementToAll(projectId, message, adminUid) {
+  if (typeof message !== "string" || message.trim().length < 5 || message.length > 1500) throw Object.assign(new Error("Ujumbe lazima uwe na herufi 5 hadi 1,500."), { statusCode: 400 });
+  const db = getAdminApp().firestore();
+  const snapshot = await db.collection("users").select().get();
+  if (snapshot.size > 5000) throw Object.assign(new Error("Watumiaji wamezidi kiwango cha tangazo moja (5,000); tumia makundi."), { statusCode: 413 });
+  const now = new Date().toISOString();
+  let sent = 0;
+  for (let offset = 0; offset < snapshot.docs.length; offset += 400) {
+    const batch = db.batch();
+    for (const user of snapshot.docs.slice(offset, offset + 400)) {
+      batch.set(db.collection("notifications").doc(), { userId: user.id, ownerId: user.id, title: "Tangazo kutoka SimuSalama", message: message.trim(), type: "announcement", source: "iris_admin_backend", sender: ADMIN_EMAIL, read: false, createdAt: now });
+      sent += 1;
+    }
+    await batch.commit();
+  }
+  await createDocument(projectId, "irisAgentLogs", { action: "send_announcement_all", reason: "Admin ametuma tangazo kwa watumiaji wote.", outcome: "success", source: "iris-admin-backend", adminUid, recipientCount: sent, createdAt: now });
+  return { action: "send_announcement_all", sent };
+}
+
+async function lookupPhone(projectId, imei, adminUid) {
+  if (typeof imei !== "string" || !/^\\d{15}$/.test(imei)) throw Object.assign(new Error("IMEI lazima iwe na tarakimu 15."), { statusCode: 400 });
+  const db = getAdminApp().firestore();
+  const [registered, lost, found] = await Promise.all([
+    db.collection("phones").where("imei", "==", imei).limit(5).get(),
+    db.collection("lostPhones").where("imei", "==", imei).limit(5).get(),
+    db.collection("foundPhones").where("imei", "==", imei).limit(5).get(),
+  ]);
+  const records = [...registered.docs.map((d) => ({ collection: "phones", id: d.id, ...d.data() })), ...lost.docs.map((d) => ({ collection: "lostPhones", id: d.id, ...d.data() })), ...found.docs.map((d) => ({ collection: "foundPhones", id: d.id, ...d.data() }))];
+  await createDocument(projectId, "irisAgentLogs", { action: "lookup_phone", reason: `Admin ametafuta rekodi ya simu kwa IMEI inayoishia ${imei.slice(-4)}.`, outcome: "success", source: "iris-admin-backend", adminUid, matchCount: records.length, createdAt: new Date().toISOString() });
+  return { action: "lookup_phone", records: records.map((r) => ({ collection: r.collection, documentId: r.id, brand: r.brand || null, model: r.model || r.phoneModel || null, imeiLast4: String(r.imei || "").slice(-4), status: r.status || null, ownerId: r.userId || r.ownerId || null, createdAt: r.createdAt || null, updatedAt: r.updatedAt || r.lastSeen || null })) };
+}
+
+async function lookupLocations(projectId, targetId, adminUid) {
+  if (typeof targetId !== "string" || !/^[A-Za-z0-9_-]{1,150}$/.test(targetId)) throw Object.assign(new Error("Weka User ID au Phone document ID halali."), { statusCode: 400 });
+  const db = getAdminApp().firestore();
+  const [liveById, historyByPhone, historyByUser] = await Promise.all([
+    db.collection("live_locations").doc(targetId).get(),
+    db.collection("locationHistory").where("phoneId", "==", targetId).limit(100).get(),
+    db.collection("locationHistory").where("userId", "==", targetId).limit(100).get(),
+  ]);
+  const history = new Map();
+  for (const d of [...historyByPhone.docs, ...historyByUser.docs]) history.set(d.id, { id: d.id, ...d.data() });
+  const live = liveById.exists ? liveById.data() : null;
+  await createDocument(projectId, "irisAgentLogs", { action: "lookup_locations", reason: "Admin ametafuta location kwa rekodi iliyotajwa.", outcome: "success", source: "iris-admin-backend", adminUid, targetRef: targetId.slice(-6), historyCount: history.size, createdAt: new Date().toISOString() });
+  return { action: "lookup_locations", liveLocation: live ? { latitude: live.latitude ?? live.lat ?? null, longitude: live.longitude ?? live.lng ?? null, accuracy: live.accuracy ?? null, updatedAt: live.updatedAt || live.timestamp || null } : null, history: [...history.values()].map((item) => ({ latitude: item.latitude ?? item.lat ?? null, longitude: item.longitude ?? item.lng ?? null, accuracy: item.accuracy ?? null, createdAt: item.createdAt || item.timestamp || null })) };
+}
+
 async function deepScan(projectId, adminUid) {
   const [lostPhones, foundPhones] = await Promise.all([
     listDocuments(projectId, "lostPhones", 10),
@@ -219,6 +267,12 @@ export default async function irisCommand(req, res) {
       result = await sendAnnouncement(projectId, req.body?.userIds, req.body?.message, admin.uid);
     } else if (action === "delete_registered_phone") {
       result = await deleteRegisteredPhone(projectId, String(req.body?.phoneDocId || ""), admin.uid);
+    } else if (action === "send_announcement_all") {
+      result = await sendAnnouncementToAll(projectId, req.body?.message, admin.uid);
+    } else if (action === "lookup_phone") {
+      result = await lookupPhone(projectId, String(req.body?.imei || "").trim(), admin.uid);
+    } else if (action === "lookup_locations") {
+      result = await lookupLocations(projectId, String(req.body?.targetId || "").trim(), admin.uid);
     } else if (action === "deep_scan") {
       result = await deepScan(projectId, admin.uid);
     } else {
