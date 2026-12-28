@@ -5,7 +5,7 @@ import adminDeleteUser from "./admin-delete-user.mjs";
 
 const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"];
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
-const ALLOWED_ACTIONS = new Set(["deep_scan", "send_announcement", "send_announcement_all", "delete_registered_phone", "lookup_phone", "lookup_locations", "delete_user_account", "lookup_user"]);
+const ALLOWED_ACTIONS = new Set(["deep_scan", "send_announcement", "send_announcement_all", "delete_registered_phone", "lookup_phone", "lookup_locations", "delete_user_account", "lookup_user", "system_overview", "search_records"]);
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -51,6 +51,8 @@ Kanuni:
 - delete_registered_phone: args {"imei":"..."} au {"phoneDocId":"..."}.
 - delete_user_account: args {"email":"..."} au {"userId":"...","email":"..."}.
 - lookup_user: args {"email":"..."} au {"userId":"..."}.
+- system_overview: args {} kwa takwimu za makusanyo makuu ya mfumo.
+- search_records: args {"collection":"users|phones|lostPhones|foundPhones|live_locations|locationHistory|alerts|payments|notifications|protectionRequests|blockedShops","field":"field inayoruhusiwa","value":"thamani","limit":50}; tumia kutafuta rekodi za mfumo.
 - Usipange tracking approvals, payment approvals, permission changes, au kazi isiyo kwenye orodha. Uliza swali la ufafanuzi badala ya kubuni.
 - Kila hatua lazima itokane moja kwa moja na ombi la Admin. Usiongeze kazi nyingine. Hadi hatua 5.
 Maelekezo ya Admin:
@@ -128,7 +130,56 @@ async function resolveRecipients(args) {
   return [...new Set([...ids, ...resolved])];
 }
 
+const SEARCH_FIELDS = {
+  users: ["email", "name", "displayName", "role", "status"],
+  phones: ["imei", "userId", "ownerId", "brand", "model", "status"],
+  lostPhones: ["imei", "userId", "ownerId", "status", "brand", "model"],
+  foundPhones: ["imei", "userId", "ownerId", "status", "brand", "model"],
+  live_locations: ["userId", "phoneId"],
+  locationHistory: ["userId", "phoneId"],
+  alerts: ["userId", "type", "eventType", "status"],
+  payments: ["userId", "status", "transactionId"],
+  notifications: ["userId", "type", "read"],
+  protectionRequests: ["userId", "status", "requestId"],
+  blockedShops: ["userId", "status", "name"],
+};
+const SAFE_RECORD_FIELDS = ["email", "name", "displayName", "role", "status", "brand", "model", "phoneModel", "imei", "userId", "ownerId", "phoneId", "type", "eventType", "read", "amount", "transactionId", "latitude", "longitude", "lat", "lng", "accuracy", "location", "lastLocation", "createdAt", "updatedAt", "lastSeen", "requestId", "title", "message"];
+async function executeSystemOverview() {
+  const db = getAdminApp().firestore();
+  const collections = Object.keys(SEARCH_FIELDS);
+  const entries = await Promise.all(collections.map(async (name) => {
+    try {
+      const snapshot = await db.collection(name).count().get();
+      return [name, snapshot.data().count];
+    } catch (error) {
+      return [name, null];
+    }
+  }));
+  return { action: "system_overview", counts: Object.fromEntries(entries), generatedAt: new Date().toISOString() };
+}
+async function executeSearchRecords(args) {
+  const collection = String(args.collection || "");
+  const allowed = SEARCH_FIELDS[collection];
+  if (!allowed) throw Object.assign(new Error("Collection hiyo haipo kwenye makusanyo yanayoruhusiwa kutafutwa."), { statusCode: 400 });
+  const field = args.field ? String(args.field) : "";
+  const value = args.value === undefined || args.value === null ? "" : args.value;
+  const limit = Math.max(1, Math.min(100, Number(args.limit) || 50));
+  if (field && (!allowed.includes(field) || value === "")) throw Object.assign(new Error("Field au thamani ya utafutaji si sahihi kwa collection hiyo."), { statusCode: 400 });
+  let query = getAdminApp().firestore().collection(collection);
+  if (field) query = query.where(field, "==", value);
+  const snapshot = await query.limit(limit).get();
+  const records = snapshot.docs.map((doc) => {
+    const data = doc.data();
+    const safe = Object.fromEntries(SAFE_RECORD_FIELDS.filter((key) => data[key] !== undefined).map((key) => [key, data[key]?.toDate ? data[key].toDate().toISOString() : data[key]]));
+    if (safe.imei) safe.imei = String(safe.imei).slice(-4).padStart(String(safe.imei).length, "•");
+    return { id: doc.id, ...safe };
+  });
+  return { action: "search_records", collection, field: field || null, matched: records.length, limit, records };
+}
+
 async function executeAction(action, args, req) {
+  if (action === "system_overview") return executeSystemOverview();
+  if (action === "search_records") return executeSearchRecords(args);
   if (action === "lookup_user") {
     const auth = getAdminApp().auth();
     const db = getAdminApp().firestore();
