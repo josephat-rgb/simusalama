@@ -81,7 +81,9 @@ export default function MyPhones() {
       } : item));
       window.dispatchEvent(new Event("simusalama:tracking-consent-changed"));
       setConsentMessage(grant
-        ? "Live Location imewashwa. Kwa ufuatiliaji wa background kwenye Android, nenda Settings > Apps > SimuSalama > Permissions > Location, chagua Allow all the time (ikiwa Android inatoa chaguo hilo), ruhusu Notifications, na weka Battery usage kuwa Unrestricted. Arifa ya SimuSalama itaonekana wakati GPS inatumwa."
+        ? (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android"
+          ? "Ridhaa imehifadhiwa. Kamilisha ruhusa za Android: Settings > Apps > SimuSalama > Permissions > Location > Allow all the time; washa Notifications; kisha Battery > Unrestricted/Allow background activity. Acha arifa ya kudumu ya SimuSalama ionekane wakati ufuatiliaji unaendelea. Usitumie Force stop: Android husimamisha huduma zake. Rudi hapa baada ya ruhusa kubadilishwa ili hali ya GPS ithibitishwe."
+          : "Live Location imewashwa kwa kifaa hiki. Kivinjari lazima kibaki na ruhusa ya location; browser inaweza kusimamisha GPS ikiwa ukurasa umesimamishwa.")
         : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
     } catch (consentError) {
       console.error("Could not update live-location consent", consentError);
