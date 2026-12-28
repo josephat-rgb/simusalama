@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
@@ -70,28 +70,59 @@ export default function MyPhones() {
 
   useEffect(() => {
     let active = true;
+    let registeredByUser = new Map<string, any>();
+    let registeredByOwner = new Map<string, any>();
+    const listeners: Array<() => void> = [];
+    const publishRegistered = () => {
+      if (!active) return;
+      const merged = new Map([...registeredByUser, ...registeredByOwner]);
+      setMyPhones([...merged.values()].sort((a: any, b: any) =>
+        createdAtValue(b.registeredAt || b.createdAt) - createdAtValue(a.registeredAt || a.createdAt),
+      ));
+      setLoading(false);
+    };
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         window.location.href = "/login";
         return;
       }
+      listeners.splice(0).forEach((stop) => stop());
       try {
-        const [registered, reports] = await Promise.all([
-          loadOwned("phones", user.uid),
-          loadOwned("lostPhones", user.uid),
-        ]);
-        if (!active) return;
-        setMyPhones(registered.sort((a: any, b: any) => createdAtValue(b.registeredAt || b.createdAt) - createdAtValue(a.registeredAt || a.createdAt)));
-        setLostReports(reports.sort((a: any, b: any) => createdAtValue(b.createdAt || b.updatedAt) - createdAtValue(a.createdAt || a.updatedAt)));
+        listeners.push(onSnapshot(
+          query(collection(db, "phones"), where("userId", "==", user.uid)),
+          (snapshot) => {
+            registeredByUser = new Map(snapshot.docs.map((item) => [item.id, { id: item.id, ...item.data() }]));
+            publishRegistered();
+          },
+          (snapshotError) => {
+            console.error("Registered phone listener failed", snapshotError);
+            if (active) setError(snapshotError.message || "Imeshindikana kusoma simu zilizosajiliwa.");
+          },
+        ));
+        listeners.push(onSnapshot(
+          query(collection(db, "phones"), where("ownerId", "==", user.uid)),
+          (snapshot) => {
+            registeredByOwner = new Map(snapshot.docs.map((item) => [item.id, { id: item.id, ...item.data() }]));
+            publishRegistered();
+          },
+          (snapshotError) => {
+            console.error("Owned phone listener failed", snapshotError);
+            if (active) setError(snapshotError.message || "Imeshindikana kusoma simu zilizosajiliwa.");
+          },
+        ));
+        const reports = await loadOwned("lostPhones", user.uid);
+        if (active) setLostReports(reports.sort((a: any, b: any) =>
+          createdAtValue(b.createdAt || b.updatedAt) - createdAtValue(a.createdAt || a.updatedAt),
+        ));
       } catch (loadError) {
         console.error("Could not load owned phones", loadError);
         if (active) setError(loadError instanceof Error ? loadError.message : "Imeshindikana kupakia simu zako.");
-      } finally {
         if (active) setLoading(false);
       }
     });
     return () => {
       active = false;
+      listeners.forEach((stop) => stop());
       unsubscribe();
     };
   }, []);
@@ -127,6 +158,18 @@ export default function MyPhones() {
               <p className="text-sm text-gray-600 mt-1">IMEI: {phone.imei || "-"}</p>
               <p className="text-xs text-gray-600">Registered - Real Format • GSMA haijathibitishwa</p>
               <p className="text-sm text-gray-600">Mahali: {phone.location || phone.lastLocation || "-"}</p>
+              <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" role="status" aria-live="polite">
+                <p className="font-semibold">Feedback ya GPS: {
+                  phone.lastLocationStatus === "live" ? "Location imepokelewa na kuhifadhiwa."
+                  : phone.lastLocationStatus === "permission_denied" ? "Ruhusa ya GPS imekataliwa kwenye kifaa."
+                  : phone.lastLocationStatus === "gps_unavailable" ? "GPS haipatikani; washa Location."
+                  : phone.lastLocationStatus === "gps_timeout" ? "GPS imechelewa; mfumo utajaribu tena."
+                  : phone.lastLocationStatus === "send_failed" ? "GPS imepatikana lakini kutuma kumeshindikana."
+                  : "Inasubiri GPS kutoka kwenye kifaa kilichoruhusiwa."
+                }</p>
+                <p className="mt-1 text-xs text-gray-500">Sasisho la mwisho: {phone.lastLocationUpdatedAt ? new Date(createdAtValue(phone.lastLocationUpdatedAt)).toLocaleString("sw-TZ", { timeZone: "Africa/Dar_es_Salaam" }) : "Bado hakuna GPS iliyopokelewa."}</p>
+                {phone.lastLocationAccuracy != null && <p className="text-xs text-gray-500">Usahihi wa GPS: takriban {Math.round(Number(phone.lastLocationAccuracy))} m</p>}
+              </div>
               <div className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
                 <p className="font-semibold text-cyan-950">Live Location: {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? "Imewashwa kwa ridhaa yako" : "Haijawashwa"}</p>
                 <p className="mt-1 text-xs text-cyan-900">Simu hii itaonekana kwenye ramani ya Live Tracking tu baada ya mmiliki kukubali. Ruhusa inaweza kuzimwa wakati wowote.</p>
