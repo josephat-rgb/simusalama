@@ -8,7 +8,7 @@ import SimuSalamaLoader from "./SimuSalamaLoader";
 
 type Snapshot = { collections?: Record<string, any[]>; collectionErrors?: Array<{ name: string; error: string }>; updatedAt?: string };
 type Device = {
-  id: string; userId: string; userName: string; email: string; brand: string; model: string;
+  id: string; key: string; userId: string; trackingDeviceId: string; userName: string; email: string; brand: string; model: string;
   imei: string; status: string; battery: string | number; latitude: number | null;
   longitude: number | null; location: string; lastSeen: any; capturedAt: any; accuracy: number | null; source: string;
 };
@@ -175,11 +175,14 @@ export default function SimuSalamaCommandCenter() {
     const historyByPhone = new Map<string, any>();
     rows("locationHistory").forEach((point) => {
       const phoneId = String(point.phoneId || "");
-      if (!phoneId || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
-      const previous = historyByPhone.get(phoneId);
-      // Pick the newest device-measured fix, not the newest server replay.
+      const pointOwnerId = String(point.userId || point.ownerId || "");
+      if (!phoneId || !pointOwnerId || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
+      const historyKey = `${pointOwnerId}:${phoneId}`;
+      const previous = historyByPhone.get(historyKey);
+      // Keep each owner's phone history isolated; never let another account's
+      // same Firestore document ID replace this device's latest GPS fix.
       if (!previous || millis(point.capturedAt) > millis(previous.capturedAt)) {
-        historyByPhone.set(phoneId, point);
+        historyByPhone.set(historyKey, point);
       }
     });
     const add = (record: any, source: string) => {
@@ -189,7 +192,8 @@ export default function SimuSalamaCommandCenter() {
         && record.trackingStatus === "active"
         && Boolean(record.trackingDeviceId)
         && record.trackingConsentDeviceId === record.trackingDeviceId;
-      const history = historyByPhone.get(String(record.id || record.phoneId || ""));
+      const recordId = String(record.id || record.phoneId || "");
+      const history = historyByPhone.get(`${ownerId}:${recordId}`);
       const historyHasConsent = Boolean(history)
         && history.trackingConsent === "granted"
         && history.trackingStatus === "active"
@@ -202,13 +206,13 @@ export default function SimuSalamaCommandCenter() {
       // Only consent-verified GPS history is authoritative for the map.
       // Phone summary coordinates can be stale and must never masquerade as live GPS.
       const point = canShowLocation ? historyPoint : null;
-      const id = String(record.id || record.phoneId || record.imei || ownerId || source);
-      // IMEI is searchable metadata, not a primary key: never let a legacy record
-      // or a per-user live_locations document hide a registered phone.
-      const key = `${source}:${id}`;
+      const id = recordId || String(record.imei || ownerId || source);
+      // IDs can repeat across Firestore collections and owners. Keep a stable,
+      // owner-scoped identity for selection and map interactions.
+      const key = `${source}:${ownerId}:${id}`;
       const previous = byKey.get(key);
       byKey.set(key, {
-        id, userId: ownerId,
+        id, key, userId: ownerId, trackingDeviceId: String(record.trackingDeviceId || ""),
         userName: String(record.userName || owner.name || owner.displayName || owner.email || "—"),
         email: String(record.userEmail || owner.email || "—"),
         brand: String(record.brand || record.manufacturer || ""),
@@ -245,10 +249,12 @@ export default function SimuSalamaCommandCenter() {
   }), [rawDevices, filter, search]);
 
   useEffect(() => {
-    if (selectedId && !rawDevices.some((device) => device.id === selectedId)) setSelectedId("");
+    if (selectedId && !rawDevices.some((device) => device.key === selectedId)) setSelectedId("");
   }, [rawDevices, selectedId]);
 
-  const selected = rawDevices.find((device) => device.id === selectedId) || filteredDevices[0] || null;
+  const selected = rawDevices.find((device) => device.key === selectedId)
+    || filteredDevices.find((device) => device.latitude !== null)
+    || filteredDevices[0] || null;
   // A point is called LIVE only when Firestore confirms it was received recently.
   const located = filteredDevices.filter((d) =>
     d.latitude !== null && d.longitude !== null
@@ -261,32 +267,48 @@ export default function SimuSalamaCommandCenter() {
   // Each point remains tied to its registered phone and is plotted on this map;
   // Google Maps is only an optional external navigation link, not the history viewer.
   const recordedTracks = useMemo(() => {
-    const grouped = new Map<string, { point: any; latitude: number; longitude: number }[]>();
+    const grouped = new Map<string, { point: any; latitude: number; longitude: number; ownerId: string; phoneId: string; trackingDeviceId: string }[]>();
     rows("locationHistory").forEach((point) => {
       const phoneId = String(point.phoneId || "");
+      const ownerId = String(point.userId || point.ownerId || "");
+      const trackingDeviceId = String(point.trackingDeviceId || "");
       const latitude = coords(point.latitude, point.longitude);
       const accuracy = Number(point.accuracy);
       // Keep poor-quality or untimed fixes out of the map; raw records remain stored for diagnostics.
       if (!latitude || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 50 || !millis(point.capturedAt)) return;
-      const device = rawDevices.find((item) => item.id === phoneId);
+      const device = rawDevices.find((item) =>
+        item.id === phoneId && item.userId === ownerId && item.trackingDeviceId === trackingDeviceId,
+      );
       const consentIsValid = point.trackingConsent === "granted"
         && point.trackingStatus === "active"
-        && Boolean(point.trackingDeviceId)
-        && point.trackingConsentDeviceId === point.trackingDeviceId
-        && (!device || !device.userId || device.userId === String(point.userId || point.ownerId || ""));
+        && Boolean(trackingDeviceId)
+        && point.trackingConsentDeviceId === trackingDeviceId
+        && Boolean(ownerId)
+        && Boolean(device);
       if (!phoneId || !latitude || !consentIsValid) return;
-      const points = grouped.get(phoneId) || [];
-      points.push({ point, latitude: latitude.latitude, longitude: latitude.longitude });
-      grouped.set(phoneId, points);
+      const groupKey = `${ownerId}:${phoneId}:${trackingDeviceId}`;
+      const points = grouped.get(groupKey) || [];
+      points.push({ point, latitude: latitude.latitude, longitude: latitude.longitude, ownerId, phoneId, trackingDeviceId });
+      grouped.set(groupKey, points);
     });
-    return [...grouped.entries()].map(([phoneId, points]) => ({
-      phoneId,
-      device: rawDevices.find((item) => item.id === phoneId),
+    return [...grouped.values()].map((points) => ({
+      phoneId: points[0].phoneId,
+      ownerId: points[0].ownerId,
+      trackingDeviceId: points[0].trackingDeviceId,
+      device: rawDevices.find((item) =>
+        item.id === points[0].phoneId
+        && item.userId === points[0].ownerId
+        && item.trackingDeviceId === points[0].trackingDeviceId,
+      ),
       // Route chronology must follow the GPS fix time from the device.
       points: points.sort((a, b) => millis(a.point.capturedAt) - millis(b.point.capturedAt)),
     }));
   }, [collections, rawDevices]);
-  const selectedTrack = recordedTracks.find((track) => track.phoneId === selected?.id);
+  const selectedTrack = recordedTracks.find((track) =>
+    track.phoneId === selected?.id
+    && track.ownerId === selected?.userId
+    && track.trackingDeviceId === selected?.trackingDeviceId,
+  );
   const selectedHistory = selectedTrack?.points || [];
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const alertDelivery = {
@@ -490,7 +512,7 @@ export default function SimuSalamaCommandCenter() {
                   center={[entry.latitude, entry.longitude]}
                   radius={index === track.points.length - 1 ? 7 : 4}
                   pathOptions={{ color: index === track.points.length - 1 ? "#fbbf24" : "#67e8f9", fillColor: index === track.points.length - 1 ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
-                  eventHandlers={{ click: () => track.device && setSelectedId(track.device.id) }}>
+                  eventHandlers={{ click: () => track.device && setSelectedId(track.device.key) }}>
                   <Popup>
                     <strong>{track.device?.userName || t("Kifaa kilichosajiliwa")}</strong><br />
                     {track.device ? `${track.device.brand} ${track.device.model}` : track.phoneId}<br />
@@ -504,9 +526,9 @@ export default function SimuSalamaCommandCenter() {
                 <Fragment key={`live-group:${device.id}`}>
                 <CircleMarker key={`accuracy:${device.id}`} center={[device.latitude!, device.longitude!]} radius={Math.max(8, Math.min(28, (device.accuracy || 0) / 2))}
                   pathOptions={{ color: "#22d3ee", fillColor: "#22d3ee", fillOpacity: .12, weight: 1, opacity: .65 }} />
-                <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
-                  pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
-                  eventHandlers={{ click: () => setSelectedId(device.id) }}>
+                <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.key === device.key ? 10 : 7}
+                  pathOptions={{ color: selected?.key === device.key ? "#fbbf24" : "#67e8f9", fillColor: selected?.key === device.key ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
+                  eventHandlers={{ click: () => setSelectedId(device.key) }}>
                   <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.capturedAt, dateLocale)}<br />{t("Usahihi wa GPS")}: {device.accuracy != null ? `${Math.round(device.accuracy)} m` : "—"}</Popup>
                 </CircleMarker>
                 </Fragment>
