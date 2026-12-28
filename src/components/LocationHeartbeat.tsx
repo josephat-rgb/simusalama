@@ -305,7 +305,7 @@ export default function LocationHeartbeat() {
           void reportGpsState(phones, "background_active", "Huduma ya GPS ya Android inaendelea hata skrini ikiwa imezimwa; arifa ya ufuatiliaji itaonekana.");
         }).catch((error) => {
           console.error("Could not start Android background GPS service", error);
-          void reportGpsState(phones, "background_permission_required", "Washa ruhusa ya Location na Background location kwenye mipangilio ya Android.");
+          void reportGpsState(phones, "background_permission_required", "Ruhusu Location ya Always/Allow all the time kwenye ruhusa za Android, kisha ruhusu arifa za huduma ya GPS.");
         }).finally(() => {
           nativeWatchStarting = false;
         });
@@ -344,6 +344,14 @@ export default function LocationHeartbeat() {
       });
     };
     const onConsentChanged = () => { void refreshPhones(); };
+    const onBackgroundPermissionRetry = () => {
+      if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android" || !phones.length) return;
+      // Recreate the native watcher only after an explicit user action so Android
+      // can show its current permission flow again (including background access).
+      stopGpsWatch();
+      nativeWatchStarting = false;
+      startGpsWatch();
+    };
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -372,7 +380,7 @@ export default function LocationHeartbeat() {
     });
 
     window.addEventListener("online", onOnline);
-    window.addEventListener("simusalama:tracking-consent-changed", onConsentChanged);
+    window.addEventListener("simusalama:tracking-consent-changed", onConsentChanged);\n    window.addEventListener("simusalama:retry-background-location-permission", onBackgroundPermissionRetry);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
@@ -380,7 +388,7 @@ export default function LocationHeartbeat() {
       stopGpsWatch();
       if (refreshTimer) window.clearInterval(refreshTimer);
       window.removeEventListener("online", onOnline);
-      window.removeEventListener("simusalama:tracking-consent-changed", onConsentChanged);
+      window.removeEventListener("simusalama:tracking-consent-changed", onConsentChanged);\n      window.removeEventListener("simusalama:retry-background-location-permission", onBackgroundPermissionRetry);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unsubscribe();
     };
