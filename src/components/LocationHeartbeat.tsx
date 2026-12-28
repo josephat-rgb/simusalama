@@ -1,10 +1,14 @@
 import { useEffect } from "react";
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import type { BackgroundGeolocationPlugin, Location as NativeLocation } from "@capacitor-community/background-geolocation";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
+
+const NativeBackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
 
 type PhoneRef = { collectionName: "phones" | "lostPhones"; id: string };
 type TrackedPhone = {
@@ -153,7 +157,8 @@ export default function LocationHeartbeat() {
     let active = true;
     let userId = "";
     let deviceId = "";
-    let watchId: number | null = null;
+    let watchId: number | string | null = null;
+    let nativeWatchStarting = false;
     let refreshTimer: number | undefined;
     let phones: TrackedPhone[] = [];
     let loadingPhones = false;
@@ -167,11 +172,8 @@ export default function LocationHeartbeat() {
       loadingPhones = true;
       try {
         phones = await loadConsentedPhones(userId, deviceId);
-        if (!phones.length && watchId !== null) {
-          navigator.geolocation.clearWatch(watchId);
-          watchId = null;
-        }
-        if (phones.length && watchId === null && "geolocation" in navigator) startGpsWatch();
+        if (!phones.length && watchId !== null) stopGpsWatch();
+        if (phones.length && watchId === null && !nativeWatchStarting && "geolocation" in navigator) startGpsWatch();
       } catch (error) {
         console.error("Could not load consented registered phones for GPS tracking", error);
       } finally {
@@ -180,7 +182,7 @@ export default function LocationHeartbeat() {
     };
 
     const onPosition = async (position: GeolocationPosition) => {
-      if (!active || !phones.length || writing || document.visibilityState !== "visible") return;
+      if (!active || !phones.length || writing) return;
       const now = Date.now();
       const movedEnough = !lastCoordinates || distanceMeters(lastCoordinates, position.coords) >= MIN_MOVE_METERS;
       if (!movedEnough && now - lastWrittenAt < 60_000) return;
@@ -206,12 +208,13 @@ export default function LocationHeartbeat() {
       }
     };
 
-    const onPositionError = (error: GeolocationPositionError) => {
-      const status = error.code === error.PERMISSION_DENIED ? "permission_denied"
-        : error.code === error.POSITION_UNAVAILABLE ? "gps_unavailable" : "gps_timeout";
-      const message = error.code === error.PERMISSION_DENIED
-        ? "Ruhusa ya GPS imekataliwa. Washa Location kwenye mipangilio ya simu/kivinjari."
-        : error.code === error.POSITION_UNAVAILABLE
+    const onPositionError = (error: { code?: number | string; message?: string }) => {
+      const denied = error.code === 1 || error.code === "NOT_AUTHORIZED" || error.code === "PERMISSION_DENIED";
+      const unavailable = error.code === 2 || error.code === "POSITION_UNAVAILABLE";
+      const status = denied ? "permission_denied" : unavailable ? "gps_unavailable" : "gps_timeout";
+      const message = denied
+        ? "Ruhusa ya GPS imekataliwa. Ruhusu Location na Background location kwenye mipangilio ya simu."
+        : unavailable
           ? "GPS haipatikani. Washa Location/GPS na ujaribu sehemu yenye mwonekano wa anga."
           : "GPS imechelewa kujibu. Mfumo utajaribu tena.";
       if (lastGpsError === status) return;
@@ -221,7 +224,50 @@ export default function LocationHeartbeat() {
     };
 
     function startGpsWatch() {
-      if (watchId !== null || !phones.length || !("geolocation" in navigator)) return;
+      if (watchId !== null || nativeWatchStarting || !phones.length || !("geolocation" in navigator)) return;
+      if (Capacitor.isNativePlatform()) {
+        nativeWatchStarting = true;
+        void NativeBackgroundGeolocation.addWatcher({
+          backgroundTitle: "SimuSalama — Ulinzi wa Location",
+          backgroundMessage: "Live Location inatumwa kwa ridhaa yako. Fungua SimuSalama kusitisha.",
+          requestPermissions: true,
+          stale: false,
+          distanceFilter: 20,
+        }, (location, error) => {
+          if (error) {
+            onPositionError(error);
+            return;
+          }
+          if (!location) return;
+          const coords = {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            accuracy: location.accuracy,
+            altitude: location.altitude,
+            altitudeAccuracy: location.altitudeAccuracy,
+            heading: location.bearing,
+            speed: location.speed,
+          } as GeolocationCoordinates;
+          const position = {
+            coords,
+            timestamp: location.time || Date.now(),
+          } as GeolocationPosition;
+          void onPosition(position);
+        }).then((id) => {
+          if (!active || !phones.length) {
+            void NativeBackgroundGeolocation.removeWatcher({ id });
+            return;
+          }
+          watchId = id;
+          void reportGpsState(phones, "background_active", "Huduma ya GPS ya Android inaendelea hata skrini ikiwa imezimwa; arifa ya ufuatiliaji itaonekana.");
+        }).catch((error) => {
+          console.error("Could not start Android background GPS service", error);
+          void reportGpsState(phones, "background_permission_required", "Washa ruhusa ya Location na Background location kwenye mipangilio ya Android.");
+        }).finally(() => {
+          nativeWatchStarting = false;
+        });
+        return;
+      }
       watchId = navigator.geolocation.watchPosition(
         (position) => { void onPosition(position); },
         onPositionError,
@@ -230,7 +276,13 @@ export default function LocationHeartbeat() {
     }
 
     const stopGpsWatch = () => {
-      if (watchId !== null && "geolocation" in navigator) navigator.geolocation.clearWatch(watchId);
+      if (typeof watchId === "string") {
+        void NativeBackgroundGeolocation.removeWatcher({ id: watchId }).catch((error) =>
+          console.warn("Could not stop Android background GPS service", error),
+        );
+      } else if (typeof watchId === "number" && "geolocation" in navigator) {
+        navigator.geolocation.clearWatch(watchId);
+      }
       watchId = null;
     };
 
@@ -241,8 +293,8 @@ export default function LocationHeartbeat() {
       if (document.visibilityState === "visible") {
         void refreshPhones();
         if (phones.length) startGpsWatch();
-      } else {
-        // Browsers may throttle GPS in background; stop cleanly and restart on return.
+      } else if (!Capacitor.isNativePlatform()) {
+        // Browser geolocation cannot keep running once the browser suspends the page.
         stopGpsWatch();
       }
     };
