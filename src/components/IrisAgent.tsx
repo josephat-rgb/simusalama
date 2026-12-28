@@ -72,14 +72,14 @@ const fieldLabels: Record<string, string> = {
 function readableResults(results: any[], summary: string) {
   const lines = [summary, ""];
   (results || []).forEach((item, index) => {
-    lines.push((index + 1) + ". " + (actionLabels[item.action] || String(item.action || "Hatua").replaceAll("_", " ")));
+    lines.push((index + 1) + ". " + (actionLabels[item.action] || String(item.action || "Hatua").replace(/_/g, " ")));
     if (!item.success) { lines.push("Hali: Imeshindwa — " + (item.error || "Sababu haijaripotiwa")); return; }
     lines.push("Hali: Imefanikiwa");
     const data = item.data || {};
     Object.entries(data).forEach(([key, value]: [string, any]) => {
       if (key === "action" || value === undefined || value === null || value === "") return;
       if (key === "records" && Array.isArray(value)) { lines.push("Rekodi zilizopatikana: " + value.length); return; }
-      const label = fieldLabels[key] || key.replaceAll("_", " ");
+      const label = fieldLabels[key] || key.replace(/_/g, " ");
       const display = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
       lines.push(label + ": " + display);
     });
