@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import type { BackgroundGeolocationPlugin, Location as NativeLocation } from "@capacitor-community/background-geolocation";
+import type { BackgroundGeolocationPlugin } from "@capacitor-community/background-geolocation";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where,
