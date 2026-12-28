@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { LocalNotifications } from "@capacitor/local-notifications";
 import { useLanguage } from "../context/LanguageContext";
-import { collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
@@ -54,10 +53,9 @@ export default function MyPhones() {
           // to request runtime location permission. Consent is saved first;
           // LocationHeartbeat then starts the native watcher with
           // requestPermissions:true and Android presents its own permission flow.
-          const notificationPermission = await LocalNotifications.requestPermissions();
-          if (notificationPermission.display !== "granted") {
-            throw new Error("Ruhusu notifications ili Android ionyeshe arifa ya kudumu wakati Live Location inafanya kazi.");
-          }
+          // The native background-geolocation watcher requests Android location
+          // permissions itself. Do not block account consent on notification permission.
+          // Android may still require its own foreground-service notification while GPS runs.
         } else {
           if (!navigator.geolocation) throw new Error("Kifaa hiki hakiungi mkono GPS.");
           await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -67,7 +65,7 @@ export default function MyPhones() {
               timeout: 15000,
             });
           }).catch(() => {
-            throw new Error("GPS haijaruhusiwa au haipatikani. Washa Location kwenye mipangilio ya simu/kivinjari kisha ujaribu tena.");
+            throw new Error("GPS haijaruhusiwa au haipatikani. Ruhusu Location kupitia ombi la kifaa kisha ujaribu tena.");
           });
         }
       }
@@ -86,12 +84,25 @@ export default function MyPhones() {
         trackingConsent: grant ? "granted" : "revoked",
         trackingStatus: grant ? "active" : "inactive",
       } : item));
+      await addDoc(collection(db, "notifications"), {
+        userId: uid,
+        ownerId: uid,
+        type: "location_status",
+        source: "system",
+        sender: "SimuSalama System",
+        title: grant ? "Live Location imewashwa" : "Live Location imezimwa",
+        message: grant
+          ? `Ruhusa ya Live Location imetolewa kwa ${phone.brand || ""} ${phone.model || "simu yako"}. Mfumo utaonyesha hali halisi ya GPS baada ya kifaa kuruhusu na kutuma location.`
+          : `Live Location imezimwa kwa ${phone.brand || ""} ${phone.model || "simu yako"}. Mfumo hautakusanya location mpya.`,
+        read: false,
+        createdAt: serverTimestamp(),
+        phoneId: phone.id,
+        trackingStatus: grant ? "active" : "inactive",
+      });
       window.dispatchEvent(new Event("simusalama:tracking-consent-changed"));
       setConsentMessage(grant
-        ? (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android"
-          ? "Ridhaa imehifadhiwa. Kamilisha ruhusa za Android: Settings > Apps > SimuSalama > Permissions > Location > Allow all the time; washa Notifications; kisha Battery > Unrestricted/Allow background activity. Acha arifa ya kudumu ya SimuSalama ionekane wakati ufuatiliaji unaendelea. Usitumie Force stop: Android husimamisha huduma zake. Rudi hapa baada ya ruhusa kubadilishwa ili hali ya GPS ithibitishwe."
-          : "Live Location imewashwa kwa kifaa hiki. Kivinjari lazima kibaki na ruhusa ya location; browser inaweza kusimamisha GPS ikiwa ukurasa umesimamishwa.")
-        : "Live Location imezimwa. Mfumo hautakusanya location mpya ya simu hii.");
+        ? "Ridhaa imehifadhiwa. Thibitisha ruhusa za kifaa kwenye ombi la Android; hali ya GPS itaonekana hapa baada ya kuthibitishwa."
+        : "Live Location imezimwa.");
     } catch (consentError) {
       console.error("Could not update live-location consent", consentError);
       const message = consentError instanceof Error ? consentError.message : "Hitilafu isiyojulikana.";
@@ -208,7 +219,7 @@ export default function MyPhones() {
               </div>
               <div className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
                 <p className="font-semibold text-cyan-950">Live Location: {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? "Imewashwa kwa ridhaa yako" : "Haijawashwa"}</p>
-                <p className="mt-1 text-xs text-cyan-900">Simu hii itaonekana kwenye ramani ya Live Tracking tu baada ya mmiliki kukubali. Ruhusa inaweza kuzimwa wakati wowote.</p>
+                <p className="mt-1 text-xs text-cyan-900">Hali ya GPS itaonyeshwa hapa na kwenye Notifications za akaunti. Ruhusa inaweza kuzimwa wakati wowote.</p>
                 {phone.trackingConsent === "granted" && phone.trackingStatus === "active" ? (
                   <button disabled={consentBusyId === phone.id} onClick={() => void setLiveConsent(phone, false)} className="mt-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{consentBusyId === phone.id ? "Inahifadhi..." : "Zima Live Location"}</button>
                 ) : (
