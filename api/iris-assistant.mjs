@@ -46,7 +46,9 @@ Kanuni:
 - Usibuni IDs, IMEI, email, walengwa au ujumbe. Ikiwa taarifa muhimu haipo, weka actions=[] na clarificationQuestion yenye swali moja.
 - deep_scan: args {}.
 - send_announcement_all: args {"message":"ujumbe"}; tumia tu Admin akisema wote/all users.
-- send_announcement: args {"userIds":["..."],"emails":["..."],"message":"..."}.
+- send_announcement: args {"emails":["email halisi"],"userNames":["jina kamili au username ya profile"],"message":"ujumbe kamili"}. Tambua mpokeaji kwa email na/au jina lililo kwenye profile; usibuni taarifa.
+- Ikiwa Admin anaomba kumfundisha mtumiaji kutumia SimuSalama kufuatilia simu, andaa ujumbe kamili wa hatua kwa hatua: ingia kwenye akaunti, sajili simu/IMEI, fungua ombi la ulinzi au ripoti ya simu iliyopotea kulingana na hali, subiri idhini inayohitajika, hakikisha location permission na GPS vimewashwa na internet ipo, kisha fungua sehemu ya simu/ramani kuona location halisi. Eleza kuwa location huonekana tu ikitumwa na kifaa na usiahidi tracking simu ikiwa offline/GPS imezimwa. Tumia lugha ya mtumiaji na ujumbe unaoeleweka, si JSON, code au maandishi ya jumla.
+- Ujumbe kwa mtumiaji mmoja lazima utumie send_announcement na uthibitishwe na Admin kabla ya kutumwa.
 - lookup_phone: args {"imei":"IMEI ya tarakimu 15"}.
 - lookup_locations: args {"targetId":"User ID, Phone document ID au IMEI iliyoandikwa"}.
 - delete_registered_phone: args {"imei":"..."} au {"phoneDocId":"..."}.
@@ -130,14 +132,33 @@ async function resolvePhoneId(args) {
 }
 async function resolveRecipients(args) {
   const ids = Array.isArray(args.userIds) ? args.userIds.map(String) : [];
-  const emails = Array.isArray(args.emails) ? args.emails.map((value) => String(value).trim().toLowerCase()) : [];
+  const emails = Array.isArray(args.emails) ? args.emails.map((value) => String(value).trim().toLowerCase()).filter(Boolean) : [];
+  const names = Array.isArray(args.userNames) ? args.userNames.map((value) => String(value).trim()).filter(Boolean) : [];
   const auth = getAdminApp().auth();
+  const db = getAdminApp().firestore();
   const resolved = [];
   for (const email of emails) {
     try { resolved.push((await auth.getUserByEmail(email)).uid); }
     catch { throw Object.assign(new Error(`Hakuna akaunti iliyosajiliwa kwa email ${email}.`), { statusCode: 404 }); }
   }
-  return [...new Set([...ids, ...resolved])];
+  for (const name of names) {
+    const snapshot = await db.collection("users").limit(5000).get();
+    const needle = name.toLocaleLowerCase();
+    const matches = snapshot.docs.filter((doc) => {
+      const profile = doc.data();
+      return [profile.name, profile.displayName, profile.userName, profile.username]
+        .some((value) => typeof value === "string" && value.trim().toLocaleLowerCase() === needle);
+    });
+    if (!matches.length) throw Object.assign(new Error(`Hakuna profile yenye jina/username "${name}".`), { statusCode: 404 });
+    if (matches.length > 1) throw Object.assign(new Error(`Jina "${name}" linafanana na akaunti zaidi ya moja. Tumia email ya mtumiaji ili kumtambua kwa uhakika.`), { statusCode: 409 });
+    resolved.push(matches[0].id);
+  }
+  const unique = [...new Set([...ids, ...resolved])];
+  if (emails.length && names.length && unique.length > 1) {
+    throw Object.assign(new Error("Email na jina la profile vinaelekeza akaunti tofauti. Hakikisha taarifa zote ni za mtumiaji mmoja."), { statusCode: 409 });
+  }
+  if (!unique.length) throw Object.assign(new Error("Taja email au jina la profile la mpokeaji."), { statusCode: 400 });
+  return unique;
 }
 
 const SEARCH_FIELDS = {
@@ -224,10 +245,7 @@ async function executeAction(action, args, req) {
     const phoneDocId = await resolvePhoneId(args);
     return invoke(irisCommand, req, { action, phoneDocId });
   }
-  if (action === "send_announcement") {
-    const userIds = await resolveRecipients(args);
-    return invoke(irisCommand, req, { action, userIds, message: args.message });
-  }
+  if (action === "send_announcement") {\n    const userIds = await resolveRecipients(args);\n    return invoke(irisCommand, req, { action, userIds, message: args.message });\n  }
   if (action === "send_announcement_all") return invoke(irisCommand, req, { action, message: args.message });
   if (action === "lookup_locations") {
     const targetId = String(args.targetId || "").trim();
@@ -274,7 +292,7 @@ export default async function irisAssistant(req, res) {
   try {
     if (req.body?.confirmToken) {
       const signed = verifyPlan(req.body.confirmToken, admin.uid);
-      const risky = signed.actions.some((item) => ["delete_user_account", "delete_registered_phone", "send_announcement_all"].includes(item.action));
+      const risky = signed.actions.some((item) => ["delete_user_account", "delete_registered_phone", "send_announcement", "send_announcement_all"].includes(item.action));
       if (risky && req.body?.confirmed !== true) return send(res, 409, { success: false, error: "Hatua hii inahitaji uthibitisho wa Admin." });
       const plan = { summary: signed.summary, actions: signed.actions };
       const results = [];
@@ -291,7 +309,7 @@ export default async function irisAssistant(req, res) {
     const plan = await planWithGemini(instruction);
     if (!plan.actions.length) return send(res, 200, { success: true, needsClarification: true, question: plan.clarificationQuestion || "Tafadhali fafanua unachotaka nifanye.", summary: plan.summary });
 
-    const risky = plan.actions.some((item) => ["delete_user_account", "delete_registered_phone", "send_announcement_all"].includes(item.action));
+    const risky = plan.actions.some((item) => ["delete_user_account", "delete_registered_phone", "send_announcement", "send_announcement_all"].includes(item.action));
     const token = signPlan({ adminUid: admin.uid, instruction, summary: plan.summary, actions: plan.actions, expiresAt: Date.now() + 5 * 60 * 1000 });
     if (risky) {
       await getAdminApp().firestore().collection("irisAgentLogs").add({
