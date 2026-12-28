@@ -47,14 +47,17 @@ const timeLabel = (value: any, locale = "en-GB") => {
 // A server receipt timestamp alone is NOT proof of a fresh GPS fix:
  // Firestore can replay an offline-queued location much later. Require both
  // the device capture time and the server receipt time to be recent.
-const isFreshGps = (capturedAt: any, receivedAtValue?: any) => {
+const isFreshGps = (capturedAt: any, receivedAtValue: any, accuracy: number | null) => {
   const now = Date.now();
   const capturedAtMs = millis(capturedAt);
-  const receivedAtMs = receivedAtValue === undefined ? capturedAtMs : millis(receivedAtValue);
+  const receivedAtMs = millis(receivedAtValue);
   const isRecent = (timestamp: number) =>
     timestamp > 0 && timestamp <= now + 30_000 && now - timestamp <= 120_000;
+  // Do not label a coarse/network-derived fix as precise LIVE. Keep its
+  // history available, but require a reported device accuracy <= 50 metres.
   return isRecent(capturedAtMs) && isRecent(receivedAtMs)
-    && receivedAtMs >= capturedAtMs - 30_000;
+    && receivedAtMs >= capturedAtMs - 30_000
+    && accuracy !== null && Number.isFinite(accuracy) && accuracy > 0 && accuracy <= 50;
 };
 const distanceBetween = (a: any, b: any) => {
   const rad = (n: number) => n * Math.PI / 180;
@@ -249,10 +252,10 @@ export default function SimuSalamaCommandCenter() {
   // A point is called LIVE only when Firestore confirms it was received recently.
   const located = filteredDevices.filter((d) =>
     d.latitude !== null && d.longitude !== null
-    && isFreshGps(d.capturedAt, d.lastSeen)
+    && isFreshGps(d.capturedAt, d.lastSeen, d.accuracy)
   );
   const staleLocated = filteredDevices.filter((d) =>
-    d.latitude !== null && d.longitude !== null && !isFreshGps(d.lastSeen)
+    d.latitude !== null && d.longitude !== null && !isFreshGps(d.capturedAt, d.lastSeen, d.accuracy)
   );
   // Build route trails from actual, consent-verified GPS history records.
   // Each point remains tied to its registered phone and is plotted on this map;
@@ -519,11 +522,15 @@ export default function SimuSalamaCommandCenter() {
                 </CircleMarker>
               )))}
               {located.map((device) => (
+                <React.Fragment key={`live-group:${device.id}`}>
+                <CircleMarker key={`accuracy:${device.id}`} center={[device.latitude!, device.longitude!]} radius={Math.max(8, Math.min(28, (device.accuracy || 0) / 2))}
+                  pathOptions={{ color: "#22d3ee", fillColor: "#22d3ee", fillOpacity: .12, weight: 1, opacity: .65 }} />
                 <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.id === device.id ? 10 : 7}
                   pathOptions={{ color: selected?.id === device.id ? "#fbbf24" : "#67e8f9", fillColor: selected?.id === device.id ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.id) }}>
                   <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.capturedAt, dateLocale)}<br />{t("Usahihi wa GPS")}: {device.accuracy != null ? `${Math.round(device.accuracy)} m` : "—"}</Popup>
                 </CircleMarker>
+                </React.Fragment>
               ))}
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
