@@ -108,10 +108,10 @@ export default function IrisAgent() {
     try {
       const token = await user.getIdToken(true);
       const body: Record<string, unknown> = { action: commandAction };
-      if (commandAction === "send_announcement") {
-        body.userIds = commandUserIds.split(/[\\s,;]+/).map((value) => value.trim()).filter(Boolean);
-        body.message = commandMessage.trim();
-      }
+      if (commandAction === "send_announcement") { body.userIds = commandUserIds.split(/[\\s,;]+/).map((value) => value.trim()).filter(Boolean); body.message = commandMessage.trim(); }
+      if (commandAction === "send_announcement_all") body.message = commandMessage.trim();
+      if (commandAction === "lookup_phone") body.imei = commandTarget.trim();
+      if (commandAction === "lookup_locations") body.targetId = commandTarget.trim();
       if (commandAction === "delete_registered_phone") body.phoneDocId = commandPhoneDocId.trim();
       const response = await fetch("/api/iris-command", {
         method: "POST",
@@ -121,11 +121,7 @@ export default function IrisAgent() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || `Amri imeshindwa (HTTP ${response.status}).`);
-      setCommandResult(commandAction === "deep_scan"
-        ? `Deep Scan imekamilika. Rekodi zilizokaguliwa: ${data.scannedLost ?? 0} lost, ${data.scannedFound ?? 0} found; zinazolingana: ${data.matches?.length ?? 0}.`
-        : commandAction === "send_announcement"
-          ? `Tangazo limetumwa kwa watumiaji ${data.sent ?? 0}.`
-          : `Ombi la kufuta simu limekamilika. Rekodi zilizoondolewa: ${data.deletedRecords ?? 0}.`);
+      setCommandResult(commandAction === "deep_scan" ? `Deep Scan: ${data.scannedLost ?? 0} lost, ${data.scannedFound ?? 0} found; matches ${data.matches?.length ?? 0}.` : commandAction.startsWith("send_announcement") ? `Notifications zimewekwa kwa watumiaji ${data.sent ?? 0}.` : commandAction === "delete_registered_phone" ? `Rekodi zilizoondolewa: ${data.deletedRecords ?? 0}.` : commandAction === "lookup_phone" ? `Rekodi za simu: ${JSON.stringify(data.records ?? [])}` : `Live location: ${JSON.stringify(data.liveLocation ?? null)}; historia: ${data.history?.length ?? 0} point(s).`);
       setCommandMessage(""); setCommandUserIds(""); setCommandPhoneDocId(""); setCommandTarget("");
       await loadReport();
     } catch (e) {
