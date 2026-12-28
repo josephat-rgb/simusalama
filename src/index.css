@@ -921,3 +921,10 @@ button, a, [role="button"] {
 .ss-location-timeline li div{min-width:0;display:grid;gap:4px}
 .ss-location-timeline li b{color:#e2eefa;font-size:10px}
 .ss-location-timeline li small{color:#91a8c9;font-size:9px;overflow-wrap:anywhere;line-height:1.45}
+
+/* Keep GPS detail popups readable on the dark Command Center map */
+.ss-live-map .leaflet-popup-content-wrapper{background:rgba(5,15,35,.97);color:#e6f3ff;border:1px solid rgba(103,232,249,.38);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.42)}
+.ss-live-map .leaflet-popup-tip{background:rgba(5,15,35,.97);border:1px solid rgba(103,232,249,.25)}
+.ss-live-map .leaflet-popup-content{margin:11px 15px;min-width:170px;max-width:245px;color:#dbeafe;font-size:11px;line-height:1.65;overflow-wrap:anywhere}
+.ss-live-map .leaflet-popup-content strong{color:#67e8f9;font-size:12px}
+.ss-live-map .leaflet-popup-close-button{color:#67e8f9!important;font-size:19px!important}
