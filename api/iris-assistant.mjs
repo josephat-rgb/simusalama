@@ -2,10 +2,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getAdminApp, verifyAdminRequest } from "../server/iris-backend.mjs";
 import irisCommand from "./iris-command.mjs";
 import adminDeleteUser from "./admin-delete-user.mjs";
+import { handler as runIrisAgent } from "../server/iris-agent-core.mjs";
 
 const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"];
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
-const ALLOWED_ACTIONS = new Set(["deep_scan", "send_announcement", "send_announcement_all", "delete_registered_phone", "lookup_phone", "lookup_locations", "delete_user_account", "lookup_user", "system_overview", "search_records"]);
+const ALLOWED_ACTIONS = new Set(["deep_scan", "send_announcement", "send_announcement_all", "delete_registered_phone", "lookup_phone", "lookup_locations", "delete_user_account", "lookup_user", "system_overview", "search_records", "run_approval_review"]);
 
 function send(res, status, payload) {
   res.statusCode = status;
@@ -40,7 +41,7 @@ async function planWithGemini(instruction) {
   const apiKey = process.env.GEMINI_API_KEY || "";
   if (!apiKey) throw Object.assign(new Error("GEMINI_API_KEY haijawekwa kwenye Vercel; Iris haiwezi kutafsiri maelekezo."), { statusCode: 503 });
   const prompt = `Wewe ni mpangaji wa kazi wa Iris Agent ya SimuSalama. Tafsiri maelekezo ya Admin kwa Kiswahili au Kiingereza kuwa JSON pekee.
-Schema: {"summary":"maelezo mafupi","clarificationQuestion":null,"actions":[{"action":"deep_scan|send_announcement|send_announcement_all|delete_registered_phone|lookup_phone|lookup_locations|delete_user_account|lookup_user|system_overview|search_records","args":{}}]}
+Schema: {"summary":"maelezo mafupi","clarificationQuestion":null,"actions":[{"action":"deep_scan|send_announcement|send_announcement_all|delete_registered_phone|lookup_phone|lookup_locations|delete_user_account|lookup_user|system_overview|search_records|run_approval_review","args":{}}]}
 Kanuni:
 - Usibuni IDs, IMEI, email, walengwa au ujumbe. Ikiwa taarifa muhimu haipo, weka actions=[] na clarificationQuestion yenye swali moja.
 - deep_scan: args {}.
@@ -53,7 +54,8 @@ Kanuni:
 - lookup_user: args {"email":"..."} au {"userId":"..."}.
 - system_overview: args {} kwa takwimu za makusanyo makuu ya mfumo.
 - search_records: args {"collection":"users|phones|lostPhones|foundPhones|live_locations|locationHistory|alerts|payments|notifications|protectionRequests|blockedShops","field":"field inayoruhusiwa","value":"thamani","limit":50}; tumia kutafuta rekodi za mfumo.
-- Usipange tracking approvals, payment approvals, permission changes, au kazi isiyo kwenye orodha. Uliza swali la ufafanuzi badala ya kubuni.
+- run_approval_review: args {}; tumia tu Admin akiagiza Iris ikague/idhinishe maombi ya Ulinzi na Tracking yaliyosubiri. Itaita sera zilezile za usalama zinazotumika kwenye ukaguzi wa automatic wa kila dakika 15; haitazunguka wala kupitisha masharti.
+- Usidhinishe malipo, usibadilishe sera za usalama, wala kutoa ruhusa kwa akaunti zisizokidhi masharti. Maombi ya Ulinzi/Tracking yapitie run_approval_review na sera za backend pekee. Uliza swali la ufafanuzi badala ya kubuni.
 - Kila hatua lazima itokane moja kwa moja na ombi la Admin. Usiongeze kazi nyingine. Hadi hatua 5.
 Maelekezo ya Admin:
 ${instruction}`;
@@ -186,6 +188,14 @@ async function executeSearchRecords(args) {
 }
 
 async function executeAction(action, args, req) {
+  if (action === "run_approval_review") {
+    const result = await runIrisAgent({}, {});
+    const payload = typeof result?.body === "string" ? JSON.parse(result.body) : (result?.body || {});
+    if ((Number(result?.statusCode) || 500) >= 400 || payload.success === false) {
+      throw Object.assign(new Error(payload.error || "Iris imeshindwa kukamilisha ukaguzi wa maombi."), { statusCode: Number(result?.statusCode) || 500 });
+    }
+    return { action, ...payload, note: "Ukaguzi umetumia sera za usalama za Iris Agent; maombi yasiyokidhi masharti yameachwa kwa Admin." };
+  }
   if (action === "system_overview") return executeSystemOverview();
   if (action === "search_records") return executeSearchRecords(args);
   if (action === "lookup_user") {
