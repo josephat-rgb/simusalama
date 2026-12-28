@@ -14,7 +14,9 @@ type Device = {
 };
 
 const millis = (value: any) => {
-  const date = value?.toDate ? value.toDate() : new Date(value || 0);
+  const raw = value?.toDate ? value.toDate() : value;
+  const numeric = typeof raw === "number" ? (raw < 1e12 ? raw * 1000 : raw) : raw;
+  const date = numeric instanceof Date ? numeric : new Date(numeric || 0);
   return Number.isFinite(date.getTime()) ? date.getTime() : 0;
 };
 const coords = (lat: any, lng: any) => {
@@ -143,10 +145,13 @@ export default function SimuSalamaCommandCenter() {
         && history.trackingConsentDeviceId === history.trackingDeviceId
         && history.trackingDeviceId === record.trackingDeviceId;
       const canShowLocation = source !== "registered" || recordHasLiveConsent || historyHasConsent;
-      const point = canShowLocation ? coords(
-        (historyHasConsent ? history.latitude : undefined) ?? record.latitude ?? record.lat,
-        (historyHasConsent ? history.longitude : undefined) ?? record.longitude ?? record.lng,
-      ) : null;
+      const recordPoint = coords(record.latitude ?? record.lat, record.longitude ?? record.lng);
+      const historyPoint = historyHasConsent ? coords(history.latitude, history.longitude) : null;
+      const recordTime = millis(record.lastLocationUpdatedAt || record.lastSeen || record.updatedAt);
+      const historyTime = history ? millis(history.capturedAt || history.createdAt) : 0;
+      const point = canShowLocation
+        ? (recordPoint && recordTime >= historyTime ? recordPoint : historyPoint || recordPoint)
+        : null;
       const id = String(record.id || record.phoneId || record.imei || ownerId || source);
       // IMEI is searchable metadata, not a primary key: never let a legacy record
       // or a per-user live_locations document hide a registered phone.
@@ -406,7 +411,7 @@ export default function SimuSalamaCommandCenter() {
                 const bearing = bearingBetween(previous, entry);
                 const midpoint = [(previous.latitude + entry.latitude) / 2, (previous.longitude + entry.longitude) / 2] as [number, number];
                 return <Marker key={`direction:${track.phoneId}:${entry.point.id || index}`} position={midpoint}
-                  icon={L.divIcon({ className: "ss-direction-icon", html: `<span style="transform:rotate(${bearing}deg)">➤</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
+                  icon={L.divIcon({ className: "ss-direction-icon", html: `<span style="transform:rotate(${bearing - 90}deg)">➤</span>`, iconSize: [20, 20], iconAnchor: [10, 10] })}>
                   <Popup>
                     <strong>{t("Mwelekeo wa mwendo")}: {Math.round(bearing)}°</strong><br />
                     {t("Kutoka")}: {timeLabel(previous.point.capturedAt || previous.point.createdAt, dateLocale)}<br />
@@ -455,7 +460,7 @@ export default function SimuSalamaCommandCenter() {
                 return <li key={entry.point.id || `${entry.latitude}:${entry.longitude}:${index}`}>
                   <span className="ss-timeline-dot" />
                   <div><b>{timeLabel(currentTime, dateLocale)}</b><small>{entry.point.locationText || `${entry.latitude.toFixed(6)}, ${entry.longitude.toFixed(6)}`}</small>
-                    <small>{t("Usahihi")}: {entry.point.accuracy != null ? `${Math.round(Number(entry.point.accuracy))} m` : "—"}{previous ? ` • ${t("Muda hadi rekodi inayofuata")}: ${elapsedLabel(currentTime, previousTime)}` : ` • ${t("Rekodi ya mwisho")}`}</small></div>
+                    <small>{t("Usahihi")}: {entry.point.accuracy != null ? `${Math.round(Number(entry.point.accuracy))} m` : "—"}{previous ? ` • ${t("Muda tangu rekodi iliyotangulia")}: ${elapsedLabel(previousTime, currentTime)}` : ` • ${t("Rekodi ya mwisho")}`}</small></div>
                 </li>;
               })}</ol>}
           </section>
