@@ -408,7 +408,7 @@ async function processPendingTrackingRequests(projectId, token, runId) {
     item.registrationStatus !== "approved"
   ).slice(0, 100)) {
     const ownerId = String(phone.userId || phone.ownerId || "").trim();
-    if (!ownerId || !/^\\d{15}$/.test(String(phone.imei || "").replace(/\\D/g, ""))) continue;
+    if (!ownerId || !/^\d{15}$/.test(String(phone.imei || "").replace(/\D/g, ""))) continue;
     const ownerDoc = await firestoreRequest(projectId, token, `users/${encodeURIComponent(ownerId)}`);
     const owner = ownerDoc ? decodeFields(ownerDoc.fields || {}) : null;
     let ownerAuth = null;
