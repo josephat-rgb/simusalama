@@ -245,7 +245,10 @@ async function executeAction(action, args, req) {
     const phoneDocId = await resolvePhoneId(args);
     return invoke(irisCommand, req, { action, phoneDocId });
   }
-  if (action === "send_announcement") {\n    const userIds = await resolveRecipients(args);\n    return invoke(irisCommand, req, { action, userIds, message: args.message });\n  }
+  if (action === "send_announcement") {
+    const userIds = await resolveRecipients(args);
+    return invoke(irisCommand, req, { action, userIds, message: args.message });
+  }
   if (action === "send_announcement_all") return invoke(irisCommand, req, { action, message: args.message });
   if (action === "lookup_locations") {
     const targetId = String(args.targetId || "").trim();
