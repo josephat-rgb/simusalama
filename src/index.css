@@ -944,3 +944,12 @@ button, a, [role="button"] {
 .ss-map-radar-core:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:640px){.ss-map-radar-trigger{width:200px;height:200px;box-shadow:0 0 0 18px rgba(34,211,238,.035),0 0 0 36px rgba(34,211,238,.022)}.ss-map-radar-core{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){.ss-map-radar-sweep{animation:none}}
+
+
+/* Smaller visible radar center dot; preserve the full-size accessible click target and scan action. */
+.ss-map-radar-core{width:36px;height:36px;border:0;background:transparent;box-shadow:none}
+.ss-map-radar-core::before{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);border:1px solid rgba(165,243,252,.95);border-radius:50%;background:radial-gradient(circle,#67e8f9 0 18%,#0b2944 55% 100%);box-shadow:0 0 8px rgba(34,211,238,.85),0 0 16px rgba(34,211,238,.5);transition:transform .18s ease,box-shadow .18s ease}
+.ss-map-radar-core:hover:not(:disabled){transform:translate(-50%,-50%);box-shadow:none}
+.ss-map-radar-core:hover:not(:disabled)::before{transform:translate(-50%,-50%) scale(1.15);box-shadow:0 0 12px rgba(34,211,238,1),0 0 22px rgba(34,211,238,.65)}
+.ss-map-radar-core:disabled::before{opacity:.35}
+@media(max-width:640px){.ss-map-radar-core{width:30px;height:30px}}
