@@ -127,6 +127,34 @@ function SelectedDeviceViewport({ device }: { device: Device | null }) {
   return null;
 }
 
+function SelectedPhoneRadar({ points, device, request }: {
+  points: Array<{ latitude: number; longitude: number }>;
+  device: Device | null;
+  request: number;
+}) {
+  const map = useMap();
+  useEffect(() => {
+    if (!request) return;
+    const validPoints = points.filter((point) =>
+      Number.isFinite(point.latitude) && Number.isFinite(point.longitude)
+    );
+    if (validPoints.length > 1) {
+      const bounds = L.latLngBounds(validPoints.map((point) =>
+        [point.latitude, point.longitude] as [number, number]
+      ));
+      map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16, animate: true });
+      return;
+    }
+    const point = validPoints[0] || (
+      device?.latitude !== null && device?.longitude !== null && device
+        ? { latitude: device.latitude, longitude: device.longitude }
+        : null
+    );
+    if (point) map.flyTo([point.latitude, point.longitude], Math.max(map.getZoom(), 16), { duration: 1.1 });
+  }, [map, request, points, device?.key, device?.latitude, device?.longitude]);
+  return null;
+}
+
 export default function SimuSalamaCommandCenter() {
   const { t, language } = useLanguage();
   const [data, setData] = useState<Snapshot>({});
@@ -136,6 +164,7 @@ export default function SimuSalamaCommandCenter() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
+  const [radarScanRequest, setRadarScanRequest] = useState(0);
   const refreshing = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -524,11 +553,12 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{selectedHistory.length} {t("Rekodi za GPS")}</b></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><div className="ss-map-actions"><b className="ss-count-pill">{selectedHistory.length} {t("Rekodi za GPS")}</b><button type="button" onClick={() => setRadarScanRequest((value) => value + 1)} disabled={!selected || (!selectedHistory.length && selected.latitude === null)}>{t("Tafuta maeneo")}</button></div></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
-              <LiveLocationViewport devices={located} />
+              <LiveLocationViewport devices={selectedLiveDevices} />
               <SelectedDeviceViewport device={selected} />
+              <SelectedPhoneRadar points={selectedHistory} device={selected} request={radarScanRequest} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
               {selectedRecordedTracks.flatMap((track) => {
                 const points = track.points;
@@ -577,7 +607,6 @@ export default function SimuSalamaCommandCenter() {
                 </Fragment>
               ))}
             </MapContainer>
-            <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
           </div>
           <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("GPS ya sasa")}</span><span>{selectedHistory.length} {t("rekodi")} • {selectedLiveDevices.length} {t("LIVE")} • {selectedStaleDevices.length} {t("za zamani")}</span></div>
           <div className="ss-map-foot"><span>{selectedLiveDevices.length ? t("Kifaa hiki kina GPS mpya iliyothibitishwa.") : t("Kifaa hiki hakina GPS mpya iliyothibitishwa ndani ya dakika 2. Historia ya zamani haionyeshwi kama LIVE.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
