@@ -194,26 +194,36 @@ export default function SimuSalamaCommandCenter() {
     }
   }, [t]);
 
-  // Stream the newest consented GPS points directly from Firestore so the map
-  // updates as each registered phone reports a new position, without polling all collections.
+  // Keep the map's small, essential inventory stream independent from the
+  // large Iris dashboard endpoint. A quota failure in unrelated collections
+  // must not hide registered phones or their consented GPS history.
   useEffect(() => {
-    const liveQuery = query(
-      collection(db, "locationHistory"),
-      orderBy("createdAt", "desc"),
-      limit(150),
-    );
-    const unsubscribe = onSnapshot(liveQuery, (snapshot) => {
-      const livePoints = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-      setData((current) => ({
-        ...current,
-        collections: { ...(current.collections || {}), locationHistory: livePoints },
-        updatedAt: new Date().toISOString(),
-      }));
-    }, (snapshotError) => {
-      console.error("Live GPS map subscription failed", snapshotError);
-      setError(snapshotError.message || "Imeshindikana kupokea GPS live.");
-    });
-    return () => unsubscribe();
+    const unsubscribers = [
+      onSnapshot(query(collection(db, "users"), limit(100)), (snapshot) => {
+        const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+        setData((current) => ({ ...current, collections: { ...(current.collections || {}), users: items } }));
+      }, (snapshotError) => console.error("Command Center users stream failed", snapshotError)),
+      onSnapshot(query(collection(db, "phones"), limit(120)), (snapshot) => {
+        const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+        setData((current) => ({ ...current, collections: { ...(current.collections || {}), phones: items } }));
+      }, (snapshotError) => console.error("Command Center phones stream failed", snapshotError)),
+      onSnapshot(query(collection(db, "lostPhones"), limit(120)), (snapshot) => {
+        const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+        setData((current) => ({ ...current, collections: { ...(current.collections || {}), lostPhones: items } }));
+      }, (snapshotError) => console.error("Command Center lost phones stream failed", snapshotError)),
+      onSnapshot(query(collection(db, "locationHistory"), orderBy("createdAt", "desc"), limit(150)), (snapshot) => {
+        const livePoints = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+        setData((current) => ({
+          ...current,
+          collections: { ...(current.collections || {}), locationHistory: livePoints },
+          updatedAt: new Date().toISOString(),
+        }));
+      }, (snapshotError) => {
+        console.error("Live GPS map subscription failed", snapshotError);
+        setError(snapshotError.message || "Imeshindikana kupokea GPS live.");
+      }),
+    ];
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
   useEffect(() => {
