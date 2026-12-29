@@ -335,12 +335,23 @@ export default function SimuSalamaCommandCenter() {
       points: points.sort((a, b) => millis(a.point.capturedAt) - millis(b.point.capturedAt)),
     }));
   }, [collections, rawDevices]);
-  const selectedTrack = recordedTracks.find((track) =>
-    track.phoneId === selected?.id
+  // The map is a per-device inspection view, not an aggregate overlay.
+  // Filter every GPS layer by the currently selected registered device so a
+  // previous phone's route/marker can never remain visible after switching.
+  const selectedRecordedTracks = recordedTracks.filter((track) =>
+    Boolean(selected)
+    && track.phoneId === selected?.id
     && track.ownerId === selected?.userId
     && track.trackingDeviceId === selected?.trackingDeviceId,
   );
+  const selectedTrack = selectedRecordedTracks[0];
   const selectedHistory = selectedTrack?.points || [];
+  const selectedLiveDevices = selected && located.some((device) => device.key === selected.key)
+    ? [selected]
+    : [];
+  const selectedStaleDevices = selected && staleLocated.some((device) => device.key === selected.key)
+    ? [selected]
+    : [];
   const alerts = rows("alerts").slice().sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
   const alertDelivery = {
     pending: alerts.filter((item) => ["pending", "processing"].includes(String(item.emailDeliveryStatus || "").toLowerCase())).length,
@@ -513,13 +524,13 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("Rekodi za GPS")}</b></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{selectedHistory.length} {t("Rekodi za GPS")}</b></div>
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <LiveLocationViewport devices={located} />
               <SelectedDeviceViewport device={selected} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
-              {recordedTracks.flatMap((track) => {
+              {selectedRecordedTracks.flatMap((track) => {
                 const points = track.points;
                 if (points.length < 2) return [];
                 return [
@@ -539,7 +550,7 @@ export default function SimuSalamaCommandCenter() {
                   })
                 ];
               })}
-              {recordedTracks.flatMap((track) => track.points.map((entry, index) => (
+              {selectedRecordedTracks.flatMap((track) => track.points.map((entry, index) => (
                 <CircleMarker key={`${track.ownerId}:${track.phoneId}:${track.trackingDeviceId}:${entry.point.id || index}`}
                   center={[entry.latitude, entry.longitude]}
                   radius={index === track.points.length - 1 ? 7 : 4}
@@ -554,7 +565,7 @@ export default function SimuSalamaCommandCenter() {
                   </Popup>
                 </CircleMarker>
               )))}
-              {located.map((device) => (
+              {selectedLiveDevices.map((device) => (
                 <Fragment key={`live-group:${device.key}`}>
                 <CircleMarker key={`accuracy:${device.key}`} center={[device.latitude!, device.longitude!]} radius={Math.max(8, Math.min(28, (device.accuracy || 0) / 2))}
                   pathOptions={{ color: "#22d3ee", fillColor: "#22d3ee", fillOpacity: .12, weight: 1, opacity: .65 }} />
@@ -568,8 +579,8 @@ export default function SimuSalamaCommandCenter() {
             </MapContainer>
             <div className="ss-map-scan" aria-hidden="true"><span /><i /><b /><em>LIVE RADAR</em></div>
           </div>
-          <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("GPS ya sasa")}</span><span>{recordedTracks.reduce((sum, track) => sum + track.points.length, 0)} {t("rekodi")} • {located.length} {t("LIVE")} • {staleLocated.length} {t("za zamani")}</span></div>
-          <div className="ss-map-foot"><span>{located.length ? `${located.length} ${t("vifaa vina GPS mpya iliyothibitishwa.")}` : t("Hakuna GPS mpya iliyothibitishwa ndani ya dakika 2. Historia ya zamani haionyeshwi kama LIVE.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
+          <div className="ss-map-legend"><span><i className="cyan-dot" /> {t("Historia ya GPS")}</span><span><i className="amber-dot" /> {t("GPS ya sasa")}</span><span>{selectedHistory.length} {t("rekodi")} • {selectedLiveDevices.length} {t("LIVE")} • {selectedStaleDevices.length} {t("za zamani")}</span></div>
+          <div className="ss-map-foot"><span>{selectedLiveDevices.length ? t("Kifaa hiki kina GPS mpya iliyothibitishwa.") : t("Kifaa hiki hakina GPS mpya iliyothibitishwa ndani ya dakika 2. Historia ya zamani haionyeshwi kama LIVE.")}</span><button type="button" onClick={() => jumpTo("ss-device-inventory")}>{t("Orodha ya vifaa")} ↓</button></div>
           <section className="ss-location-timeline" aria-label="GPS location timeline">
             <div className="ss-timeline-heading"><strong>{t("Mtiririko wa location kwa muda")}</strong><span>{selectedHistory.length} {t("rekodi")}</span></div>
             {!selectedHistory.length ? <p className="ss-empty-copy">{t("Hakuna historia ya GPS ya kifaa hiki iliyopatikana.")}</p> :
