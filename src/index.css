@@ -931,16 +931,16 @@ button, a, [role="button"] {
 
 
 /* Centered, text-free location scan control on the Command Center map. */
-.ss-map-radar-trigger{position:absolute;z-index:650;left:50%;top:50%;width:170px;height:170px;transform:translate(-50%,-50%);border:1px solid rgba(103,232,249,.2);border-radius:50%;background:radial-gradient(circle,rgba(8,145,178,.09) 0 24%,rgba(5,15,35,.08) 25% 100%);box-shadow:0 0 0 24px rgba(34,211,238,.035),0 0 0 50px rgba(34,211,238,.022);pointer-events:none}
+.ss-map-radar-trigger{position:absolute;z-index:650;left:50%;top:50%;width:260px;height:260px;transform:translate(-50%,-50%);border:1px solid rgba(103,232,249,.2);border-radius:50%;background:radial-gradient(circle,rgba(8,145,178,.09) 0 24%,rgba(5,15,35,.08) 25% 100%);box-shadow:0 0 0 24px rgba(34,211,238,.035),0 0 0 50px rgba(34,211,238,.022);pointer-events:none}
 .ss-map-radar-grid{position:absolute;inset:0;border:1px solid rgba(103,232,249,.25);border-radius:50%;background:linear-gradient(90deg,transparent 49.7%,rgba(103,232,249,.2) 50%,transparent 50.3%),linear-gradient(transparent 49.7%,rgba(103,232,249,.2) 50%,transparent 50.3%)}
 .ss-map-radar-grid i{position:absolute;inset:20%;border:1px solid rgba(103,232,249,.22);border-radius:50%}
 .ss-map-radar-grid i:nth-child(2){inset:40%}
 .ss-map-radar-grid i:nth-child(3){inset:60%}
 .ss-map-radar-grid span{position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed rgba(103,232,249,.2)}
 .ss-map-radar-sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(34,211,238,0) 0 72%,rgba(34,211,238,.32) 100%);animation:ss-radar-rotate 5s linear infinite}
-.ss-map-radar-core{position:absolute;z-index:2;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);border:1px solid rgba(165,243,252,.9);border-radius:50%;background:radial-gradient(circle,#67e8f9 0 12%,#0b2944 25% 100%);box-shadow:0 0 12px rgba(34,211,238,.85),0 0 28px rgba(34,211,238,.5);cursor:pointer;pointer-events:auto;padding:0;transition:transform .18s ease,box-shadow .18s ease}
+.ss-map-radar-core{position:absolute;z-index:2;left:50%;top:50%;width:36px;height:36px;transform:translate(-50%,-50%);border:1px solid rgba(165,243,252,.9);border-radius:50%;background:radial-gradient(circle,#67e8f9 0 12%,#0b2944 25% 100%);box-shadow:0 0 12px rgba(34,211,238,.85),0 0 28px rgba(34,211,238,.5);cursor:pointer;pointer-events:auto;padding:0;transition:transform .18s ease,box-shadow .18s ease}
 .ss-map-radar-core:hover:not(:disabled){transform:translate(-50%,-50%) scale(1.18);box-shadow:0 0 18px rgba(34,211,238,1),0 0 36px rgba(34,211,238,.65)}
 .ss-map-radar-core:focus-visible{outline:2px solid #e0f2fe;outline-offset:5px}
 .ss-map-radar-core:disabled{opacity:.35;cursor:not-allowed}
-@media(max-width:640px){.ss-map-radar-trigger{width:130px;height:130px;box-shadow:0 0 0 18px rgba(34,211,238,.035),0 0 0 36px rgba(34,211,238,.022)}.ss-map-radar-core{width:24px;height:24px}}
+@media(max-width:640px){.ss-map-radar-trigger{width:200px;height:200px;box-shadow:0 0 0 18px rgba(34,211,238,.035),0 0 0 36px rgba(34,211,238,.022)}.ss-map-radar-core{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){.ss-map-radar-sweep{animation:none}}
