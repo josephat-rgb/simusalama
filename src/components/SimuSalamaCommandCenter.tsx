@@ -553,8 +553,13 @@ export default function SimuSalamaCommandCenter() {
 
       <div className="ss-command-main-grid">
         <section className="ss-command-panel ss-map-panel" id="ss-live-map">
-          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><div className="ss-map-actions"><b className="ss-count-pill">{selectedHistory.length} {t("Rekodi za GPS")}</b><button type="button" onClick={() => setRadarScanRequest((value) => value + 1)} disabled={!selected || (!selectedHistory.length && selected.latitude === null)}>{t("Tafuta maeneo")}</button></div></div>
+          <div className="ss-panel-heading"><div><span>{t("TAARIFA ZA ENEO MUDA HALISI")}</span><h3>{t("Ramani ya Live Tracking")}</h3></div><b className="ss-count-pill">{selectedHistory.length} {t("Rekodi za GPS")}</b></div>
           <div className="ss-map-wrap">
+            <div className="ss-map-radar-trigger" aria-hidden="false">
+              <div className="ss-map-radar-grid"><i /><i /><i /><span /></div>
+              <div className="ss-map-radar-sweep" />
+              <button className="ss-map-radar-core" type="button" aria-label={t("Tafuta maeneo ya kifaa kilichochaguliwa")} title={t("Tafuta maeneo ya kifaa kilichochaguliwa")} onClick={() => setRadarScanRequest((value) => value + 1)} disabled={!selected || (!selectedHistory.length && selected.latitude === null)} />
+            </div>
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <LiveLocationViewport devices={selectedLiveDevices} />
               <SelectedDeviceViewport device={selected} />
