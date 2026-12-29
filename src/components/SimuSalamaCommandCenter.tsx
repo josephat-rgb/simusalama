@@ -81,7 +81,7 @@ const elapsedLabel = (from: any, to: any) => {
 
 function LiveLocationViewport({ devices }: { devices: Device[] }) {
   const map = useMap();
-  const signature = devices.map((device) => `${device.id}:${device.latitude}:${device.longitude}:${millis(device.lastSeen)}`).join("|");
+  const signature = devices.map((device) => `${device.key}:${device.latitude}:${device.longitude}:${millis(device.lastSeen)}`).join("|");
   useEffect(() => {
     if (!devices.length) return;
     const points = devices.filter((device) => device.latitude !== null && device.longitude !== null);
@@ -93,6 +93,37 @@ function LiveLocationViewport({ devices }: { devices: Device[] }) {
     const bounds = L.latLngBounds(points.map((device) => [device.latitude!, device.longitude!] as [number, number]));
     map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: true });
   }, [map, signature]);
+
+  // Leaflet can calculate a zero/old viewport when its panel becomes visible
+  // after a tab/layout change. Re-measure the existing map instead of remounting it.
+  useEffect(() => {
+    const element = map.getContainer();
+    let frame = 0;
+    const invalidate = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => map.invalidateSize({ pan: false, debounceMoveend: true }));
+    };
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(invalidate) : null;
+    observer?.observe(element);
+    window.addEventListener("resize", invalidate);
+    document.addEventListener("visibilitychange", invalidate);
+    invalidate();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", invalidate);
+      document.removeEventListener("visibilitychange", invalidate);
+    };
+  }, [map]);
+  return null;
+}
+
+function SelectedDeviceViewport({ device }: { device: Device | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!device || device.latitude === null || device.longitude === null) return;
+    map.setView([device.latitude, device.longitude], Math.max(map.getZoom(), 15), { animate: true });
+  }, [map, device?.key, device?.latitude, device?.longitude]);
   return null;
 }
 
@@ -486,12 +517,13 @@ export default function SimuSalamaCommandCenter() {
           <div className="ss-map-wrap">
             <MapContainer center={[0, 0]} zoom={1} minZoom={1} maxZoom={18} scrollWheelZoom className="ss-live-map">
               <LiveLocationViewport devices={located} />
+              <SelectedDeviceViewport device={selected} />
               <TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
               {recordedTracks.flatMap((track) => {
                 const points = track.points;
                 if (points.length < 2) return [];
                 return [
-                  <Polyline key={`track-line:${track.phoneId}`} positions={points.map((point) => [point.latitude, point.longitude] as [number, number])}
+                  <Polyline key={`track-line:${track.ownerId}:${track.phoneId}:${track.trackingDeviceId}`} positions={points.map((point) => [point.latitude, point.longitude] as [number, number])}
                     pathOptions={{ color: "#fbbf24", weight: 1.5, opacity: 0.62, lineCap: "round", lineJoin: "round" }} />,
                   ...points.slice(1).map((point, index) => {
                     const previous = points[index];
@@ -503,12 +535,12 @@ export default function SimuSalamaCommandCenter() {
                     const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
                     const mid: [number, number] = [(previous.latitude + point.latitude) / 2, (previous.longitude + point.longitude) / 2];
                     const arrowIcon = L.divIcon({ className: "ss-track-direction-arrow", html: '<span style="display:block;color:#fbbf24;font-size:13px;line-height:16px;text-shadow:0 0 4px #06152b;transform:rotate(' + bearing + 'deg)">➤</span>', iconSize: [16, 16], iconAnchor: [8, 8] });
-                    return <Marker key={`track-arrow:${track.phoneId}:${index}`} position={mid} icon={arrowIcon} interactive={false} />;
+                    return <Marker key={`track-arrow:${track.ownerId}:${track.phoneId}:${track.trackingDeviceId}:${index}`} position={mid} icon={arrowIcon} interactive={false} />;
                   })
                 ];
               })}
               {recordedTracks.flatMap((track) => track.points.map((entry, index) => (
-                <CircleMarker key={`${track.phoneId}:${entry.point.id || index}`}
+                <CircleMarker key={`${track.ownerId}:${track.phoneId}:${track.trackingDeviceId}:${entry.point.id || index}`}
                   center={[entry.latitude, entry.longitude]}
                   radius={index === track.points.length - 1 ? 7 : 4}
                   pathOptions={{ color: index === track.points.length - 1 ? "#fbbf24" : "#67e8f9", fillColor: index === track.points.length - 1 ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
@@ -523,10 +555,10 @@ export default function SimuSalamaCommandCenter() {
                 </CircleMarker>
               )))}
               {located.map((device) => (
-                <Fragment key={`live-group:${device.id}`}>
-                <CircleMarker key={`accuracy:${device.id}`} center={[device.latitude!, device.longitude!]} radius={Math.max(8, Math.min(28, (device.accuracy || 0) / 2))}
+                <Fragment key={`live-group:${device.key}`}>
+                <CircleMarker key={`accuracy:${device.key}`} center={[device.latitude!, device.longitude!]} radius={Math.max(8, Math.min(28, (device.accuracy || 0) / 2))}
                   pathOptions={{ color: "#22d3ee", fillColor: "#22d3ee", fillOpacity: .12, weight: 1, opacity: .65 }} />
-                <CircleMarker key={`latest:${device.id}`} center={[device.latitude!, device.longitude!]} radius={selected?.key === device.key ? 10 : 7}
+                <CircleMarker key={`latest:${device.key}`} center={[device.latitude!, device.longitude!]} radius={selected?.key === device.key ? 10 : 7}
                   pathOptions={{ color: selected?.key === device.key ? "#fbbf24" : "#67e8f9", fillColor: selected?.key === device.key ? "#f59e0b" : "#0891b2", fillOpacity: .9, weight: 2 }}
                   eventHandlers={{ click: () => setSelectedId(device.key) }}>
                   <Popup><strong>{device.userName}</strong><br />{device.brand} {device.model}<br />{device.location}<br />{t("Hali")}: LIVE • {t("GPS imepokelewa hivi karibuni")}<br />{t("Muda wa kupokelewa na server")}: {timeLabel(device.lastSeen, dateLocale)}<br />{t("Muda wa GPS")}: {timeLabel(device.capturedAt, dateLocale)}<br />{t("Usahihi wa GPS")}: {device.accuracy != null ? `${Math.round(device.accuracy)} m` : "—"}</Popup>
@@ -583,8 +615,8 @@ export default function SimuSalamaCommandCenter() {
           </select>
         </div>
         <div className="ss-device-table-wrap"><table className="ss-device-table"><thead><tr><th>{t("Mtumiaji / Kifaa")}</th><th>IMEI</th><th>{t("Hali")}</th><th>{t("Betri")}</th><th>{t("Mahali")}</th><th>{t("Mara ya mwisho")}</th><th /></tr></thead>
-          <tbody>{filteredDevices.slice(0, 100).map((device) => <tr key={device.id} className={selected?.id === device.id ? "selected" : ""} onClick={() => setSelectedId(device.id)}>
-            <td><strong>{device.userName}</strong><small>{device.brand} {device.model} • {device.email}</small></td><td>{device.imei}</td><td><span className={`ss-device-state ${device.status.toLowerCase().includes("track") ? "tracking" : device.status.toLowerCase().includes("found") ? "found" : "neutral"}`}>{device.status}</span></td><td>{device.battery}{typeof device.battery === "number" ? "%" : ""}</td><td>{device.location}</td><td>{timeLabel(device.lastSeen)}</td><td><button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(device.id); jumpTo("ss-live-map"); }}>{t("Angalia")} ↗</button></td>
+          <tbody>{filteredDevices.slice(0, 100).map((device) => <tr key={device.key} className={selected?.key === device.key ? "selected" : ""} onClick={() => setSelectedId(device.key)}>
+            <td><strong>{device.userName}</strong><small>{device.brand} {device.model} • {device.email}</small></td><td>{device.imei}</td><td><span className={`ss-device-state ${device.status.toLowerCase().includes("track") ? "tracking" : device.status.toLowerCase().includes("found") ? "found" : "neutral"}`}>{device.status}</span></td><td>{device.battery}{typeof device.battery === "number" ? "%" : ""}</td><td>{device.location}</td><td>{timeLabel(device.lastSeen)}</td><td><button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(device.key); jumpTo("ss-live-map"); }}>{t("Angalia")} ↗</button></td>
           </tr>)}</tbody></table>
           {!filteredDevices.length && <p className="ss-empty-copy">{t("Hakuna kifaa kinacholingana na kichujio au hakuna data iliyopatikana.")}</p>}
         </div>
