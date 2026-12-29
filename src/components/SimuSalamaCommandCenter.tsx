@@ -161,7 +161,7 @@ export default function SimuSalamaCommandCenter() {
     if (!autoRefresh) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, 300000);
+    }, 900000);
     return () => window.clearInterval(timer);
   }, [refresh, autoRefresh]);
 
