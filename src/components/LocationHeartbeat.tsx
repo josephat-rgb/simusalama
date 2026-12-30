@@ -25,8 +25,9 @@ type TrackedPhone = {
 };
 
 const LAST_POINT_PREFIX = "SIMU_YANGU_LAST_POINT_";
-const MIN_POINT_INTERVAL_MS = 15_000;
-const MIN_MOVE_METERS = 5;
+const MIN_POINT_INTERVAL_MS = 10_000;
+const MIN_MOVE_METERS = 3;
+const MAX_ACCEPTED_ACCURACY_METERS = 100;
 const REFRESH_PHONES_MS = 60_000;
 
 async function getBatteryPercent(): Promise<number | null> {
@@ -103,7 +104,7 @@ function distanceMeters(a: GeolocationCoordinates, b: GeolocationCoordinates) {
   return 6_371_000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, battery: number | null) {
+function saveLocation(phone: TrackedPhone, position: GeolocationPosition, battery: number | null) {
   // Re-check the device consent identity immediately before writing location data.
   const currentDeviceId = getTrackingDeviceId();
   if (phone.trackingConsent !== "granted"
@@ -113,13 +114,12 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
 
   const { latitude, longitude, accuracy } = position.coords;
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
-    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
+    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180
+    || !Number.isFinite(accuracy) || accuracy < 0
+    || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-  // The history write is the authoritative GPS delivery. Firestore's persistent
-  // cache queues it offline; metadata mirrors are best-effort and must not turn
-  // a successful history write into a false send_failed state.
-  await addDoc(collection(db, "locationHistory"), {
+  const historyWrite = addDoc(collection(db, "locationHistory"), {
     phoneId: phone.id,
     imei: phone.imei,
     userId: phone.userId,
@@ -139,6 +139,14 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     trackingStatus: "active",
   });
 
+  // IMPORTANT: Firestore persists this write locally while offline, but the
+  // returned Promise intentionally remains pending until the server acknowledges
+  // it. Never await it here: doing so would freeze the GPS callback queue offline.
+  void historyWrite.catch(async (error) => {
+    console.error("Queued GPS history write was rejected by Firestore", phone.id, error);
+    await reportGpsState([phone], "send_failed", "GPS imepatikana lakini server imekataa kuhifadhi rekodi. Angalia ruhusa za akaunti.");
+  });
+
   const latestUpdate = {
     latitude,
     longitude,
@@ -147,15 +155,15 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     lastSeen: serverTimestamp(),
     updatedAt: serverTimestamp(),
     lastLocationAccuracy: accuracy,
-    lastLocationStatus: "live",
+    lastLocationStatus: navigator.onLine ? "live" : "offline_queued",
     lastLocationSource: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
     lastLocationUpdatedAt: serverTimestamp(),
   };
-  const mirrorResults = await Promise.allSettled(phone.refs.map(({ collectionName, id }) =>
-    updateDoc(doc(db, collectionName, id), latestUpdate),
-  ));
-  if (mirrorResults.some((result) => result.status === "rejected")) {
-    console.warn("GPS history saved, but one or more phone summary mirrors could not update", phone.id, mirrorResults);
+  // Summary mirrors are best-effort and must never block subsequent GPS fixes.
+  for (const { collectionName, id } of phone.refs) {
+    void updateDoc(doc(db, collectionName, id), latestUpdate).catch((error) => {
+      console.warn("GPS history queued, but phone summary mirror could not update", phone.id, error);
+    });
   }
 }
 
@@ -181,9 +189,18 @@ export default function LocationHeartbeat() {
     let loadingPhones = false;
     let writing = false;
     let pendingPosition: GeolocationPosition | null = null;
+    let pendingWriteTimer: number | undefined;
     let lastCoordinates: GeolocationCoordinates | null = null;
     let lastWrittenAt = 0;
     let lastGpsError = "";
+
+    const schedulePendingWrite = (delayMs: number) => {
+      if (!active || pendingWriteTimer !== undefined) return;
+      pendingWriteTimer = window.setTimeout(() => {
+        pendingWriteTimer = undefined;
+        void flushPendingPosition();
+      }, Math.max(250, delayMs));
+    };
 
     const refreshPhones = async () => {
       if (!active || !userId || loadingPhones) return;
@@ -199,67 +216,71 @@ export default function LocationHeartbeat() {
       }
     };
 
-    const onPosition = async (position: GeolocationPosition) => {
-      if (!active || !phones.length) return;
-      // Keep the newest GPS fix if Firestore is still processing the previous
-      // one; never silently discard every callback during a slow network write.
-      if (writing) {
-        pendingPosition = position;
-        return;
-      }
-
+    const flushPendingPosition = async () => {
+      if (!active || writing || !pendingPosition || !phones.length) return;
       writing = true;
-      let nextPosition: GeolocationPosition | null = position;
+      const currentPosition = pendingPosition;
+      pendingPosition = null;
       try {
-        while (active && nextPosition) {
-          const currentPosition = nextPosition;
-          nextPosition = null;
-          const now = Date.now();
-          const movedEnough = !lastCoordinates
-            || distanceMeters(lastCoordinates, currentPosition.coords) >= MIN_MOVE_METERS;
-          if ((!movedEnough && now - lastWrittenAt < 60_000)
-            || now - lastWrittenAt < MIN_POINT_INTERVAL_MS) {
-            nextPosition = pendingPosition;
-            pendingPosition = null;
-            continue;
+        const accuracy = currentPosition.coords.accuracy;
+        if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > MAX_ACCEPTED_ACCURACY_METERS) {
+          if (lastGpsError !== "low_accuracy") {
+            lastGpsError = "low_accuracy";
+            void reportGpsState(phones, "gps_low_accuracy", "GPS imepatikana lakini usahihi wake ni mdogo; mfumo unasubiri kipimo sahihi zaidi.");
           }
+          return;
+        }
 
-          const battery = await getBatteryPercent();
-          let savedAtLeastOne = false;
-          for (const phone of phones) {
-            if (!active) break;
-            try {
-              await saveLocation(phone, currentPosition, battery);
-              savedAtLeastOne = true;
-              if (!navigator.onLine) {
-                await Promise.allSettled(phone.refs.map(({ collectionName, id }) => updateDoc(doc(db, collectionName, id), {
-                  lastLocationStatus: "offline_queued",
-                  lastLocationFeedback: "GPS imehifadhiwa kwenye hifadhi ya ndani ya Firestore; itasawazishwa intaneti ikirudi.",
-                  lastLocationCheckedAt: serverTimestamp(),
-                })));
-              }
-            } catch (error) {
-              console.error("Could not save registered phone GPS history", phone.id, error);
-              await reportGpsState([phone], "send_failed", "GPS imepatikana lakini historia haijahifadhiwa. Angalia mtandao na ruhusa za Firestore.");
+        const now = Date.now();
+        const elapsed = now - lastWrittenAt;
+        if (lastWrittenAt > 0 && elapsed < MIN_POINT_INTERVAL_MS) {
+          pendingPosition = currentPosition;
+          schedulePendingWrite(MIN_POINT_INTERVAL_MS - elapsed);
+          return;
+        }
+
+        const movedEnough = !lastCoordinates
+          || distanceMeters(lastCoordinates, currentPosition.coords) >= MIN_MOVE_METERS;
+        if (!movedEnough && elapsed < 60_000) return;
+
+        const battery = await getBatteryPercent();
+        if (!active) return;
+        for (const phone of phones) {
+          if (!active) break;
+          // saveLocation queues Firestore's persistent offline write without
+          // waiting for network acknowledgement, so GPS collection keeps moving.
+          saveLocation(phone, currentPosition, battery);
+          if (!navigator.onLine) {
+            for (const { collectionName, id } of phone.refs) {
+              void updateDoc(doc(db, collectionName, id), {
+                lastLocationStatus: "offline_queued",
+                lastLocationFeedback: "GPS imehifadhiwa kwenye hifadhi ya ndani; itasawazishwa intaneti ikirudi.",
+                lastLocationCheckedAt: serverTimestamp(),
+              }).catch((error) => console.warn("Could not update offline GPS queue status", error));
             }
           }
-          if (savedAtLeastOne) {
-            lastCoordinates = currentPosition.coords;
-            lastWrittenAt = now;
-            lastGpsError = "";
-          }
-          nextPosition = pendingPosition;
-          pendingPosition = null;
         }
+        lastCoordinates = currentPosition.coords;
+        lastWrittenAt = Date.now();
+        lastGpsError = "";
+      } catch (error) {
+        console.error("Could not process registered phone GPS fix", error);
+        await reportGpsState(phones, "send_failed", "GPS imepatikana lakini haikuweza kuongezwa kwenye foleni ya hifadhi.");
       } finally {
         writing = false;
-        // A callback may have arrived as the loop was finishing.
         if (active && pendingPosition) {
-          const queued = pendingPosition;
-          pendingPosition = null;
-          void onPosition(queued);
+          const remaining = MIN_POINT_INTERVAL_MS - (Date.now() - lastWrittenAt);
+          if (remaining > 0) schedulePendingWrite(remaining);
+          else void flushPendingPosition();
         }
       }
+    };
+
+    const onPosition = (position: GeolocationPosition) => {
+      if (!active || !phones.length) return;
+      // Keep the newest fix while a local queue operation is being processed.
+      pendingPosition = position;
+      if (!writing) void flushPendingPosition();
     };
 
     const onPositionError = (error: { code?: number | string; message?: string }) => {
@@ -400,6 +421,9 @@ export default function LocationHeartbeat() {
 
     return () => {
       active = false;
+      if (pendingWriteTimer !== undefined) window.clearTimeout(pendingWriteTimer);
+      pendingWriteTimer = undefined;
+      pendingPosition = null;
       stopGpsWatch();
       if (refreshTimer) window.clearInterval(refreshTimer);
       window.removeEventListener("online", onOnline);
