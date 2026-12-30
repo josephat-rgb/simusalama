@@ -264,7 +264,7 @@ async function deepScan(projectId, adminUid) {
 async function deleteMyPhoneForUser(req, res) {
   try {
     const header = req.headers.authorization || req.headers.Authorization || "";
-    const token = String(header).replace(/^Bearer\\s+/i, "").trim();
+    const token = String(header).replace(/^Bearer\s+/i, "").trim();
     if (!token) return send(res, 401, { success: false, error: "Ingia tena kwenye akaunti yako." });
     const admin = getAdminApp();
     const decoded = await admin.auth().verifyIdToken(token);
