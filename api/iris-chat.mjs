@@ -307,7 +307,7 @@ export default async function irisChat(req, res) {
           },
           signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
-            model: process.env.OPENAI_IRIS_MODEL || "gpt-6.2-sol",
+            model: process.env.OPENAI_IRIS_MODEL || "gpt-6-sol",
             input: prompt,
             max_output_tokens: 700,
           }),
