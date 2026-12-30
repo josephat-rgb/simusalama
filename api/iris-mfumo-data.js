@@ -9,9 +9,9 @@ function send(res, status, payload) {
 }
 
 const COLLECTIONS = {
-  users: 100,
-  lostPhones: 120,
-  phones: 500,
+  users: 2000,
+  lostPhones: 2000,
+  phones: 2000,
   blockedShops: 40,
   live_locations: 120,
   payments: 80,
