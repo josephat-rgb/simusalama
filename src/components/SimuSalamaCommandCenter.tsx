@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiUrl } from "../api";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
@@ -179,7 +180,7 @@ export default function SimuSalamaCommandCenter() {
     }
     try {
       const token = await user.getIdToken();
-      const response = await fetch("/api/iris-mfumo-data", {
+      const response = await fetch(apiUrl("/api/iris-mfumo-data", {
         headers: { Authorization: `Bearer ${token}` },
       });
       const result = await response.json().catch(() => ({}));
