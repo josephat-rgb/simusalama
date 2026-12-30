@@ -158,12 +158,22 @@ export default function AdminCommandCenter() {
   }, []);
 
   const allPhones = useMemo(() => {
+    // IMEI is not globally unique across accounts. Merge a report with its
+    // registered device only inside the same owner boundary; never let one
+    // user's record overwrite another user's phone.
     const records = new Map<string, any>();
+    const identity = (phone: any) => {
+      const ownerId = String(phone.userId || phone.ownerId || "");
+      const imei = String(phone.imei || "").replace(/\\D/g, "");
+      const linkedPhoneId = String(phone.phoneId || "");
+      return ownerId + ":" + (imei ? "imei:" + imei : linkedPhoneId ? "phone:" + linkedPhoneId : "doc:" + String(phone.id || ""));
+    };
     for (const phone of registeredPhones) {
-      records.set(phone.imei || phone.id, { ...phone, phoneDocId: phone.id, isRegistered: true });
+      const key = identity(phone);
+      records.set(key, { ...phone, phoneDocId: phone.id, isRegistered: true });
     }
     for (const phone of phones) {
-      const key = phone.imei || phone.id;
+      const key = identity(phone);
       const registered = records.get(key);
       records.set(key, {
         ...registered,
@@ -173,6 +183,11 @@ export default function AdminCommandCenter() {
         isRegistered: Boolean(registered || phone.status === "registered"),
         userId: phone.userId || registered?.userId,
         ownerId: phone.ownerId || registered?.ownerId,
+        userName: phone.userName || phone.ownerName || registered?.userName || registered?.ownerName || "",
+        userEmail: phone.userEmail || registered?.userEmail || "",
+        brand: phone.brand || registered?.brand || "",
+        model: phone.model || phone.phoneModel || registered?.model || registered?.phoneModel || "",
+        imei: phone.imei || registered?.imei || "",
       });
     }
     return [...records.values()].sort((a, b) =>
@@ -194,7 +209,8 @@ export default function AdminCommandCenter() {
     const longitude = phone.longitude ?? phone.lng ?? liveLocation?.longitude ?? liveLocation?.lng ?? matchingUser?.longitude ?? matchingUser?.lng;
     return {
       ...phone,
-      userName: phone.userName || matchingUser?.name || phone.userEmail || "Mtumiaji",
+      userName: phone.userName || phone.ownerName || matchingUser?.name || matchingUser?.displayName || phone.userEmail || matchingUser?.email || "Mtumiaji",
+      email: phone.userEmail || phone.email || matchingUser?.email || "",
       latitude,
       longitude,
       locationName: phone.location || phone.lastLocation || liveLocation?.locationName || liveLocation?.lastLocation || matchingUser?.lastLocation || matchingUser?.location || phone.lastSeen || "Location haijawekwa",
