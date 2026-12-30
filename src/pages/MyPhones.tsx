@@ -252,6 +252,7 @@ export default function MyPhones() {
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">{statusLabel(phone)}</span>
               </div>
               <p className="text-sm text-gray-600 mt-1">IMEI: {phone.imei || "-"}</p>
+              <button type="button" disabled={deletingPhoneId === phone.id} onClick={() => void deletePhone(phone)} className="mt-3 w-full rounded-xl bg-red-700 px-4 py-3 text-sm font-extrabold text-white shadow-sm disabled:opacity-50">{deletingPhoneId === phone.id ? "Inafuta simu..." : "🗑 Futa Simu Hii"}</button>
               <p className="text-xs text-gray-600">Registered - Real Format • GSMA haijathibitishwa</p>
               <p className="text-sm text-gray-600">Mahali: {phone.location || phone.lastLocation || "-"}</p>
               <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" role="status" aria-live="polite">
@@ -300,7 +301,7 @@ export default function MyPhones() {
               <div className="flex flex-wrap gap-2 mt-3">
                 <button onClick={() => { window.location.href = `/track/${phone.id}`; }} className="bg-blue-700 text-white font-bold px-3 py-2 rounded-xl text-sm">Tazama Hali</button>
                 <button onClick={() => { window.location.href = `/report?id=${phone.id}&source=phones`; }} className="bg-white border-2 border-blue-200 text-blue-800 font-bold px-3 py-2 rounded-xl text-sm">Ripoti Imepotea</button>
-                <button type="button" disabled={deletingPhoneId === phone.id} onClick={() => void deletePhone(phone)} className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{deletingPhoneId === phone.id ? "Inafuta..." : "Futa Simu"}</button>
+                
               </div>
             </article>
           ))}
