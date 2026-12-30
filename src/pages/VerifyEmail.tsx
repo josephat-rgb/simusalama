@@ -23,7 +23,11 @@ export default function VerifyEmail() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("Ingiza code ya tarakimu 6 iliyotumwa kwenye email yako.");
+  const [message, setMessage] = useState(() =>
+    sessionStorage.getItem("SIMUSALAMA_OTP_PENDING")
+      ? "Akaunti imetengenezwa, lakini code haikutumwa kutokana na hitilafu ya mtandao. Bonyeza “Tuma code tena”."
+      : "Ingiza code ya tarakimu 6 iliyotumwa kwenye email yako."
+  );
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -41,6 +45,7 @@ export default function VerifyEmail() {
     setLoading(true); setError(""); setMessage("");
     try {
       const result = await callOtp("send");
+      sessionStorage.removeItem("SIMUSALAMA_OTP_PENDING");
       setMessage(result.alreadyVerified ? "Email hii tayari imethibitishwa." : result.message);
     } catch (e: any) { setError(e.message || "Code haikutumwa."); }
     finally { setLoading(false); }

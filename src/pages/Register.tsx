@@ -19,31 +19,51 @@ export default function Register() {
       setError("Jaza sehemu zote kwanza"); return;
     }
     setLoading(true); setError("");
+    let stage = "Firebase Authentication";
     try {
       const userCred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      stage = "Firebase profile";
       await updateProfile(userCred.user, { displayName: name.trim() });
+      stage = "Firestore user profile";
       await setDoc(doc(db, "users", userCred.user.uid), {
         name: name.trim(), email: email.trim(), phone: phone.trim(),
         createdAt: serverTimestamp(), role: "user", blocked: false,
         plan: "free", paymentStatus: "pending", securityAlertsOn: true,
         emailVerified: false,
       });
+      stage = "Firebase session";
       const token = await userCred.user.getIdToken(true);
-      const response = await fetch(apiUrl("/api/email-otp"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ action: "send" }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.success) {
-        setError(result.error || "Akaunti imetengenezwa lakini code haikutumwa. Tumia Tuma code tena.");
+      // Account creation and email delivery are separate operations. A temporary
+      // network failure while sending the OTP must not make a created account look
+      // like registration failed or leave the user on the registration form.
+      try {
+        const response = await fetch(apiUrl("/api/email-otp"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ action: "send" }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) {
+          sessionStorage.setItem("SIMUSALAMA_OTP_PENDING", "true");
+          console.warn("Account created; initial email verification code was not sent.", {
+            status: response.status,
+            reason: result.error || "OTP service unavailable",
+          });
+        } else {
+          sessionStorage.removeItem("SIMUSALAMA_OTP_PENDING");
+        }
+      } catch (otpError) {
+        // Do not log tokens, email addresses, or other account details.
+        sessionStorage.setItem("SIMUSALAMA_OTP_PENDING", "true");
+        console.warn("Account created; OTP request could not reach the API.", otpError);
       }
+      // VerifyEmail includes a resend action, so the user can retry delivery.
       window.location.replace("/verify-email");
     } catch (e: any) {
       if (e.code === "auth/email-already-in-use") setError("Hii email imeshatumika, jaribu kuingia");
       else if (e.code === "auth/weak-password") setError("Password iwe angalau herufi 6");
       else if (e.code === "auth/invalid-email") setError("Email sio sahihi");
-      else setError("Imeshindikana: " + (e.message || "Jaribu tena"));
+      else setError("Imeshindikana (" + stage + "): " + (e.code || e.message || "Jaribu tena"));
     } finally { setLoading(false); }
   };
 
