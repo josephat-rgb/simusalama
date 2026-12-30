@@ -141,7 +141,9 @@ export async function listDocuments(projectId, collectionName, limit = 10) {
   const db = getApp().firestore();
   const maxDocuments = Math.max(0, Math.min(Number(limit) || 10, 5000));
   const pageSize = 250;
-  if (collectionName === "locationHistory") {
+  if (collectionName === "locationHistory" || collectionName === "phones") {
+    // Keep the newest phone registrations visible. Document-ID pagination
+    // could hide recent random IDs after the collection grows beyond the cap.
     const snapshot = await db.collection(collectionName)
       .orderBy("createdAt", "desc")
       .limit(maxDocuments)
