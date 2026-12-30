@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
-import { collection, limit, onSnapshot, query, where } from "firebase/firestore";
+import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
@@ -203,7 +203,7 @@ export default function SimuSalamaCommandCenter() {
         const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
         setData((current) => ({ ...current, collections: { ...(current.collections || {}), users: items } }));
       }, (snapshotError) => console.error("Command Center users stream failed", snapshotError)),
-      onSnapshot(query(collection(db, "phones"), limit(120)), (snapshot) => {
+      onSnapshot(query(collection(db, "phones"), orderBy("createdAt", "desc"), limit(500)), (snapshot) => {
         const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
         setData((current) => ({ ...current, collections: { ...(current.collections || {}), phones: items } }));
       }, (snapshotError) => console.error("Command Center phones stream failed", snapshotError)),
@@ -375,19 +375,13 @@ export default function SimuSalamaCommandCenter() {
   const selectedTrack = selectedRecordedTracks[0];
   const selectedHistory = selectedTrack?.points || [];
 
-  // Subscribe to the selected phone's own GPS stream. A global latest-150
-  // query can be crowded out by other devices and make this phone look stale.
-  // Query by phoneId only, then owner-filter locally to support legacy records.
+  // Subscribe to GPS by registered document ID and IMEI. Older app records
+  // may have used IMEI as phoneId; owner and consent checks still gate display.
   useEffect(() => {
     if (!selected?.id || !selected.userId) return;
-    const gpsQuery = query(
-      collection(db, "locationHistory"),
-      where("phoneId", "==", selected.id),
-      limit(200),
-    );
-    return onSnapshot(gpsQuery, (snapshot) => {
-      const livePoints = snapshot.docs
-        .map((item) => ({ id: item.id, ...item.data() }))
+    const merged = new Map<string, any>();
+    const publish = () => {
+      const livePoints = [...merged.values()]
         .filter((point: any) => String(point.userId || point.ownerId || "") === selected.userId)
         .sort((a: any, b: any) => millis(b.capturedAt) - millis(a.capturedAt));
       setData((current) => ({
@@ -395,12 +389,29 @@ export default function SimuSalamaCommandCenter() {
         collections: { ...(current.collections || {}), locationHistory: livePoints },
         updatedAt: new Date().toISOString(),
       }));
-      setError("");
-    }, (snapshotError) => {
-      console.error("Selected phone GPS subscription failed", snapshotError);
-      setError(snapshotError.message || "Imeshindikana kupokea GPS ya kifaa hiki.");
-    });
-  }, [selected?.id, selected?.userId]);
+    };
+    const unsubscribers = [
+      onSnapshot(query(collection(db, "locationHistory"), where("phoneId", "==", selected.id), limit(500)), (snapshot) => {
+        snapshot.docs.forEach((item) => merged.set(item.id, { id: item.id, ...item.data() }));
+        publish();
+        setError("");
+      }, (snapshotError) => {
+        console.error("Selected phone ID GPS subscription failed", snapshotError);
+        setError(snapshotError.message || "Imeshindikana kupokea GPS ya kifaa hiki.");
+      }),
+    ];
+    if (selected.imei && selected.imei !== "—") {
+      unsubscribers.push(onSnapshot(
+        query(collection(db, "locationHistory"), where("imei", "==", selected.imei), limit(500)),
+        (snapshot) => {
+          snapshot.docs.forEach((item) => merged.set(item.id, { id: item.id, ...item.data() }));
+          publish();
+        },
+        (snapshotError) => console.warn("Selected phone IMEI GPS fallback failed", snapshotError),
+      ));
+    }
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [selected?.id, selected?.userId, selected?.imei]);
   const selectedLiveDevices = selected && located.some((device) => device.key === selected.key)
     ? [selected]
     : [];
