@@ -191,7 +191,9 @@ service cloud.firestore {
     match /locationHistory/{locationId} {
       allow read: if isSystem() || ownsDocument();
       allow create: if isSystem() || ownsNewDocument();
-      allow update, delete: if isSystem();
+      allow update: if isSystem();
+      // Owners may delete GPS points linked to their own registered device.
+      allow delete: if isSystem() || ownsDocument();
     }
 
     match /payments/{paymentId} {
