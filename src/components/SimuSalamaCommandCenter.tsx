@@ -180,7 +180,7 @@ export default function SimuSalamaCommandCenter() {
     }
     try {
       const token = await user.getIdToken();
-      const response = await fetch(apiUrl("/api/iris-mfumo-data", {
+      const response = await fetch(apiUrl("/api/iris-mfumo-data"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const result = await response.json().catch(() => ({}));
