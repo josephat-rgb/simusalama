@@ -44,7 +44,7 @@ export default function MyPhones() {
       const response = await fetch("/api/delete-my-phone", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ phoneDocId: phone.id }),
+        body: JSON.stringify({ action: "delete_my_phone", phoneDocId: phone.id }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.error || "Imeshindikana kufuta simu.");
