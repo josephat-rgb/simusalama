@@ -199,11 +199,11 @@ export default function SimuSalamaCommandCenter() {
   // must not hide registered phones or their consented GPS history.
   useEffect(() => {
     const unsubscribers = [
-      onSnapshot(query(collection(db, "users"), limit(100)), (snapshot) => {
+      onSnapshot(query(collection(db, "users"), limit(5000)), (snapshot) => {
         const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
         setData((current) => ({ ...current, collections: { ...(current.collections || {}), users: items } }));
       }, (snapshotError) => console.error("Command Center users stream failed", snapshotError)),
-      onSnapshot(query(collection(db, "phones"), limit(500)), (snapshot) => {
+      onSnapshot(query(collection(db, "phones"), limit(5000)), (snapshot) => {
         const items: any[] = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a: any, b: any) => {
           const time = (value: any) => value?.toDate ? value.toDate().getTime() : new Date(value || 0).getTime();
           return time(b.registeredAt || b.createdAt) - time(a.registeredAt || a.createdAt);
@@ -274,8 +274,8 @@ export default function SimuSalamaCommandCenter() {
       const previous = byKey.get(key);
       byKey.set(key, {
         id, key, userId: ownerId, trackingDeviceId: String(record.trackingDeviceId || ""),
-        userName: String(record.userName || owner.name || owner.displayName || owner.email || "—"),
-        email: String(record.userEmail || owner.email || "—"),
+        userName: String(record.userName || record.ownerName || owner.name || owner.displayName || record.userEmail || owner.email || "—"),
+        email: String(record.userEmail || record.email || owner.email || "—"),
         brand: String(record.brand || record.manufacturer || ""),
         model: String(record.model || record.phoneModel || record.deviceModel || ""),
         imei: String(record.imei || "—"),
