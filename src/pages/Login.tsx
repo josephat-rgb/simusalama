@@ -14,7 +14,7 @@ async function reportFailedLoginAttempt(email: string) {
     let appCheckToken = "";
     try { appCheckToken = await getAppCheckToken() || ""; }
     catch (tokenError) { console.warn("App Check token unavailable for failed-login telemetry.", tokenError); }
-    await fetch(apiUrl("/api/security-failed-login", {
+    await fetch(apiUrl("/api/security-failed-login"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
