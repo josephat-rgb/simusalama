@@ -148,7 +148,7 @@ export default function AdminCommandCenter() {
       };
 
       void loadData();
-      timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadData(); }, 900000);
+      timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadData(); }, 180000);
     });
     return () => {
       stopped = true;
