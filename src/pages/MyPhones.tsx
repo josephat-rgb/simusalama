@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
@@ -40,30 +40,17 @@ export default function MyPhones() {
     if (!window.confirm("Una uhakika unataka kufuta " + label + "? Simu itaondolewa kwenye Simu Zangu na Command Center pamoja na ripoti na historia yake ya GPS. Akaunti yako na simu nyingine hazitafutwa.")) return;
     setDeletingPhoneId(phone.id); setDeleteMessage("");
     try {
-      const [historyByPhone, historyByImei, lostByPhone, lostByImei] = await Promise.all([
-        getDocs(query(collection(db, "locationHistory"), where("phoneId", "==", phone.id))),
-        phone.imei ? getDocs(query(collection(db, "locationHistory"), where("imei", "==", String(phone.imei)))) : Promise.resolve(null),
-        getDocs(query(collection(db, "lostPhones"), where("phoneId", "==", phone.id))),
-        phone.imei ? getDocs(query(collection(db, "lostPhones"), where("imei", "==", String(phone.imei)))) : Promise.resolve(null),
-      ]);
-      const refs = new Map<string, any>();
-      const addOwned = (snapshot: any) => snapshot?.docs.forEach((item: any) => {
-        const data = item.data();
-        const owner = String(data.userId || data.ownerId || "");
-        const linked = data.phoneId === phone.id || (phone.imei && String(data.imei || "") === String(phone.imei));
-        if (owner === uid && linked) refs.set(item.ref.path, item.ref);
+      const token = await auth.currentUser!.getIdToken();
+      const response = await fetch("/api/delete-my-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ phoneDocId: phone.id }),
       });
-      addOwned(historyByPhone); addOwned(historyByImei); addOwned(lostByPhone); addOwned(lostByImei);
-      const phoneRef = doc(db, "phones", phone.id); refs.set(phoneRef.path, phoneRef);
-      const allRefs = [...refs.values()];
-      for (let offset = 0; offset < allRefs.length; offset += 450) {
-        const batch = writeBatch(db);
-        allRefs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
-        await batch.commit();
-      }
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.error || "Imeshindikana kufuta simu.");
       setMyPhones((current) => current.filter((item) => item.id !== phone.id));
       setLostReports((current) => current.filter((item) => item.phoneId !== phone.id && String(item.imei || "") !== String(phone.imei || "")));
-      setDeleteMessage("Simu imefutwa kwenye akaunti yako, Command Center na rekodi zake zilizounganishwa.");
+      setDeleteMessage("Simu imefutwa kwenye akaunti yako na Command Center pamoja na rekodi zake zilizounganishwa. GPS points zilizofutwa: " + (result.deletedLocationPoints || 0) + ".");
       window.dispatchEvent(new Event("simusalama:tracking-consent-changed"));
     } catch (deleteError) {
       console.error("Could not delete registered phone", deleteError);
