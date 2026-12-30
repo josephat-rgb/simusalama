@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
@@ -30,7 +30,46 @@ export default function MyPhones() {
   const [error, setError] = useState("");
   const [consentBusyId, setConsentBusyId] = useState("");
   const [consentMessage, setConsentMessage] = useState("");
+  const [deletingPhoneId, setDeletingPhoneId] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState("");
 
+  const deletePhone = async (phone: any) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || (phone.userId !== uid && phone.ownerId !== uid)) { setDeleteMessage("Huwezi kufuta simu isiyo kwenye akaunti yako."); return; }
+    const label = String(phone.brand || "") + " " + String(phone.model || "Simu") + " • IMEI " + String(phone.imei || "—");
+    if (!window.confirm("Una uhakika unataka kufuta " + label + "? Simu itaondolewa kwenye Simu Zangu na Command Center pamoja na ripoti na historia yake ya GPS. Akaunti yako na simu nyingine hazitafutwa.")) return;
+    setDeletingPhoneId(phone.id); setDeleteMessage("");
+    try {
+      const [historyByPhone, historyByImei, lostByPhone, lostByImei] = await Promise.all([
+        getDocs(query(collection(db, "locationHistory"), where("phoneId", "==", phone.id))),
+        phone.imei ? getDocs(query(collection(db, "locationHistory"), where("imei", "==", String(phone.imei)))) : Promise.resolve(null),
+        getDocs(query(collection(db, "lostPhones"), where("phoneId", "==", phone.id))),
+        phone.imei ? getDocs(query(collection(db, "lostPhones"), where("imei", "==", String(phone.imei)))) : Promise.resolve(null),
+      ]);
+      const refs = new Map<string, any>();
+      const addOwned = (snapshot: any) => snapshot?.docs.forEach((item: any) => {
+        const data = item.data();
+        const owner = String(data.userId || data.ownerId || "");
+        const linked = data.phoneId === phone.id || (phone.imei && String(data.imei || "") === String(phone.imei));
+        if (owner === uid && linked) refs.set(item.ref.path, item.ref);
+      });
+      addOwned(historyByPhone); addOwned(historyByImei); addOwned(lostByPhone); addOwned(lostByImei);
+      const phoneRef = doc(db, "phones", phone.id); refs.set(phoneRef.path, phoneRef);
+      const allRefs = [...refs.values()];
+      for (let offset = 0; offset < allRefs.length; offset += 450) {
+        const batch = writeBatch(db);
+        allRefs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
+      setMyPhones((current) => current.filter((item) => item.id !== phone.id));
+      setLostReports((current) => current.filter((item) => item.phoneId !== phone.id && String(item.imei || "") !== String(phone.imei || "")));
+      setDeleteMessage("Simu imefutwa kwenye akaunti yako, Command Center na rekodi zake zilizounganishwa.");
+      window.dispatchEvent(new Event("simusalama:tracking-consent-changed"));
+    } catch (deleteError) {
+      console.error("Could not delete registered phone", deleteError);
+      setDeleteMessage(deleteError instanceof Error ? "Imeshindikana kufuta simu: " + deleteError.message : "Imeshindikana kufuta simu. Jaribu tena.");
+    } finally { setDeletingPhoneId(""); }
+  };
   const setLiveConsent = async (phone: any, grant: boolean) => {
     const uid = auth.currentUser?.uid;
     if (!uid || (phone.userId !== uid && phone.ownerId !== uid)) {
@@ -215,6 +254,7 @@ export default function MyPhones() {
         {loading && <SimuSalamaLoader />}
         {error && <p className="mt-4 p-3 bg-red-50 text-red-700 rounded-xl text-sm">{error}</p>}
         {consentMessage && <p className="mt-3 p-3 rounded-xl bg-cyan-50 text-cyan-950 text-sm" role="status">{consentMessage}</p>}
+        {deleteMessage && <p className="mt-3 p-3 rounded-xl bg-amber-50 text-amber-950 text-sm" role="status">{deleteMessage}</p>}
 
         <h2 className="font-bold mt-6">Simu Zilizosajiliwa</h2>
         <div className="mt-3 space-y-3">
@@ -273,6 +313,7 @@ export default function MyPhones() {
               <div className="flex flex-wrap gap-2 mt-3">
                 <button onClick={() => { window.location.href = `/track/${phone.id}`; }} className="bg-blue-700 text-white font-bold px-3 py-2 rounded-xl text-sm">Tazama Hali</button>
                 <button onClick={() => { window.location.href = `/report?id=${phone.id}&source=phones`; }} className="bg-white border-2 border-blue-200 text-blue-800 font-bold px-3 py-2 rounded-xl text-sm">Ripoti Imepotea</button>
+                <button type="button" disabled={deletingPhoneId === phone.id} onClick={() => void deletePhone(phone)} className="rounded-xl bg-red-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{deletingPhoneId === phone.id ? "Inafuta..." : "Futa Simu"}</button>
               </div>
             </article>
           ))}
