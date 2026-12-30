@@ -114,7 +114,7 @@ export default function IrisAgent() {
     setError("");
     try {
       const token = await user.getIdToken(true);
-      const response = await fetch(apiUrl("/api/iris-agent", {
+      const response = await fetch(apiUrl("/api/iris-agent"), {
         method: "GET",
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
@@ -139,7 +139,7 @@ export default function IrisAgent() {
     setCommandBusy(true); setCommandError(""); setCommandResult(""); setPendingCommand(null);
     try {
       const token = await user.getIdToken(true);
-      const response = await fetch(apiUrl("/api/iris-assistant", {
+      const response = await fetch(apiUrl("/api/iris-assistant"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         cache: "no-store",
@@ -168,7 +168,7 @@ export default function IrisAgent() {
     setCommandBusy(true); setCommandError(""); setCommandResult("");
     try {
       const token = await user.getIdToken(true);
-      const response = await fetch(apiUrl("/api/iris-assistant", {
+      const response = await fetch(apiUrl("/api/iris-assistant"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         cache: "no-store",
