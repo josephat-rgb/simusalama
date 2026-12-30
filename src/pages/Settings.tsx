@@ -18,18 +18,20 @@ export default function Settings() {
   const [updateStatus, setUpdateStatus] = useState("Inasoma hali ya masasisho...");
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
+    let active = true;
+    const unsub = onAuthStateChanged(auth, (user) => {
       if (!user) { window.location.href = "/login"; return; }
       setEmail(user.email || "");
-      const snap = await getDoc(doc(db, "users", user.uid));
-      if (snap.exists()) {
+      // Show the settings controls immediately; load saved values in the background.
+      setLoading(false);
+      void getDoc(doc(db, "users", user.uid)).then((snap) => {
+        if (!active || !snap.exists()) return;
         const d = snap.data();
         if (d.notifOn !== undefined) setNotifOn(d.notifOn);
         if (d.locOn !== undefined) setLocOn(d.locOn);
-      }
-      setLoading(false);
+      }).catch((error) => console.error("Could not load saved settings", error));
     });
-    return () => unsub();
+    return () => { active = false; unsub(); };
   }, []);
 
   useEffect(() => {
