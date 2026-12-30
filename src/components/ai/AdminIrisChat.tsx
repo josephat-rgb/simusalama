@@ -62,7 +62,7 @@ export default function AdminIrisChat() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success || typeof result.answer !== "string") {
-        throw new Error(result.error || `Iris Admin backend imeshindwa (HTTP ${response.status}).`);
+        throw new Error([result.error || `Iris Admin backend imeshindwa (HTTP ${response.status}).`, ...(Array.isArray(result.details) ? result.details : [])].join("\\n"));
       }
       setUnavailableCollections((result.unavailableCollections || []).map((item: any) => `${item.name}: ${item.error || "read failed"}`));
       setChat((previous) => [...previous, { role: "ai", text: result.answer }]);
