@@ -236,12 +236,11 @@ export default function SimuSalamaCommandCenter() {
       const phoneId = String(point.phoneId || "");
       const pointOwnerId = String(point.userId || point.ownerId || "");
       if (!phoneId || !pointOwnerId || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
-      const historyKey = `${pointOwnerId}:${phoneId}`;
-      const previous = historyByPhone.get(historyKey);
-      // Keep each owner's phone history isolated; never let another account's
-      // same Firestore document ID replace this device's latest GPS fix.
-      if (!previous || millis(point.capturedAt) > millis(previous.capturedAt)) {
-        historyByPhone.set(historyKey, point);
+      const historyKeys = [pointOwnerId + ":" + phoneId, point.imei ? pointOwnerId + ":imei:" + String(point.imei).replace(/\D/g, "") : ""].filter(Boolean);
+      // Support older records keyed by IMEI while keeping the owner boundary.
+      for (const historyKey of historyKeys) {
+        const previous = historyByPhone.get(historyKey);
+        if (!previous || millis(point.capturedAt) > millis(previous.capturedAt)) historyByPhone.set(historyKey, point);
       }
     });
     const add = (record: any, source: string) => {
@@ -252,7 +251,7 @@ export default function SimuSalamaCommandCenter() {
         && Boolean(record.trackingDeviceId)
         && record.trackingConsentDeviceId === record.trackingDeviceId;
       const recordId = String(record.id || record.phoneId || "");
-      const history = historyByPhone.get(`${ownerId}:${recordId}`);
+      const history = historyByPhone.get(ownerId + ":" + recordId) || (record.imei ? historyByPhone.get(ownerId + ":imei:" + String(record.imei).replace(/\D/g, "")) : undefined);
       const historyHasConsent = Boolean(history)
         && history.trackingConsent === "granted"
         && history.trackingStatus === "active"
