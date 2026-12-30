@@ -101,8 +101,10 @@ export default function Profile() {
     if (!auth.currentUser) return;
     await updateProfile(auth.currentUser, { displayName: name });
     await setDoc(doc(db, "users", auth.currentUser.uid), {
-      name,
-      email: auth.currentUser.email,
+      uid: auth.currentUser.uid,
+      name: name.trim(),
+      displayName: name.trim(),
+      email: auth.currentUser.email || email,
       lastLocation: location,
       location,
       updatedAt: serverTimestamp(),
