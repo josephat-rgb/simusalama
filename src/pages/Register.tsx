@@ -19,15 +19,19 @@ export default function Register() {
       setError("Jaza sehemu zote kwanza"); return;
     }
     setLoading(true); setError("");
+    let stage = "Firebase Authentication";
     try {
       const userCred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      stage = "Firebase profile";
       await updateProfile(userCred.user, { displayName: name.trim() });
+      stage = "Firestore user profile";
       await setDoc(doc(db, "users", userCred.user.uid), {
         name: name.trim(), email: email.trim(), phone: phone.trim(),
         createdAt: serverTimestamp(), role: "user", blocked: false,
         plan: "free", paymentStatus: "pending", securityAlertsOn: true,
         emailVerified: false,
       });
+      stage = "Firebase session";
       const token = await userCred.user.getIdToken(true);
       // Account creation and email delivery are separate operations. A temporary
       // network failure while sending the OTP must not make a created account look
@@ -59,7 +63,7 @@ export default function Register() {
       if (e.code === "auth/email-already-in-use") setError("Hii email imeshatumika, jaribu kuingia");
       else if (e.code === "auth/weak-password") setError("Password iwe angalau herufi 6");
       else if (e.code === "auth/invalid-email") setError("Email sio sahihi");
-      else setError("Imeshindikana: " + (e.message || "Jaribu tena"));
+      else setError("Imeshindikana (" + stage + "): " + (e.code || e.message || "Jaribu tena"));
     } finally { setLoading(false); }
   };
 
