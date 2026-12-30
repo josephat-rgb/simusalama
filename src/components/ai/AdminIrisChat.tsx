@@ -49,17 +49,27 @@ export default function AdminIrisChat() {
     try {
       const user = auth.currentUser;
       if (!user) throw new Error("Kikao cha msimamizi hakipo. Ingia tena kwenye akaunti ya Admin.");
-      const idToken = await user.getIdToken(true);
-      const response = await fetch("/api/iris-chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-        cache: "no-store",
-        body: JSON.stringify({
-          question: question.trim(),
-          recentConversation: chat.slice(-6),
-          geminiApiKey: apiKey.trim() || undefined,
-        }),
+      // Reuse Firebase's cached ID token first. Forcing a refresh on every
+      // message makes Iris depend on an extra network round-trip and can fail
+      // with auth/network-request-failed even when the current session is valid.
+      const requestBody = JSON.stringify({
+        question: question.trim(),
+        recentConversation: chat.slice(-6),
+        geminiApiKey: apiKey.trim() || undefined,
       });
+      const sendRequest = (token: string) => fetch("/api/iris-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        cache: "no-store",
+        body: requestBody,
+      });
+      let idToken = await user.getIdToken();
+      let response = await sendRequest(idToken);
+      // Refresh only when the backend says the cached token is no longer valid.
+      if (response.status === 401) {
+        idToken = await user.getIdToken(true);
+        response = await sendRequest(idToken);
+      }
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success || typeof result.answer !== "string") {
         throw new Error([result.error || `Iris Admin backend imeshindwa (HTTP ${response.status}).`, ...(Array.isArray(result.details) ? result.details : [])].join("\\n"));
