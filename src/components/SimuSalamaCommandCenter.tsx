@@ -204,7 +204,7 @@ export default function SimuSalamaCommandCenter() {
         setData((current) => ({ ...current, collections: { ...(current.collections || {}), users: items } }));
       }, (snapshotError) => console.error("Command Center users stream failed", snapshotError)),
       onSnapshot(query(collection(db, "phones"), limit(500)), (snapshot) => {
-        const items: any[] = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a, b) => {
+        const items: any[] = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).sort((a: any, b: any) => {
           const time = (value: any) => value?.toDate ? value.toDate().getTime() : new Date(value || 0).getTime();
           return time(b.registeredAt || b.createdAt) - time(a.registeredAt || a.createdAt);
         });
