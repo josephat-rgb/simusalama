@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiUrl } from "../../api";
 import { useLanguage } from "../../context/LanguageContext";
 import { auth } from "../../firebase";
 
@@ -57,7 +58,7 @@ export default function AdminIrisChat() {
         recentConversation: chat.slice(-6),
         geminiApiKey: apiKey.trim() || undefined,
       });
-      const sendRequest = (token: string) => fetch("/api/iris-chat", {
+      const sendRequest = (token: string) => fetch(apiUrl("/api/iris-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         cache: "no-store",
