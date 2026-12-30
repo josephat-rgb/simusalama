@@ -40,13 +40,17 @@ export default function Register() {
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.success) {
+          sessionStorage.setItem("SIMUSALAMA_OTP_PENDING", "true");
           console.warn("Account created; initial email verification code was not sent.", {
             status: response.status,
             reason: result.error || "OTP service unavailable",
           });
+        } else {
+          sessionStorage.removeItem("SIMUSALAMA_OTP_PENDING");
         }
       } catch (otpError) {
         // Do not log tokens, email addresses, or other account details.
+        sessionStorage.setItem("SIMUSALAMA_OTP_PENDING", "true");
         console.warn("Account created; OTP request could not reach the API.", otpError);
       }
       // VerifyEmail includes a resend action, so the user can retry delivery.
