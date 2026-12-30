@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db, hasAppCheckToken } from "../firebase";
 import { isValidImei } from "../lib/imei";
@@ -137,21 +137,23 @@ export default function RegisterPhone() {
       }
       const deviceInfo = getDeviceInfo(deviceId);
       // Keep the shared account profile canonical before writing a device.
-      // Android and web use this same Firebase UID/document, so Command Center
-      // can resolve the same owner details regardless of which client registered it.
+      // Preserve an existing Firestore name when Firebase Auth has no displayName.
+      const profileSnapshot = await getDoc(doc(db, "users", user.uid));
+      const existingProfile = profileSnapshot.exists() ? profileSnapshot.data() : {};
+      const ownerName = String(user.displayName || existingProfile.name || existingProfile.displayName || "").trim();
+      const ownerEmail = String(user.email || existingProfile.email || "").trim();
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
-        name: user.displayName || "",
-        displayName: user.displayName || "",
-        email: user.email || "",
+        ...(ownerName ? { name: ownerName, displayName: ownerName } : {}),
+        ...(ownerEmail ? { email: ownerEmail } : {}),
         updatedAt: serverTimestamp(),
       }, { merge: true });
       const phoneRecord = await addDoc(collection(db, "phones"), {
         userId: user.uid,
         ownerId: user.uid,
-        userEmail: user.email || "",
-        userName: user.displayName || "",
-        ownerName: user.displayName || "",
+        userEmail: ownerEmail,
+        userName: ownerName,
+        ownerName,
         registeredFrom: Capacitor.isNativePlatform() ? "android-app" : "web-app",
         schemaVersion: 2,
         brand: brand.trim(),
