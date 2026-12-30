@@ -145,6 +145,7 @@ export default function RegisterPhone() {
       const ownerEmail = String(user.email || existingProfile.email || "").trim();
       await setDoc(doc(db, "users", user.uid), {
         uid: user.uid,
+        ...(!profileSnapshot.exists() ? { plan: "free", paymentStatus: "pending" } : {}),
         ...(ownerName ? { name: ownerName, displayName: ownerName } : {}),
         ...(ownerEmail ? { email: ownerEmail } : {}),
         updatedAt: serverTimestamp(),
@@ -186,11 +187,13 @@ export default function RegisterPhone() {
       }).catch((appCheckError) => {
         console.warn("Could not save App Check token status; registration remains successful.", appCheckError);
       });
-      await notifyAdmin(
+      // Admin notification is secondary: it must never turn a successful Firestore
+      // registration into a visible failure for the user.
+      void notifyAdmin(
         "Simu mpya imesajiliwa",
         `${brand.trim()} ${model.trim()} imesajiliwa. Hali: Registered - Real Format. GSMA haijathibitishwa.`,
         { phoneId: phoneRecord.id, ownerId: user.uid, userId: user.uid },
-      );
+      ).catch((notificationError) => console.warn("Phone registered; admin notification failed.", notificationError));
       setRegistered(true);
     } catch (saveError) {
       console.error("Phone registration failed", saveError);
