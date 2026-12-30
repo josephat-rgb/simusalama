@@ -136,10 +136,24 @@ export default function RegisterPhone() {
         deviceId = crypto.randomUUID();
       }
       const deviceInfo = getDeviceInfo(deviceId);
+      // Keep the shared account profile canonical before writing a device.
+      // Android and web use this same Firebase UID/document, so Command Center
+      // can resolve the same owner details regardless of which client registered it.
+      await setDoc(doc(db, "users", user.uid), {
+        uid: user.uid,
+        name: user.displayName || "",
+        displayName: user.displayName || "",
+        email: user.email || "",
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
       const phoneRecord = await addDoc(collection(db, "phones"), {
         userId: user.uid,
         ownerId: user.uid,
         userEmail: user.email || "",
+        userName: user.displayName || "",
+        ownerName: user.displayName || "",
+        registeredFrom: Capacitor.isNativePlatform() ? "android-app" : "web-app",
+        schemaVersion: 2,
         brand: brand.trim(),
         model: model.trim(),
         phoneModel: `${brand.trim()} ${model.trim()}`,
