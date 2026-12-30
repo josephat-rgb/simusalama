@@ -74,7 +74,7 @@ export default function Profile() {
 
   const confirmVerificationCode = async () => {
     const user = auth.currentUser;
-    if (!user || !/^\\d{6}$/.test(verificationCode)) {
+    if (!user || !/^\d{6}$/.test(verificationCode)) {
       setVerificationError("Weka code sahihi ya tarakimu 6."); return;
     }
     setVerificationBusy(true); setVerificationError(""); setVerificationMessage("");
@@ -147,11 +147,12 @@ export default function Profile() {
           ) : (
             <>
               <p className="mt-3 text-sm text-amber-950">Thibitisha email yako ili kulinda akaunti na kuhakikisha mawasiliano muhimu ya SimuSalama yanakufikia.</p>
-              <button type="button" onClick={requestVerificationCode} disabled={verificationBusy} className="mt-3 w-full rounded-xl bg-blue-700 px-4 py-3 font-bold text-white disabled:opacity-50">
-                {verificationBusy ? "Inatuma..." : "Tuma code ya uthibitisho"}
+              <p className="mt-3 text-sm font-semibold text-amber-950">Hujapokea code? Bonyeza kitufe hiki kwanza ili tutume code kwenye email iliyoonyeshwa hapo juu.</p>
+              <button type="button" onClick={requestVerificationCode} disabled={verificationBusy} className="mt-2 w-full rounded-xl bg-blue-700 px-4 py-3 font-extrabold text-white shadow disabled:opacity-50">
+                {verificationBusy ? "Inatuma code..." : "✉ TUMA CODE KWENYE EMAIL YANGU"}
               </button>
-              <label className="mt-3 block text-sm font-semibold text-gray-800">Code ya tarakimu 6</label>
-              <input value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="Ingiza code uliyotumiwa" className="mt-1 w-full rounded-xl border bg-white p-3 text-center text-xl tracking-[0.4em]" />
+              <label className="mt-3 block text-sm font-semibold text-gray-800">Code ya tarakimu 6 iliyotumwa kwenye email</label>
+              <input value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="Ingiza code uliyotumiwa" className="mt-1 w-full rounded-xl border bg-white p-3 text-center text-xl tracking-[0.4em]" />
               <button type="button" onClick={confirmVerificationCode} disabled={verificationBusy || verificationCode.length !== 6} className="mt-2 w-full rounded-xl bg-green-700 px-4 py-3 font-bold text-white disabled:opacity-50">
                 {verificationBusy ? "Inathibitisha..." : "Thibitisha email sasa"}
               </button>
