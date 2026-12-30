@@ -16,7 +16,7 @@ export async function createQuotaControlledSecurityAlert(
     user.getIdToken(),
     getAppCheckToken().catch(() => null),
   ]);
-  const response = await fetch(apiUrl("/api/security-alert-create", {
+  const response = await fetch(apiUrl("/api/security-alert-create"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
