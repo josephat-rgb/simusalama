@@ -4,6 +4,7 @@ import { collection, query, where, getDocs, doc, getDoc, setDoc, serverTimestamp
 import { onAuthStateChanged, signOut, updateProfile, reload } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
+import { apiUrl } from "../api";
 
 export default function Profile() {
   const { t } = useLanguage();
@@ -57,13 +58,13 @@ export default function Profile() {
     setVerificationBusy(true); setVerificationError(""); setVerificationMessage("");
     try {
       const token = await user.getIdToken(true);
-      const response = await fetch("/api/email-otp", {
+      const response = await fetch(apiUrl("/api/email-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({ action: "send" }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.success) throw new Error(data.error || "Code haikutumwa.");
+      if (!response.ok || !data.success) throw new Error(data.error || `Seva ya uthibitishaji haikujibu JSON sahihi (HTTP ${response.status}).`);
       if (data.alreadyVerified) {
         await reload(user); setEmailVerified(user.emailVerified);
         setVerificationMessage("Email hii tayari imethibitishwa.");
@@ -80,13 +81,13 @@ export default function Profile() {
     setVerificationBusy(true); setVerificationError(""); setVerificationMessage("");
     try {
       const token = await user.getIdToken(true);
-      const response = await fetch("/api/email-otp", {
+      const response = await fetch(apiUrl("/api/email-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({ action: "verify", code: verificationCode }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.success) throw new Error(data.error || "Uthibitishaji umeshindikana.");
+      if (!response.ok || !data.success) throw new Error(data.error || `Seva ya uthibitishaji haikujibu JSON sahihi (HTTP ${response.status}).`);
       await reload(user);
       setEmailVerified(user.emailVerified);
       if (!user.emailVerified) throw new Error("Firebase bado haijaonyesha uthibitisho. Jaribu tena.");
