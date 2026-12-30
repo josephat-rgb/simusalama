@@ -192,8 +192,7 @@ service cloud.firestore {
       allow read: if isSystem() || ownsDocument();
       allow create: if isSystem() || ownsNewDocument();
       allow update: if isSystem();
-      // Owners may delete GPS points linked to their own registered device.
-      allow delete: if isSystem() || ownsDocument();
+      allow update, delete: if isSystem();
     }
 
     match /payments/{paymentId} {
