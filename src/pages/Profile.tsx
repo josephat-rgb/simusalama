@@ -22,26 +22,33 @@ export default function Profile() {
   const [verificationError, setVerificationError] = useState("");
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
+    let active = true;
+    const unsub = onAuthStateChanged(auth, (user) => {
       if (!user) { window.location.href = "/login"; return; }
       setName(user.displayName || "");
       setEmail(user.email || "");
       setEmailVerified(user.emailVerified);
-      const profileSnap = await getDoc(doc(db, "users", user.uid));
-      if (profileSnap.exists()) {
+      // Do not hold the whole profile screen while secondary Firestore data loads.
+      setLoading(false);
+
+      const profileTask = getDoc(doc(db, "users", user.uid)).then((profileSnap) => {
+        if (!active || !profileSnap.exists()) return;
         const profile = profileSnap.data();
         setLocation(profile.lastLocation || profile.location || "Mwanza, Tanzania");
         if (profile.name) setName(profile.name);
-      }
-      const q = query(collection(db, "lostPhones"), where("userId", "==", user.uid));
-      const snap = await getDocs(q);
-      const phones = snap.docs.map(d => d.data());
-      setTotal(phones.length);
-      setLost(phones.filter((p: any) => p.status === "lost" || p.status === "pending").length);
-      setFound(phones.filter((p: any) => p.status === "found").length);
-      setLoading(false);
+      }).catch((error) => console.error("Could not load profile details", error));
+
+      const statsTask = getDocs(query(collection(db, "lostPhones"), where("userId", "==", user.uid))).then((snap) => {
+        if (!active) return;
+        const phones = snap.docs.map(d => d.data());
+        setTotal(phones.length);
+        setLost(phones.filter((p: any) => p.status === "lost" || p.status === "pending").length);
+        setFound(phones.filter((p: any) => p.status === "found").length);
+      }).catch((error) => console.error("Could not load profile phone stats", error));
+
+      void Promise.allSettled([profileTask, statsTask]);
     });
-    return () => unsub();
+    return () => { active = false; unsub(); };
   }, []);
 
   const requestVerificationCode = async () => {
