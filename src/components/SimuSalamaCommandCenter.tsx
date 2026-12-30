@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { auth, db } from "../firebase";
-import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
+import { collection, limit, onSnapshot, query, where } from "firebase/firestore";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import SimuSalamaLoader from "./SimuSalamaLoader";
@@ -211,17 +211,6 @@ export default function SimuSalamaCommandCenter() {
         const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
         setData((current) => ({ ...current, collections: { ...(current.collections || {}), lostPhones: items } }));
       }, (snapshotError) => console.error("Command Center lost phones stream failed", snapshotError)),
-      onSnapshot(query(collection(db, "locationHistory"), orderBy("createdAt", "desc"), limit(150)), (snapshot) => {
-        const livePoints = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-        setData((current) => ({
-          ...current,
-          collections: { ...(current.collections || {}), locationHistory: livePoints },
-          updatedAt: new Date().toISOString(),
-        }));
-      }, (snapshotError) => {
-        console.error("Live GPS map subscription failed", snapshotError);
-        setError(snapshotError.message || "Imeshindikana kupokea GPS live.");
-      }),
     ];
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
@@ -385,6 +374,33 @@ export default function SimuSalamaCommandCenter() {
   );
   const selectedTrack = selectedRecordedTracks[0];
   const selectedHistory = selectedTrack?.points || [];
+
+  // Subscribe to the selected phone's own GPS stream. A global latest-150
+  // query can be crowded out by other devices and make this phone look stale.
+  // Query by phoneId only, then owner-filter locally to support legacy records.
+  useEffect(() => {
+    if (!selected?.id || !selected.userId) return;
+    const gpsQuery = query(
+      collection(db, "locationHistory"),
+      where("phoneId", "==", selected.id),
+      limit(200),
+    );
+    return onSnapshot(gpsQuery, (snapshot) => {
+      const livePoints = snapshot.docs
+        .map((item) => ({ id: item.id, ...item.data() }))
+        .filter((point: any) => String(point.userId || point.ownerId || "") === selected.userId)
+        .sort((a: any, b: any) => millis(b.capturedAt) - millis(a.capturedAt));
+      setData((current) => ({
+        ...current,
+        collections: { ...(current.collections || {}), locationHistory: livePoints },
+        updatedAt: new Date().toISOString(),
+      }));
+      setError("");
+    }, (snapshotError) => {
+      console.error("Selected phone GPS subscription failed", snapshotError);
+      setError(snapshotError.message || "Imeshindikana kupokea GPS ya kifaa hiki.");
+    });
+  }, [selected?.id, selected?.userId]);
   const selectedLiveDevices = selected && located.some((device) => device.key === selected.key)
     ? [selected]
     : [];
