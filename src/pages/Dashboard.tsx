@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { notifyAdmin } from "../lib/notifications";
@@ -49,9 +49,39 @@ export default function Dashboard() {
   const [requestLoading, setRequestLoading] = useState(false);
   useEffect(() => {
     let active = true;
+    const phoneByUser = new Map<string, any>();
+    const phoneByOwner = new Map<string, any>();
+    const phoneListeners: Array<() => void> = [];
+    const publishPhones = (uid: string) => {
+      if (!active) return;
+      const merged = new Map([...phoneByUser, ...phoneByOwner]);
+      const ownedPhones = [...merged.values()].sort((x: any, y: any) =>
+        createdTime(y.registeredAt || y.createdAt) - createdTime(x.registeredAt || x.createdAt));
+      setPhones(ownedPhones);
+      writeDashboardCache(uid, { ...(readDashboardCache(uid) || {}), phones: ownedPhones, savedAt: Date.now() });
+    };
     const unsub = onAuthStateChanged(auth, async (cu) => {
       if (!cu) { window.location.href = "/login"; return; }
       setUser(cu);
+      phoneListeners.splice(0).forEach((stop) => stop());
+      phoneByUser.clear();
+      phoneByOwner.clear();
+      phoneListeners.push(onSnapshot(query(collection(db, "phones"), where("userId", "==", cu.uid)), (snapshot) => {
+        phoneByUser.clear();
+        snapshot.docs.forEach((item) => phoneByUser.set(item.id, { id: item.id, ...item.data() }));
+        publishPhones(cu.uid);
+      }, (snapshotError) => {
+        console.error("Dashboard phone listener (userId) failed", snapshotError);
+        if (active) setError("Imeshindikana kusasisha simu zilizosajiliwa. Jaribu kuunganisha intaneti.");
+      }));
+      phoneListeners.push(onSnapshot(query(collection(db, "phones"), where("ownerId", "==", cu.uid)), (snapshot) => {
+        phoneByOwner.clear();
+        snapshot.docs.forEach((item) => phoneByOwner.set(item.id, { id: item.id, ...item.data() }));
+        publishPhones(cu.uid);
+      }, (snapshotError) => {
+        console.error("Dashboard phone listener (ownerId) failed", snapshotError);
+        if (active) setError("Imeshindikana kusasisha simu zilizosajiliwa. Jaribu kuunganisha intaneti.");
+      }));
       const cached = readDashboardCache(cu.uid);
       if (cached) {
         setProfile(cached.profile || {});
@@ -64,16 +94,14 @@ export default function Dashboard() {
         setError("Unaangalia taarifa zilizohifadhiwa kwenye kifaa. Zitasasishwa mtandao ukipatikana.");
       }
       try {
-        const [profileSnap, ownedPhones, reports, notifSnap] = await Promise.all([
+        const [profileSnap, reports, notifSnap] = await Promise.all([
           getDoc(doc(db, "users", cu.uid)),
-          getOwnedRecords("phones", cu.uid),
           getOwnedRecords("lostPhones", cu.uid),
           getDocs(query(collection(db, "notifications"), where("userId", "==", cu.uid), limit(20))),
         ]);
         if (!active) return;
         const prof = profileSnap.data() || {};
         setProfile(prof);
-        setPhones(ownedPhones.sort((a, b) => createdTime(b.registeredAt || b.createdAt) - createdTime(a.registeredAt || a.createdAt)));
         setLostReports(reports.sort((a, b) => createdTime(b.createdAt || b.updatedAt) - createdTime(a.createdAt || a.updatedAt)));
         const freshNotifications = notifSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => createdTime(b.createdAt) - createdTime(a.createdAt));
         setNotifications(freshNotifications);
@@ -81,7 +109,7 @@ export default function Dashboard() {
         const p = await getVerifiedUserPlan(cu.uid, prof);
         if (active) {
           setPlan(p);
-          writeDashboardCache(cu.uid, { profile: prof, phones: ownedPhones, lostReports: reports, notifications: freshNotifications, phoneHistories: readDashboardCache(cu.uid)?.phoneHistories || {}, plan: p, savedAt: Date.now() });
+          writeDashboardCache(cu.uid, { ...(readDashboardCache(cu.uid) || {}), profile: prof, lostReports: reports, notifications: freshNotifications, phoneHistories: readDashboardCache(cu.uid)?.phoneHistories || {}, plan: p, savedAt: Date.now() });
           setError(navigator.onLine ? "" : "Unaonyesha taarifa zilizohifadhiwa. Baadhi ya taarifa zinaweza kuwa za zamani.");
         }
       } catch (e) {
@@ -92,7 +120,11 @@ export default function Dashboard() {
         }
       } finally { if (active) setLoading(false); }
     });
-    return () => { active = false; unsub(); };
+    return () => {
+      active = false;
+      phoneListeners.forEach((stop) => stop());
+      unsub();
+    };
   }, []);
 
   const isAdmin = user?.email === "jacobsilondwa10@gmail.com";
