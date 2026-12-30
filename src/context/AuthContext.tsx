@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { onAuthStateChanged, User } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, getDocFromCache } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
@@ -21,7 +21,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isBlocked, setIsBlocked] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      if (!active) return;
       setUser(currentUser);
       if (!currentUser) {
         setIsAdmin(false);
@@ -30,19 +32,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       setIsAdmin(currentUser.email === ADMIN_EMAIL);
-      // Angalia kama user amefungiwa na Admin. Hakikisha loading inafungwa
-      // hata kama Firestore haipatikani au ruhusa imekataliwa.
+
+      // Render the signed-in app immediately. Check cached access data first,
+      // then refresh from the server without holding every route behind a
+      // potentially slow mobile network request.
       try {
-        const snap = await getDoc(doc(db, "users", currentUser.uid));
-        setIsBlocked(snap.exists() && snap.data().blocked === true);
-      } catch (error) {
-        console.error("Could not load user access profile", error);
-        setIsBlocked(false);
+        const cached = await getDocFromCache(doc(db, "users", currentUser.uid));
+        if (active) setIsBlocked(cached.exists() && cached.data().blocked === true);
+      } catch {
+        // A cache miss is normal on a fresh install or first sign-in.
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
+
+      void getDoc(doc(db, "users", currentUser.uid)).then((snap) => {
+        if (active) setIsBlocked(snap.exists() && snap.data().blocked === true);
+      }).catch((error) => {
+        console.error("Could not refresh user access profile", error);
+      });
     });
-    return () => unsub();
+    return () => { active = false; unsub(); };
   }, []);
 
   return <AuthContext.Provider value={{ user, loading, isAdmin, isBlocked }}>{children}</AuthContext.Provider>;
