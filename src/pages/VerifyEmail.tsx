@@ -2,18 +2,19 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { onAuthStateChanged, reload } from "firebase/auth";
 import { auth } from "../firebase";
+import { apiUrl } from "../api";
 
 async function callOtp(action: "send" | "verify", code?: string) {
   const user = auth.currentUser;
   if (!user) throw new Error("Session imeisha. Ingia tena.");
   const token = await user.getIdToken(true);
-  const response = await fetch("/api/email-otp", {
+  const response = await fetch(apiUrl("/api/email-otp"), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
     body: JSON.stringify({ action, ...(code ? { code } : {}) }),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.success) throw new Error(data.error || "Ombi halikufanikiwa.");
+  if (!response.ok || !data.success) throw new Error(data.error || `Seva ya uthibitishaji haikujibu JSON sahihi (HTTP ${response.status}).`);
   return data;
 }
 
