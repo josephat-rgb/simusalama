@@ -141,14 +141,36 @@ export async function listDocuments(projectId, collectionName, limit = 10) {
   const db = getApp().firestore();
   const maxDocuments = Math.max(0, Math.min(Number(limit) || 10, 5000));
   const pageSize = 250;
-  if (collectionName === "locationHistory" || collectionName === "phones") {
-    // Keep the newest phone registrations visible. Document-ID pagination
-    // could hide recent random IDs after the collection grows beyond the cap.
+  if (collectionName === "locationHistory") {
     const snapshot = await db.collection(collectionName)
       .orderBy("createdAt", "desc")
       .limit(maxDocuments)
       .get();
     return snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
+  }
+
+  if (collectionName === "phones") {
+    // Do not orderBy createdAt here: Firestore excludes documents that do not
+    // contain that field, including older registrations made by earlier app versions.
+    // Page by document ID, then sort all returned records in memory.
+    const documents = [];
+    let lastDocument = null;
+    while (documents.length < maxDocuments) {
+      const batchSize = Math.min(pageSize, maxDocuments - documents.length);
+      let phoneQuery = db.collection("phones")
+        .orderBy(admin.firestore.FieldPath.documentId())
+        .limit(batchSize);
+      if (lastDocument) phoneQuery = phoneQuery.startAfter(lastDocument);
+      const snapshot = await phoneQuery.get();
+      if (snapshot.empty) break;
+      documents.push(...snapshot.docs.map((document) => ({ id: document.id, ...document.data() })));
+      lastDocument = snapshot.docs[snapshot.docs.length - 1];
+      if (snapshot.size < batchSize) break;
+    }
+    return documents.sort((a, b) => {
+      const toMillis = (value) => value?.toDate ? value.toDate().getTime() : new Date(value || 0).getTime();
+      return toMillis(b.registeredAt || b.createdAt) - toMillis(a.registeredAt || a.createdAt);
+    });
   }
 
   const documents = [];
