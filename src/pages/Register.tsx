@@ -29,15 +29,27 @@ export default function Register() {
         emailVerified: false,
       });
       const token = await userCred.user.getIdToken(true);
-      const response = await fetch(apiUrl("/api/email-otp"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ action: "send" }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.success) {
-        setError(result.error || "Akaunti imetengenezwa lakini code haikutumwa. Tumia Tuma code tena.");
+      // Account creation and email delivery are separate operations. A temporary
+      // network failure while sending the OTP must not make a created account look
+      // like registration failed or leave the user on the registration form.
+      try {
+        const response = await fetch(apiUrl("/api/email-otp"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ action: "send" }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) {
+          console.warn("Account created; initial email verification code was not sent.", {
+            status: response.status,
+            reason: result.error || "OTP service unavailable",
+          });
+        }
+      } catch (otpError) {
+        // Do not log tokens, email addresses, or other account details.
+        console.warn("Account created; OTP request could not reach the API.", otpError);
       }
+      // VerifyEmail includes a resend action, so the user can retry delivery.
       window.location.replace("/verify-email");
     } catch (e: any) {
       if (e.code === "auth/email-already-in-use") setError("Hii email imeshatumika, jaribu kuingia");
