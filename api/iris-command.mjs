@@ -127,10 +127,11 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
 
   // Only remove records tied to this exact registered phone. Keep the owner's
   // other registered devices, account, notifications, and unrelated history intact.
-  const [lostByPhone, lostByImei, history] = await Promise.all([
+  const [lostByPhone, lostByImei, historyByPhone, historyByImei] = await Promise.all([
     db.collection("lostPhones").where("phoneId", "==", phoneDocId).get(),
     imei ? db.collection("lostPhones").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
     db.collection("locationHistory").where("phoneId", "==", phoneDocId).get(),
+    imei ? db.collection("locationHistory").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
   ]);
   const lostRefs = new Map();
   for (const item of [...lostByPhone.docs, ...lostByImei.docs]) {
@@ -139,8 +140,15 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     const linkedToPhone = data.phoneId === phoneDocId || (imei && String(data.imei || "").trim() === imei);
     if (sameOwner && linkedToPhone) lostRefs.set(item.id, item.ref);
   }
+  const historyRefs = new Map();
+  for (const item of [...historyByPhone.docs, ...historyByImei.docs]) {
+    const data = item.data();
+    const sameOwner = !ownerId || String(data.userId || data.ownerId || "") === ownerId;
+    const linkedToPhone = data.phoneId === phoneDocId || (imei && String(data.imei || "").trim() === imei);
+    if (sameOwner && linkedToPhone) historyRefs.set(item.id, item.ref);
+  }
 
-  const refs = [phoneRef, ...[...lostRefs.values()], ...history.docs.map((item) => item.ref)];
+  const refs = [phoneRef, ...[...lostRefs.values()], ...[...historyRefs.values()]];
   // Firestore write batches are limited to 500 operations.
   for (let offset = 0; offset < refs.length; offset += 450) {
     const batch = db.batch();
@@ -159,7 +167,7 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     phoneDocId,
     deletedRecords: refs.length,
     deletedLostReports: lostRefs.size,
-    deletedLocationPoints: history.size,
+    deletedLocationPoints: historyRefs.size,
     createdAt: new Date().toISOString(),
     });
   } catch (auditError) {
