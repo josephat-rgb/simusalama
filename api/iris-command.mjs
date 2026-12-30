@@ -314,7 +314,7 @@ export default async function irisCommand(req, res) {
     return send(res, 405, { success: false, error: "Method not allowed." });
   }
   const action = req.body?.action;
-  if (action === "delete_my_phone") return deleteMyPhoneForUser(req, res);
+  if (action === "delete_my_phone" || String(req.url || "").startsWith("/api/delete-my-phone")) return deleteMyPhoneForUser(req, res);
   let admin;
   try {
     admin = await verifyAdminRequest(req);
