@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { apiUrl } from "../api";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -8,7 +9,7 @@ import { getTrackingDeviceId } from "../lib/trackingDevice";
 
 async function savePushToken(token: string, userIdToken: string, deviceId: string) {
   const appCheck = await getAppCheckToken();
-  const response = await fetch("/api/device-push", {
+  const response = await fetch(apiUrl("/api/device-push"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

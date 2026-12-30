@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { apiUrl } from "../api";
 import { useLanguage } from "../context/LanguageContext";
 import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, updateDoc, setDoc, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -97,7 +98,7 @@ export default function AdminCommandCenter() {
 
         try {
           const idToken = await user.getIdToken();
-          const response = await fetch("/api/iris-admin-data", {
+          const response = await fetch(apiUrl("/api/iris-admin-data"), {
             method: "GET",
             headers: { Authorization: `Bearer ${idToken}` },
             cache: "no-store",
@@ -298,7 +299,7 @@ export default function AdminCommandCenter() {
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error("Kikao cha Admin kimeisha. Ingia tena.");
-      const response = await fetch("/api/admin-delete-user", {
+      const response = await fetch(apiUrl("/api/admin-delete-user"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${await currentUser.getIdToken()}` },
         body: JSON.stringify({ userId: targetUser.id, confirmEmail: deleteUnnamed ? "" : targetEmail, deleteUnnamed }),
@@ -351,7 +352,7 @@ export default function AdminCommandCenter() {
     const currentUser = auth.currentUser;
     if (!currentUser) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
     const idToken = await currentUser.getIdToken();
-    const response = await fetch("/api/iris-command", {
+    const response = await fetch(apiUrl("/api/iris-command"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -387,7 +388,7 @@ export default function AdminCommandCenter() {
       const admin = auth.currentUser;
       if (!admin || admin.email !== ADMIN_EMAIL) throw new Error(t("Kikao cha Admin hakipo. Ingia tena."));
       const idToken = await admin.getIdToken();
-      const response = await fetch("/api/iris-command", {
+      const response = await fetch(apiUrl("/api/iris-command"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({ action: "delete_registered_phone", phoneDocId: phone.id }),
@@ -415,7 +416,7 @@ export default function AdminCommandCenter() {
     const currentUser = auth.currentUser;
     if (!currentUser) throw new Error("Kikao cha msimamizi kimeisha. Ingia tena.");
     const idToken = await currentUser.getIdToken();
-    const response = await fetch("/api/iris-command", {
+    const response = await fetch(apiUrl("/api/iris-command"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

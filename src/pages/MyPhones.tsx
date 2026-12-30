@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "../api";
 import { Capacitor } from "@capacitor/core";
 import { useLanguage } from "../context/LanguageContext";
 import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
@@ -41,7 +42,7 @@ export default function MyPhones() {
     setDeletingPhoneId(phone.id); setDeleteMessage("");
     try {
       const token = await auth.currentUser!.getIdToken();
-      const response = await fetch("/api/delete-my-phone", {
+      const response = await fetch(apiUrl("/api/delete-my-phone"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({ action: "delete_my_phone", phoneDocId: phone.id }),
