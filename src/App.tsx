@@ -1,9 +1,8 @@
-import { lazy, Suspense, useEffect, type ReactElement } from "react";
-import { Capacitor } from "@capacitor/core";
+import { lazy, Suspense, type ReactElement } from "react";
 import { useAuth } from "./context/AuthContext";
-import LocationHeartbeat from "./components/LocationHeartbeat";
 import SimuSalamaLoader from "./components/SimuSalamaLoader";
 
+const LocationHeartbeat = lazy(() => import("./components/LocationHeartbeat"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
@@ -40,28 +39,15 @@ export default function App() {
   const { user, loading } = useAuth();
   const path = window.location.pathname;
 
-  useEffect(() => {
-    // Native APK updates are managed only by CapacitorUpdater; never register the PWA worker here.
-    if (Capacitor.isNativePlatform()) return;
-    if ("serviceWorker" in navigator) {
-      const register = () => {
-        void navigator.serviceWorker.register("/sw.js").catch((error) => {
-          console.error("Service worker registration failed", error);
-        });
-      };
-      if (document.readyState === "complete") register();
-      else window.addEventListener("load", register, { once: true });
-      return () => window.removeEventListener("load", register);
-    }
-  }, []);
-
   if (loading) return <SimuSalamaLoader />;
 
+  // Keep the GPS heartbeat alive on authenticated pages, but load its native
+  // geolocation/Firebase code separately so it cannot delay the page itself.
   const withHeartbeat = (element: ReactElement) => (
-    <Suspense fallback={<PageLoading />}>
-      {user && <LocationHeartbeat />}
-      {element}
-    </Suspense>
+    <>
+      {user && <Suspense fallback={null}><LocationHeartbeat /></Suspense>}
+      <Suspense fallback={<PageLoading />}>{element}</Suspense>
+    </>
   );
 
   // Neno "admin" LIMETOLEWA kwenye URL pia - sasa ni /command-center, sio /admin
