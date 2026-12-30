@@ -8,7 +8,7 @@ const LEGACY_API_ORIGIN = "https://simusalama-beta.vercel.app";
 const configuredApiOrigin = String(import.meta.env.VITE_SIMUSALAMA_API_ORIGIN || "").trim();
 
 function normalizeOrigin(value: string): string {
-  return value.replace(/\\/+$/, "");
+  return value.replace(/\/+$/, "");
 }
 
 const API_ORIGIN = Capacitor.isNativePlatform()
