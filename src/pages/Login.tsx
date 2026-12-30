@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiUrl } from "../api";
 import { useLanguage } from "../context/LanguageContext";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
@@ -13,7 +14,7 @@ async function reportFailedLoginAttempt(email: string) {
     let appCheckToken = "";
     try { appCheckToken = await getAppCheckToken() || ""; }
     catch (tokenError) { console.warn("App Check token unavailable for failed-login telemetry.", tokenError); }
-    await fetch("/api/security-failed-login", {
+    await fetch(apiUrl("/api/security-failed-login", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
