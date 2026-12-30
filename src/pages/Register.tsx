@@ -3,6 +3,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { apiUrl } from "../api";
 
 export default function Register() {
   const { t } = useLanguage();
@@ -28,7 +29,7 @@ export default function Register() {
         emailVerified: false,
       });
       const token = await userCred.user.getIdToken(true);
-      const response = await fetch("/api/email-otp", {
+      const response = await fetch(apiUrl("/api/email-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({ action: "send" }),
