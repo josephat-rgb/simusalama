@@ -325,7 +325,7 @@ export default function SimuSalamaCommandCenter() {
   // Each point remains tied to its registered phone and is plotted on this map;
   // Google Maps is only an optional external navigation link, not the history viewer.
   const recordedTracks = useMemo(() => {
-    const grouped = new Map<string, { point: any; latitude: number; longitude: number; ownerId: string; phoneId: string; trackingDeviceId: string }[]>();
+    const grouped = new Map<string, { point: any; latitude: number; longitude: number; ownerId: string; phoneId: string; imei: string; trackingDeviceId: string }[]>();
     rows("locationHistory").forEach((point) => {
       const phoneId = String(point.phoneId || "");
       const ownerId = String(point.userId || point.ownerId || "");
@@ -334,8 +334,11 @@ export default function SimuSalamaCommandCenter() {
       const accuracy = Number(point.accuracy);
       // Keep poor-quality or untimed fixes out of the map; raw records remain stored for diagnostics.
       if (!latitude || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 50 || !millis(point.capturedAt)) return;
+      const pointImei = String(point.imei || "").replace(/\\D/g, "");
       const device = rawDevices.find((item) =>
-        item.id === phoneId && item.userId === ownerId && item.trackingDeviceId === trackingDeviceId,
+        item.userId === ownerId
+        && item.trackingDeviceId === trackingDeviceId
+        && (item.id === phoneId || (pointImei && String(item.imei || "").replace(/\\D/g, "") === pointImei)),
       );
       const consentIsValid = point.trackingConsent === "granted"
         && point.trackingStatus === "active"
@@ -346,7 +349,7 @@ export default function SimuSalamaCommandCenter() {
       if (!phoneId || !latitude || !consentIsValid) return;
       const groupKey = `${ownerId}:${phoneId}:${trackingDeviceId}`;
       const points = grouped.get(groupKey) || [];
-      points.push({ point, latitude: latitude.latitude, longitude: latitude.longitude, ownerId, phoneId, trackingDeviceId });
+      points.push({ point, latitude: latitude.latitude, longitude: latitude.longitude, ownerId, phoneId, imei: pointImei, trackingDeviceId });
       grouped.set(groupKey, points);
     });
     return [...grouped.values()].map((points) => ({
@@ -354,9 +357,10 @@ export default function SimuSalamaCommandCenter() {
       ownerId: points[0].ownerId,
       trackingDeviceId: points[0].trackingDeviceId,
       device: rawDevices.find((item) =>
-        item.id === points[0].phoneId
-        && item.userId === points[0].ownerId
-        && item.trackingDeviceId === points[0].trackingDeviceId,
+        item.userId === points[0].ownerId
+        && item.trackingDeviceId === points[0].trackingDeviceId
+        && (item.id === points[0].phoneId
+          || (points[0].imei && String(item.imei || "").replace(/\\D/g, "") === points[0].imei)),
       ),
       // Route chronology must follow the GPS fix time from the device.
       points: points.sort((a, b) => millis(a.point.capturedAt) - millis(b.point.capturedAt)),
@@ -367,7 +371,7 @@ export default function SimuSalamaCommandCenter() {
   // previous phone's route/marker can never remain visible after switching.
   const selectedRecordedTracks = recordedTracks.filter((track) =>
     Boolean(selected)
-    && track.phoneId === selected?.id
+    && (track.phoneId === selected?.id || (track.imei && String(selected?.imei || "").replace(/\\D/g, "") === track.imei))
     && track.ownerId === selected?.userId
     && track.trackingDeviceId === selected?.trackingDeviceId,
   );
