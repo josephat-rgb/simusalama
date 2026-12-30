@@ -1,23 +1,30 @@
-import React, { useEffect } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import ReactDOM from "react-dom/client";
 import { Capacitor } from "@capacitor/core";
-import { CapacitorUpdater } from "@capgo/capacitor-updater";
-import { startNativeOtaUpdateChecks } from "./lib/ota-updater";
 import App from "./App";
-import PushNotificationsBridge from "./components/PushNotificationsBridge";
 import "./index.css";
 import { AuthProvider } from "./context/AuthContext";
 import { LanguageProvider } from "./context/LanguageContext";
+
+const PushNotificationsBridge = lazy(() => import("./components/PushNotificationsBridge"));
 
 function NativeStartup() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
-    // Mark the bundle healthy only after React has mounted successfully.
-    CapacitorUpdater.notifyAppReady().catch((error) => {
-      console.warn("SimuSalama updater readiness check failed:", error);
+    // Load native OTA code only inside the Android/iOS app, not in browser sessions.
+    void Promise.all([
+      import("@capgo/capacitor-updater"),
+      import("./lib/ota-updater"),
+    ]).then(([{ CapacitorUpdater }, { startNativeOtaUpdateChecks }]) => {
+      // Mark the bundle healthy only after React has mounted successfully.
+      void CapacitorUpdater.notifyAppReady().catch((error) => {
+        console.warn("SimuSalama updater readiness check failed:", error);
+      });
+      startNativeOtaUpdateChecks();
+    }).catch((error) => {
+      console.warn("SimuSalama native updater could not be loaded:", error);
     });
-    startNativeOtaUpdateChecks();
   }, []);
 
   return null;
@@ -52,7 +59,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <AuthProvider>
       <LanguageProvider>
         <NativeStartup />
-        <PushNotificationsBridge />
+        {Capacitor.isNativePlatform() && (
+          <Suspense fallback={null}>
+            <PushNotificationsBridge />
+          </Suspense>
+        )}
         <App />
       </LanguageProvider>
     </AuthProvider>
