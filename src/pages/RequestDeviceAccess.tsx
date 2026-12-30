@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "../api";
 import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { auth, db, getAppCheckToken } from "../firebase";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
@@ -89,7 +90,7 @@ export default function RequestDeviceAccess() {
       const idToken = await user.getIdToken();
       let appCheck = "";
       try { appCheck = await getAppCheckToken() || ""; } catch { /* backend still applies identity and request checks */ }
-      const response = await fetch("/api/device-push", {
+      const response = await fetch(apiUrl("/api/device-push", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}`, ...(appCheck ? { "X-Firebase-AppCheck": appCheck } : {}) },
         body: JSON.stringify({ operation: "create-device-request-by-imei", imei: externalImei, requestType: "live-location" })
