@@ -40,6 +40,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/delete-my-phone",
+      "destination": "/api/iris-command"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
