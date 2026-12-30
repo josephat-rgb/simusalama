@@ -17,7 +17,7 @@ async function callPushApi(body: Record<string, string>) {
   if (!user) throw new Error("Ingia kwenye SimuSalama kwanza.");
   const idToken = await user.getIdToken();
   const appCheck = await getAppCheckToken();
-  const response = await fetch(apiUrl("/api/device-push", {
+  const response = await fetch(apiUrl("/api/device-push"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
