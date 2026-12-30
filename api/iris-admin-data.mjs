@@ -10,7 +10,7 @@ function send(res, status, payload) {
 const COLLECTIONS = {
   users: 100,
   lostPhones: 120,
-  phones: 120,
+  phones: 500,
   blockedShops: 40,
   live_locations: 120,
   payments: 80,
@@ -44,7 +44,7 @@ export default async function irisAdminData(req, res) {
 
   try {
     // Reads are bounded and shared briefly within this serverless instance.
-    const entries = await readCollections(COLLECTIONS, { concurrency: 1, cacheMs: 120000 });
+    const entries = await readCollections(COLLECTIONS, { concurrency: 1, cacheMs: 30000 });
     entries.filter(([, result]) => result.error).forEach(([name, result]) => {
       console.error(`Iris data endpoint could not read ${name}:`, result.error);
     });
