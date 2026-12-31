@@ -319,7 +319,9 @@ async function deleteMyPhoneForUser(req, res) {
     for (const item of [...lostByPhone.docs, ...lostByImei.docs, ...historyByPhone.docs, ...historyByImei.docs, ...liveByPhone.docs, ...liveByImei.docs, ...liveByDevice.docs]) {
       const data = item.data();
       const sameOwner = String(data.userId || data.ownerId || "") === ownerId;
-      const linked = data.phoneId === phoneDocId || (imei && String(data.imei || "").trim() === imei);
+      const linked = data.phoneId === phoneDocId
+        || (imei && String(data.imei || "").trim() === imei)
+        || (deviceId && String(data.trackingDeviceId || "") === deviceId);
       if (sameOwner && linked) {
         refs.set(item.ref.path, item.ref);
         if (item.ref.parent.id === "locationHistory") locationRefs.add(item.id);
