@@ -21,7 +21,7 @@ function applyCors(req, res) {
   ]);
   // Capacitor Android WebView commonly uses https://localhost. Only echo
   // explicitly trusted app/web origins; never use a wildcard with bearer tokens.
-  if (allowedOrigins.has(origin) || /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
+  if (allowedOrigins.has(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
