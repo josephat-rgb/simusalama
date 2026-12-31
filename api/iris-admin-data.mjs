@@ -49,6 +49,41 @@ export default async function irisAdminData(req, res) {
       console.error(`Iris data endpoint could not read ${name}:`, result.error);
     });
     const collections = Object.fromEntries(entries.map(([name, result]) => [name, result.documents]));
+
+    // Firebase Authentication is the canonical source for email verification.
+    // Enrich each Firestore profile by its document ID (Firebase UID).
+    try {
+      const { getAdminApp } = await import("../server/iris-backend.mjs");
+      const auth = getAdminApp().auth();
+      const userRows = Array.isArray(collections.users) ? collections.users : [];
+      const uniqueUids = [...new Set(userRows.map((row) => String(row.id || "")).filter(Boolean))];
+      const authByUid = new Map();
+      for (let i = 0; i < uniqueUids.length; i += 100) {
+        const batch = uniqueUids.slice(i, i + 100);
+        const result = await auth.getUsers(batch.map((uid) => ({ uid })));
+        for (const authUser of result.users) {
+          authByUid.set(authUser.uid, {
+            emailVerified: authUser.emailVerified === true,
+            authEmail: authUser.email || "",
+            authDisplayName: authUser.displayName || "",
+            authUserFound: true,
+          });
+        }
+        for (const missing of result.notFound || []) {
+          authByUid.set(missing.uid, { emailVerified: null, authUserFound: false });
+        }
+      }
+      collections.users = userRows.map((row) => {
+        const authState = authByUid.get(String(row.id || ""));
+        return authState
+          ? { ...row, ...authState, email: authState.authEmail || row.email || "", name: row.name || authState.authDisplayName || "" }
+          : { ...row, emailVerified: null, authUserFound: false };
+      });
+    } catch (error) {
+      console.error("Admin user verification enrichment failed:", error?.code || error?.message || "unknown");
+      collections.users = (collections.users || []).map((row) => ({ ...row, emailVerified: null, authUserFound: null }));
+    }
+
     const collectionErrors = entries
       .filter(([, result]) => result.error)
       .map(([name, result]) => ({ name, error: result.error }));
