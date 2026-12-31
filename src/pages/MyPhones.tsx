@@ -42,7 +42,7 @@ export default function MyPhones() {
     setDeletingPhoneId(phone.id); setDeleteMessage("");
     try {
       const token = await auth.currentUser!.getIdToken();
-      const response = await fetch(apiUrl("/api/iris-command"), {
+      const response = await fetch(apiUrl("/api/delete-my-phone"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
         body: JSON.stringify({ action: "delete_my_phone", phoneDocId: phone.id }),
