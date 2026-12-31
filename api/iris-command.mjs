@@ -9,6 +9,27 @@ import {
 
 const ADMIN_EMAIL = "jacobsilondwa10@gmail.com";
 
+function applyCors(req, res) {
+  const origin = String(req.headers.origin || "");
+  const allowedOrigins = new Set([
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
+    "ionic://localhost",
+    "https://simusalama-beta.vercel.app",
+    "https://simusalama.vercel.app",
+  ]);
+  // Capacitor Android WebView commonly uses https://localhost. Only echo
+  // explicitly trusted app/web origins; never use a wildcard with bearer tokens.
+  if (allowedOrigins.has(origin) || /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.setHeader("Access-Control-Max-Age", "86400");
+  }
+}
+
 function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -352,6 +373,11 @@ async function deleteMyPhoneForUser(req, res) {
 }
 
 export default async function irisCommand(req, res) {
+  applyCors(req, res);
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    return res.end();
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return send(res, 405, { success: false, error: "Method not allowed." });
