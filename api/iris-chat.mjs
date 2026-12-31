@@ -42,6 +42,7 @@ async function loadAdminContext(projectId) {
   const alerts = data.alerts.documents;
   const protectionRequests = data.protectionRequests.documents;
   let authVerification = { available: true, verified: 0, unverified: 0, notFound: 0, checked: 0 };
+  const authByUid = new Map();
   try {
     const auth = getAdminApp().auth();
     const uniqueIds = [...new Set(users.map((user) => user.id).filter(Boolean))];
@@ -49,10 +50,13 @@ async function loadAdminContext(projectId) {
       const batch = uniqueIds.slice(i, i + 100);
       const result = await auth.getUsers(batch.map((uid) => ({ uid })));
       for (const authUser of result.users) {
-        if (authUser.emailVerified === true) authVerification.verified += 1;
+        const verified = authUser.emailVerified === true;
+        if (verified) authVerification.verified += 1;
         else authVerification.unverified += 1;
+        authByUid.set(authUser.uid, { emailVerified: verified, email: authUser.email || "", displayName: authUser.displayName || "" });
       }
       authVerification.notFound += result.notFound.length;
+      for (const missing of result.notFound || []) authByUid.set(missing.uid, { emailVerified: null, email: "", displayName: "" });
       authVerification.checked += batch.length;
     }
   } catch (error) {
@@ -118,14 +122,25 @@ async function loadAdminContext(projectId) {
         lastSeen: iso(phone.lastSeen || live?.updatedAt || phone.updatedAt || phone.createdAt),
       };
     });
-  const safeUsers = users.slice(0, 100).map((user) => ({
-    userRef: `user-${String(user.id || "").slice(-6)}`,
-    role: user.role || "user",
-    blocked: Boolean(user.blocked),
-    hasLocation: Boolean(user.lastLocation || user.location || user.latitude || user.longitude),
-    language: user.lang || null,
-    createdAt: iso(user.createdAt),
-  }));
+  const safeUsers = users.slice(0, 100).map((user) => {
+    const authState = authByUid.get(String(user.id || ""));
+    const email = authState?.email || user.email || "";
+    const maskedEmail = email.includes("@")
+      ? email.replace(/^(.).+(@.*)$/, "$1***$2")
+      : null;
+    return {
+      userRef: `user-${String(user.id || "").slice(-6)}`,
+      displayName: user.name || user.displayName || authState?.displayName || null,
+      maskedEmail,
+      emailVerified: authState ? authState.emailVerified : null,
+      authAccountFound: authByUid.has(String(user.id || "")) && authState?.emailVerified !== null,
+      role: user.role || "user",
+      blocked: Boolean(user.blocked),
+      hasLocation: Boolean(user.lastLocation || user.location || user.latitude || user.longitude),
+      language: user.lang || null,
+      createdAt: iso(user.createdAt),
+    };
+  });
   const safeLiveLocations = latestCases.map((phone) => ({
     status: phone.status,
     hasLocation: phone.locationAvailable,
