@@ -864,6 +864,13 @@ export default function AdminCommandCenter() {
                 <div key={user.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
                   <p className="font-bold">{user.name || user.displayName || "Hana jina"}</p>
                   <p className="text-sm text-gray-400">{user.email || "-"}</p>
+                  <p className="mt-1 text-xs font-bold">
+                    {user.emailVerified === true
+                      ? <span className="rounded-full bg-emerald-900 px-2 py-1 text-emerald-300">EMAIL VERIFIED • Firebase Auth</span>
+                      : user.emailVerified === false
+                        ? <span className="rounded-full bg-red-900 px-2 py-1 text-red-300">EMAIL UNVERIFIED • Firebase Auth</span>
+                        : <span className="rounded-full bg-amber-900 px-2 py-1 text-amber-300">VERIFICATION STATUS UNAVAILABLE</span>}
+                  </p>
                   <p className="text-xs text-gray-500 break-all">UID: {user.id}</p>
                   <p className="text-sm text-gray-400">Phone: {user.phone || "-"}</p>
                   <p className="text-sm text-gray-400">Role: {user.role || (user.email === ADMIN_EMAIL ? "admin" : "user")}</p>
