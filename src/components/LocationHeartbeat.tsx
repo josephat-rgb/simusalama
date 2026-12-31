@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { BackgroundGeolocationPlugin } from "@capacitor-community/background-geolocation";
 import { onAuthStateChanged } from "firebase/auth";
 import {
-  addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, waitForPendingWrites, where,
+  addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, waitForPendingWrites, where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
@@ -25,8 +25,8 @@ type TrackedPhone = {
 };
 
 const LAST_POINT_PREFIX = "SIMU_YANGU_LAST_POINT_";
-const MIN_POINT_INTERVAL_MS = 10_000;
-const MIN_MOVE_METERS = 3;
+const MIN_POINT_INTERVAL_MS = 5_000;
+const MIN_MOVE_METERS = 20;
 const MAX_ACCEPTED_ACCURACY_METERS = 100;
 const REFRESH_PHONES_MS = 60_000;
 
@@ -159,6 +159,28 @@ function saveLocation(phone: TrackedPhone, position: GeolocationPosition, batter
     lastLocationSource: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
     lastLocationUpdatedAt: serverTimestamp(),
   };
+  // Canonical live marker shared by Android, web and Admin maps.
+  // This runs only after the 20-metre movement gate accepts a GPS fix.
+  void setDoc(doc(db, "live_locations", phone.userId), {
+    userId: phone.userId,
+    phoneId: phone.id,
+    imei: phone.imei,
+    latitude,
+    longitude,
+    lat: latitude,
+    lng: longitude,
+    locationName: locationText,
+    lastLocation: locationText,
+    accuracy,
+    source: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
+    sharing: true,
+    updatedAt: serverTimestamp(),
+    capturedAt: new Date(position.timestamp || Date.now()),
+    trackingDeviceId: currentDeviceId,
+  }, { merge: true }).catch((error) => {
+    console.warn("Could not update the canonical live-location marker", phone.id, error);
+  });
+
   // Summary mirrors are best-effort and must never block subsequent GPS fixes.
   for (const { collectionName, id } of phone.refs) {
     void updateDoc(doc(db, collectionName, id), latestUpdate).catch((error) => {
@@ -207,6 +229,22 @@ export default function LocationHeartbeat() {
       loadingPhones = true;
       try {
         phones = await loadConsentedPhones(userId, deviceId);
+        if (phones.length && !lastCoordinates) {
+          try {
+            const saved = localStorage.getItem(LAST_POINT_PREFIX + deviceId + "_" + phones[0].id);
+            if (saved) {
+              const point = JSON.parse(saved);
+              if (Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
+                lastCoordinates = {
+                  latitude: point.latitude, longitude: point.longitude, accuracy: point.accuracy || 0,
+                  altitude: null, altitudeAccuracy: null, heading: null, speed: null,
+                } as GeolocationCoordinates;
+              }
+            }
+          } catch (error) {
+            console.warn("Could not restore the last GPS movement baseline", error);
+          }
+        }
         if (!phones.length && watchId !== null) stopGpsWatch();
         if (phones.length && watchId === null && !nativeWatchStarting && "geolocation" in navigator) startGpsWatch();
       } catch (error) {
@@ -241,7 +279,8 @@ export default function LocationHeartbeat() {
 
         const movedEnough = !lastCoordinates
           || distanceMeters(lastCoordinates, currentPosition.coords) >= MIN_MOVE_METERS;
-        if (!movedEnough && elapsed < 60_000) return;
+        // No periodic writes while stationary: keep the last-known map marker.
+        if (!movedEnough) return;
 
         const battery = await getBatteryPercent();
         if (!active) return;
@@ -261,6 +300,20 @@ export default function LocationHeartbeat() {
           }
         }
         lastCoordinates = currentPosition.coords;
+        try {
+          const trackedPhone = phones[0];
+          if (trackedPhone) localStorage.setItem(
+            LAST_POINT_PREFIX + deviceId + "_" + trackedPhone.id,
+            JSON.stringify({
+              latitude: currentPosition.coords.latitude,
+              longitude: currentPosition.coords.longitude,
+              accuracy: currentPosition.coords.accuracy,
+              capturedAt: currentPosition.timestamp,
+            }),
+          );
+        } catch (error) {
+          console.warn("Could not persist the last accepted GPS point locally", error);
+        }
         lastWrittenAt = Date.now();
         lastGpsError = "";
       } catch (error) {
