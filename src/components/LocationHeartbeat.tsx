@@ -105,10 +105,10 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
     phone.trackingConsent === "granted" && phone.trackingStatus === "active"
       && phone.trackingDeviceId === deviceId && phone.trackingConsentDeviceId === deviceId
   ).map((phone) => [phone.id, phone]));
-  const db = await openOfflineLocationDb();
+  const idb = await openOfflineLocationDb();
   try {
     const records = await new Promise<OfflineLocation[]>((resolve, reject) => {
-      const request = db.transaction("locations", "readonly").objectStore("locations").getAll();
+      const request = idb.transaction("locations", "readonly").objectStore("locations").getAll();
       request.onsuccess = () => resolve((request.result as OfflineLocation[]).sort((a,b) => a.capturedAt-b.capturedAt));
       request.onerror = () => reject(request.error);
     });
@@ -117,7 +117,7 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
       // Consent revocation or device reassignment invalidates unsent records.
       if (!phone || record.trackingDeviceId !== deviceId || phone.imei !== record.imei) {
         await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction("locations", "readwrite");
+          const tx = idb.transaction("locations", "readwrite");
           tx.objectStore("locations").delete(record.id);
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
@@ -138,14 +138,14 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
         trackingStatus: "active",
       });
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction("locations", "readwrite");
+        const tx = idb.transaction("locations", "readwrite");
         tx.objectStore("locations").delete(record.id);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
     }
-    return await getOfflineLocationCount(db);
-  } finally { db.close(); }
+    return await getOfflineLocationCount(idb);
+  } finally { idb.close(); }
 }
 
 const MIN_POINT_INTERVAL_MS = 5_000;
