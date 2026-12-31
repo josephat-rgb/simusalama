@@ -34,6 +34,10 @@ type RadarState = {
   updatedAt: number;
 };
 const RADAR_KEY = "simusalama:gps-radar:v1";
+function getRadarPendingCount() {
+  try { return Math.max(0, Number(JSON.parse(localStorage.getItem(RADAR_KEY) || "{}").pending || 0)); }
+  catch { return 0; }
+}
 function publishRadar(patch: Partial<RadarState>) {
   try {
     const previous = JSON.parse(localStorage.getItem(RADAR_KEY) || "{}");
@@ -147,7 +151,7 @@ function saveLocation(phone: TrackedPhone, position: GeolocationPosition, batter
     || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-  publishRadar({ status: navigator.onLine ? "gps_fix" : "offline_queued", pending: navigator.onLine ? undefined as any : 1, lastCapturedAt: position.timestamp || Date.now(), message: navigator.onLine ? "GPS imepata location; inahifadhi na kutuma." : "GPS imepata location; imewekwa kwenye foleni ya offline." });
+  publishRadar({ status: navigator.onLine ? "gps_fix" : "offline_queued", pending: navigator.onLine ? getRadarPendingCount() : getRadarPendingCount() + 1, lastCapturedAt: position.timestamp || Date.now(), message: navigator.onLine ? "GPS imepata location; inahifadhi na kutuma." : "GPS imepata location; imewekwa kwenye foleni ya offline." });
   const historyWrite = addDoc(collection(db, "locationHistory"), {
     phoneId: phone.id,
     imei: phone.imei,
