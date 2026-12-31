@@ -26,11 +26,39 @@ const greenIcon = new L.Icon({
   iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
 });
 
+type RadarTelemetry = {
+  status?: string;
+  pending?: number;
+  lastCapturedAt?: number | null;
+  lastSentAt?: number | null;
+  message?: string;
+  updatedAt?: number;
+};
+
+const RADAR_KEY = "simusalama:gps-radar:v1";
+function readRadar(): RadarTelemetry {
+  try { return JSON.parse(localStorage.getItem(RADAR_KEY) || "{}"); }
+  catch { return {}; }
+}
+
 export default function MapView() {
   const { t } = useLanguage();
   const [phones, setPhones] = useState<any[]>([]);
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [radar, setRadar] = useState<RadarTelemetry>(() => readRadar());
+
+  useEffect(() => {
+    const refresh = () => setRadar(readRadar());
+    window.addEventListener("simusalama:gps-radar", refresh);
+    window.addEventListener("storage", refresh);
+    const timer = window.setInterval(refresh, 3000);
+    return () => {
+      window.removeEventListener("simusalama:gps-radar", refresh);
+      window.removeEventListener("storage", refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -69,6 +97,24 @@ export default function MapView() {
               ))}
             </MapContainer>
           )}
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className={`h-3 w-3 rounded-full ${radar.status === "background_active" || radar.status === "live" ? "bg-green-500 animate-pulse" : radar.status === "offline_queued" || radar.status === "syncing" ? "bg-amber-500 animate-pulse" : radar.status === "send_failed" || radar.status === "permission_denied" ? "bg-red-500" : "bg-gray-400"}`} />
+              <h2 className="font-bold text-blue-950">GPS RADAR • Hali ya ufuatiliaji</h2>
+            </div>
+            <span className="text-xs font-bold uppercase text-blue-800">{radar.status || "starting"}</span>
+          </div>
+          <p className="mt-2 text-sm text-gray-700">{radar.message || "Inasubiri taarifa za GPS kutoka kwenye kifaa hiki."}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-xl bg-white p-3"><b className="block text-blue-900">GPS</b>{radar.lastCapturedAt ? new Date(radar.lastCapturedAt).toLocaleTimeString("sw-TZ") : "Bado hakuna fix"}</div>
+            <div className="rounded-xl bg-white p-3"><b className="block text-blue-900">Foleni offline</b>{Number(radar.pending || 0)} location(s)</div>
+            <div className="rounded-xl bg-white p-3"><b className="block text-blue-900">Mwisho kutuma</b>{radar.lastSentAt ? new Date(radar.lastSentAt).toLocaleTimeString("sw-TZ") : "Haijaripotiwa"}</div>
+            <div className="rounded-xl bg-white p-3"><b className="block text-blue-900">Telemetry</b>{radar.updatedAt ? new Date(radar.updatedAt).toLocaleTimeString("sw-TZ") : "Inasubiri"}</div>
+          </div>
+          <p className="mt-2 text-[11px] text-gray-500">Hali hii inasomwa kwenye kifaa hiki; si uthibitisho wa GPS kwenye simu nyingine.</p>
         </div>
 
         <div className="flex gap-3 mt-4">
