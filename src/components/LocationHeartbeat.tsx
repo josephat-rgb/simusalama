@@ -25,6 +25,34 @@ type TrackedPhone = {
 };
 
 const LAST_POINT_PREFIX = "SIMU_YANGU_LAST_POINT_";
+type RadarState = {
+  status: "starting" | "background_active" | "gps_fix" | "offline_queued" | "syncing" | "live" | "permission_denied" | "gps_unavailable" | "gps_low_accuracy" | "send_failed";
+  pending: number;
+  lastCapturedAt: number | null;
+  lastSentAt: number | null;
+  message: string;
+  updatedAt: number;
+};
+const RADAR_KEY = "simusalama:gps-radar:v1";
+function publishRadar(patch: Partial<RadarState>) {
+  try {
+    const previous = JSON.parse(localStorage.getItem(RADAR_KEY) || "{}");
+    const next: RadarState = {
+      status: previous.status || "starting",
+      pending: Number(previous.pending || 0),
+      lastCapturedAt: previous.lastCapturedAt || null,
+      lastSentAt: previous.lastSentAt || null,
+      message: previous.message || "Inasubiri GPS na ruhusa ya ufuatiliaji.",
+      updatedAt: Date.now(),
+      ...patch,
+    };
+    localStorage.setItem(RADAR_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent("simusalama:gps-radar", { detail: next }));
+  } catch (error) {
+    console.warn("Could not update local GPS radar telemetry", error);
+  }
+}
+
 const MIN_POINT_INTERVAL_MS = 5_000;
 const MIN_MOVE_METERS = 20;
 const MAX_ACCEPTED_ACCURACY_METERS = 100;
@@ -119,6 +147,7 @@ function saveLocation(phone: TrackedPhone, position: GeolocationPosition, batter
     || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+  publishRadar({ status: navigator.onLine ? "gps_fix" : "offline_queued", pending: navigator.onLine ? undefined as any : 1, lastCapturedAt: position.timestamp || Date.now(), message: navigator.onLine ? "GPS imepata location; inahifadhi na kutuma." : "GPS imepata location; imewekwa kwenye foleni ya offline." });
   const historyWrite = addDoc(collection(db, "locationHistory"), {
     phoneId: phone.id,
     imei: phone.imei,
@@ -143,6 +172,7 @@ function saveLocation(phone: TrackedPhone, position: GeolocationPosition, batter
   // returned Promise intentionally remains pending until the server acknowledges
   // it. Never await it here: doing so would freeze the GPS callback queue offline.
   void historyWrite.catch(async (error) => {
+    publishRadar({ status: "send_failed", message: "Server imekataa kuhifadhi location. Angalia ruhusa au mtandao." });
     console.error("Queued GPS history write was rejected by Firestore", phone.id, error);
     await reportGpsState([phone], "send_failed", "GPS imepatikana lakini server imekataa kuhifadhi rekodi. Angalia ruhusa za akaunti.");
   });
@@ -340,6 +370,7 @@ export default function LocationHeartbeat() {
       const denied = error.code === 1 || error.code === "NOT_AUTHORIZED" || error.code === "PERMISSION_DENIED";
       const unavailable = error.code === 2 || error.code === "POSITION_UNAVAILABLE";
       const status = denied ? "permission_denied" : unavailable ? "gps_unavailable" : "gps_timeout";
+      publishRadar({ status: denied ? "permission_denied" : "gps_unavailable", message: denied ? "Ruhusa ya GPS imekataliwa." : "GPS haipatikani; inajaribu tena." });
       const message = denied
         ? "Ruhusa ya GPS imekataliwa. Ruhusu Location na Background location kwenye mipangilio ya simu."
         : unavailable
@@ -387,8 +418,10 @@ export default function LocationHeartbeat() {
             return;
           }
           watchId = id;
+          publishRadar({ status: "background_active", message: "Huduma ya GPS ya Android imewashwa; inasubiri location mpya." });
           void reportGpsState(phones, "background_active", "Huduma ya GPS ya Android inaendelea hata skrini ikiwa imezimwa; arifa ya ufuatiliaji itaonekana.");
         }).catch((error) => {
+          publishRadar({ status: "permission_denied", message: "Huduma ya background GPS haijaanza. Kagua ruhusa za Location na background." });
           console.error("Could not start Android background GPS service", error);
           void reportGpsState(phones, "background_permission_required", "Ruhusu Location ya Always/Allow all the time kwenye ruhusa za Android, kisha ruhusu arifa za huduma ya GPS.");
         }).finally(() => {
@@ -420,11 +453,18 @@ export default function LocationHeartbeat() {
         try {
           // Firestore persistentLocalCache stores offline writes on-device and
           // automatically replays them when connectivity returns.
+          publishRadar({ status: "syncing", message: "Inatuma locations zilizohifadhiwa offline..." });
           await waitForPendingWrites(db);
-          if (active) await reportGpsState(phones, "live", "Locations zilizokuwa kwenye foleni ya offline zimesawazishwa na server.");
+          if (active) {
+            publishRadar({ status: "live", pending: 0, lastSentAt: Date.now(), message: "Foleni imesawazishwa; location zimetumwa server." });
+            await reportGpsState(phones, "live", "Locations zilizokuwa kwenye foleni ya offline zimesawazishwa na server.");
+          }
         } catch (error) {
           console.warn("SimuSalama offline location sync is still pending", error);
-          if (active) await reportGpsState(phones, "offline_queued", "Locations zimehifadhiwa kwenye foleni; usawazishaji utaendelea mtandao ukiimarika.");
+          if (active) {
+            publishRadar({ status: "offline_queued", message: "Locations zinasubiri mtandao ili zitumwe." });
+            await reportGpsState(phones, "offline_queued", "Locations zimehifadhiwa kwenye foleni; usawazishaji utaendelea mtandao ukiimarika.");
+          }
         }
       });
     };
@@ -454,6 +494,7 @@ export default function LocationHeartbeat() {
     const startForUser = (id: string) => {
       userId = id;
       deviceId = getTrackingDeviceId();
+      publishRadar({ status: "starting", message: "Inakagua ruhusa na simu zilizoidhinishiwa tracking." });
       void refreshPhones();
       if (refreshTimer) window.clearInterval(refreshTimer);
       refreshTimer = window.setInterval(() => void refreshPhones(), REFRESH_PHONES_MS);
