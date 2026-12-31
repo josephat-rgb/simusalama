@@ -10,6 +10,25 @@ const RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_SENDS_PER_DAY = 8;
 const MAX_ATTEMPTS = 5;
 
+function applyCors(req, res) {
+  const origin = String(req.headers.origin || "");
+  const allowedOrigins = new Set([
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
+    "ionic://localhost",
+    "https://simusalama-beta.vercel.app",
+    "https://simusalama.vercel.app",
+  ]);
+  if (allowedOrigins.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    res.setHeader("Access-Control-Max-Age", "86400");
+  }
+}
+
 function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -284,6 +303,11 @@ async function verifyCode(res, adminApp, user, inputCode) {
 }
 
 export default async function emailOtp(req, res) {
+  applyCors(req, res);
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    return res.end();
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return send(res, 405, { success: false, error: "Method not allowed." });
