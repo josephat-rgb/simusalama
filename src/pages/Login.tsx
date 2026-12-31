@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiUrl } from "../api";
 import { useLanguage } from "../context/LanguageContext";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { reload, signInWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db, getAppCheckToken } from "../firebase";
 import { runAutoProtectionCheck } from "../lib/autoProtection";
@@ -111,10 +111,23 @@ export default function Login() {
     setError("");
     try {
       const userCred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        // Firebase Authentication is the canonical verification source. Refresh it
+        // after sign-in so a verification completed in the Android app is not
+        // judged from a stale cached User object on another client.
+        await reload(userCred.user);
+        await userCred.user.getIdToken(true);
         if (!userCred.user.emailVerified) {
           window.location.href = "/verify-email";
           return;
         }
+        // Repair older/stale Firestore profile mirrors from the trusted Auth state.
+        await setDoc(doc(db, "users", userCred.user.uid), {
+          uid: userCred.user.uid,
+          email: userCred.user.email || email.trim(),
+          emailVerified: true,
+          emailVerifiedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
         const snap = await getDoc(doc(db, "users", userCred.user.uid));
         if (snap.exists() && snap.data().blocked) {
           await auth.signOut();
