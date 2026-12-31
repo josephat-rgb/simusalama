@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { doc, setDoc, collection, onSnapshot, serverTimestamp } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { db, auth } from "../firebase";
 
@@ -13,101 +13,107 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 });
 
-type Loc = { id: string; lat: number; lng: number; name?: string; updatedAt?: any };
+type Loc = {
+  id: string;
+  lat?: number;
+  lng?: number;
+  latitude?: number;
+  longitude?: number;
+  name?: string;
+  updatedAt?: any;
+  sharing?: boolean;
+};
 
 export default function LiveMap({ isAdmin = false }: { isAdmin?: boolean }) {
-  const [pos, setPos] = useState<[number, number] | null>(null);
-  const [allLocs, setAllLocs] = useState<Loc[]>([]);
   const [user, setUser] = useState<any>(null);
+  const [myLocation, setMyLocation] = useState<Loc | null>(null);
+  const [allLocs, setAllLocs] = useState<Loc[]>([]);
   const [locError, setLocError] = useState("");
-  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => setUser(u));
-    return () => unsub();
+    return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
   }, []);
 
-  // 1. Tuma location yako live kwenda Firebase kila unaposogea - kama umeingia tu
+  // Maps are read-only consumers of the canonical movement-gated GPS stream.
+  // They never start a second GPS watcher or write locations when a page opens.
   useEffect(() => {
-    if (!user || isAdmin || !sharing) return;
-    if (!navigator.geolocation) {
-      setLocError("Kifaa chako hakina GPS");
-      return;
-    }
-    const watch = navigator.geolocation.watchPosition(
-      async (p) => {
-        const newPos: [number, number] = [p.coords.latitude, p.coords.longitude];
-        setPos(newPos);
-        setLocError("");
-        try {
-          const updatedAt = serverTimestamp();
-          await Promise.all([
-            setDoc(doc(db, "live_locations", user.uid), {
-              lat: p.coords.latitude,
-              lng: p.coords.longitude,
-              name: user.displayName || user.email || "User",
-              sharing: true,
-              updatedAt,
-            }, { merge: true }),
-            setDoc(doc(db, "users", user.uid), {
-              latitude: p.coords.latitude,
-              longitude: p.coords.longitude,
-              lastLocation: `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`,
-              updatedAt,
-            }, { merge: true }),
-          ]);
-        } catch {
-          setLocError("Eneo limepatikana lakini halijahifadhiwa. Ruhusa za Firestore zinahitajika.");
+    if (!user || isAdmin) return;
+    return onSnapshot(
+      doc(db, "live_locations", user.uid),
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          setMyLocation(null);
+          setLocError("Hakuna location iliyorekodiwa bado. Ruhusu ufuatiliaji wa kifaa na usogeze simu angalau mita 20.");
+          return;
         }
+        const data = snapshot.data() as Omit<Loc, "id">;
+        setMyLocation({ id: snapshot.id, ...data });
+        setLocError("");
       },
-      () => { setLocError("Ruhusu Location kwenye kivinjari ili kushiriki eneo lako."); },
-      { enableHighAccuracy: true }
+      (error) => setLocError("Location haikuweza kusomwa: " + error.message),
     );
-    return () => navigator.geolocation.clearWatch(watch);
-  }, [user, isAdmin, sharing]);
+  }, [user, isAdmin]);
 
-  // 2. Admin anaona location za watu wote live
   useEffect(() => {
     if (!isAdmin) return;
-    const unsub = onSnapshot(collection(db, "live_locations"), (snap) => {
-      setAllLocs(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })));
-    });
-    return () => unsub();
+    return onSnapshot(
+      collection(db, "live_locations"),
+      (snapshot) => setAllLocs(snapshot.docs.map((item) => ({ id: item.id, ...(item.data() as any) }))),
+      (error) => setLocError("Locations hazikuweza kusomwa: " + error.message),
+    );
   }, [isAdmin]);
+
+  const validMyLocation = myLocation
+    && Number.isFinite(Number(myLocation.latitude ?? myLocation.lat))
+    && Number.isFinite(Number(myLocation.longitude ?? myLocation.lng));
+  const myPos: [number, number] | null = validMyLocation
+    ? [Number(myLocation!.latitude ?? myLocation!.lat), Number(myLocation!.longitude ?? myLocation!.lng)]
+    : null;
+
+  const validAdminLocations = allLocs.filter((item) =>
+    Number.isFinite(Number(item.latitude ?? item.lat))
+    && Number.isFinite(Number(item.longitude ?? item.lng)),
+  );
 
   return (
     <div>
-      {!isAdmin && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-gray-600">Ukiwasha, eneo lako la GPS litaonekana kwa Admin kwenye ramani ya mfumo.</p>
-          <button onClick={() => setSharing((value) => !value)} className={`px-4 py-2 rounded-xl text-sm font-bold text-white ${sharing ? "bg-red-600" : "bg-blue-700"}`}>
-            {sharing ? "Zima kushiriki eneo" : "Washa kushiriki eneo"}
-          </button>
-        </div>
-      )}
-      {locError && <p className="text-center text-sm text-red-600 mb-2">{locError}</p>}
+      <div className="mb-3">
+        <p className="text-sm text-gray-600">
+          Ramani hutumia location zinazorekodiwa baada ya simu kusogea angalau mita 20. Ikiwa simu imesimama, inaonyesha location ya mwisho iliyothibitishwa bila kutengeneza rekodi mpya.
+        </p>
+      </div>
+      {locError && <p className="text-center text-sm text-amber-600 mb-2">{locError}</p>}
       <div className="h-[400px] w-full rounded-2xl overflow-hidden border-2">
-        {pos ? (
-          <MapContainer center={pos} zoom={15} style={{ height: "100%", width: "100%" }}>
+        {(isAdmin ? validAdminLocations.length > 0 : myPos !== null) ? (
+          <MapContainer
+            center={isAdmin
+              ? [Number(validAdminLocations[0].latitude ?? validAdminLocations[0].lat), Number(validAdminLocations[0].longitude ?? validAdminLocations[0].lng)]
+              : myPos!}
+            zoom={isAdmin ? 6 : 15}
+            style={{ height: "100%", width: "100%" }}
+          >
             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-            {!isAdmin && (
-              <Marker position={pos}>
-                <Popup>Uko hapa sasa - Live Location</Popup>
+            {!isAdmin && myPos && (
+              <Marker position={myPos}>
+                <Popup>Location ya mwisho iliyorekodiwa baada ya movement ya mita 20.</Popup>
               </Marker>
             )}
-            {isAdmin && allLocs.map((l) => (
-              <Marker key={l.id} position={[l.lat, l.lng]}>
-                <Popup>{l.name} - Yuko hapa live</Popup>
+            {isAdmin && validAdminLocations.map((location) => (
+              <Marker
+                key={location.id}
+                position={[Number(location.latitude ?? location.lat), Number(location.longitude ?? location.lng)]}
+              >
+                <Popup>{location.name || location.id} — Location ya mwisho iliyorekodiwa</Popup>
               </Marker>
             ))}
           </MapContainer>
         ) : (
           <div className="h-full flex items-center justify-center bg-gray-100 text-sm text-gray-500">
-            {isAdmin ? "Hakuna GPS ya kuonyesha." : "Washa kushiriki eneo ili kuona GPS yako kwenye ramani."}
+            {isAdmin ? "Hakuna location iliyorekodiwa." : "Location itaonekana baada ya movement ya mita 20 na ruhusa ya ufuatiliaji."}
           </div>
         )}
       </div>
-      {isAdmin && <p className="text-xs text-gray-500 text-center mt-2">Watu Live sasa: {allLocs.length}</p>}
+      {isAdmin && <p className="text-xs text-gray-500 text-center mt-2">Locations zilizorekodiwa: {validAdminLocations.length}</p>}
     </div>
   );
 }
