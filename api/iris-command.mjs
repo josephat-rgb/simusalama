@@ -127,11 +127,16 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
 
   // Only remove records tied to this exact registered phone. Keep the owner's
   // other registered devices, account, notifications, and unrelated history intact.
-  const [lostByPhone, lostByImei, historyByPhone, historyByImei] = await Promise.all([
+  const deviceId = String(phone.trackingDeviceId || phone.deviceId || "").trim();
+  const [lostByPhone, lostByImei, historyByPhone, historyByImei, liveByPhone, liveByImei, liveByDevice, liveByUserDoc] = await Promise.all([
     db.collection("lostPhones").where("phoneId", "==", phoneDocId).get(),
     imei ? db.collection("lostPhones").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
     db.collection("locationHistory").where("phoneId", "==", phoneDocId).get(),
     imei ? db.collection("locationHistory").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
+    db.collection("live_locations").where("phoneId", "==", phoneDocId).get(),
+    imei ? db.collection("live_locations").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
+    deviceId ? db.collection("live_locations").where("trackingDeviceId", "==", deviceId).get() : Promise.resolve({ docs: [] }),
+    ownerId ? db.collection("live_locations").doc(ownerId).get() : Promise.resolve({ exists: false, ref: null, data: () => ({}) }),
   ]);
   const lostRefs = new Map();
   for (const item of [...lostByPhone.docs, ...lostByImei.docs]) {
@@ -148,7 +153,24 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     if (sameOwner && linkedToPhone) historyRefs.set(item.id, item.ref);
   }
 
-  const refs = [phoneRef, ...[...lostRefs.values()], ...[...historyRefs.values()]];
+  const liveRefs = new Map();
+  for (const item of [...liveByPhone.docs, ...liveByImei.docs, ...liveByDevice.docs]) {
+    const data = item.data();
+    const sameOwner = !ownerId || String(data.userId || data.ownerId || "") === ownerId;
+    const linkedToPhone = data.phoneId === phoneDocId
+      || (imei && String(data.imei || "").trim() === imei)
+      || (deviceId && String(data.trackingDeviceId || "") === deviceId);
+    if (sameOwner && linkedToPhone) liveRefs.set(item.id, item.ref);
+  }
+  if (liveByUserDoc.exists) {
+    const data = liveByUserDoc.data() || {};
+    const linkedToPhone = data.phoneId === phoneDocId
+      || (imei && String(data.imei || "").trim() === imei)
+      || (deviceId && String(data.trackingDeviceId || "") === deviceId);
+    if (linkedToPhone) liveRefs.set(liveByUserDoc.ref.id, liveByUserDoc.ref);
+  }
+
+  const refs = [phoneRef, ...[...lostRefs.values()], ...[...historyRefs.values()], ...[...liveRefs.values()]];
   // Firestore write batches are limited to 500 operations.
   for (let offset = 0; offset < refs.length; offset += 450) {
     const batch = db.batch();
@@ -168,6 +190,7 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     deletedRecords: refs.length,
     deletedLostReports: lostRefs.size,
     deletedLocationPoints: historyRefs.size,
+    deletedLiveLocations: liveRefs.size,
     createdAt: new Date().toISOString(),
     });
   } catch (auditError) {
@@ -181,6 +204,7 @@ async function deleteRegisteredPhone(projectId, phoneDocId, adminUid) {
     deletedRecords: refs.length,
     deletedLostReports: lostRefs.size,
     deletedLocationPoints: historyRefs.size,
+    deletedLiveLocations: liveRefs.size,
   };
 }
 
@@ -278,21 +302,38 @@ async function deleteMyPhoneForUser(req, res) {
     const ownerId = String(phone.userId || phone.ownerId || "");
     if (!ownerId || decoded.uid !== ownerId) return send(res, 403, { success: false, error: "Huna ruhusa ya kufuta simu hii." });
     const imei = String(phone.imei || "").trim();
-    const [lostByPhone, lostByImei, historyByPhone, historyByImei] = await Promise.all([
+    const deviceId = String(phone.trackingDeviceId || phone.deviceId || "").trim();
+    const [lostByPhone, lostByImei, historyByPhone, historyByImei, liveByPhone, liveByImei, liveByDevice, liveByUserDoc] = await Promise.all([
       db.collection("lostPhones").where("phoneId", "==", phoneDocId).get(),
       imei ? db.collection("lostPhones").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
       db.collection("locationHistory").where("phoneId", "==", phoneDocId).get(),
       imei ? db.collection("locationHistory").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
+      db.collection("live_locations").where("phoneId", "==", phoneDocId).get(),
+      imei ? db.collection("live_locations").where("imei", "==", imei).get() : Promise.resolve({ docs: [] }),
+      deviceId ? db.collection("live_locations").where("trackingDeviceId", "==", deviceId).get() : Promise.resolve({ docs: [] }),
+      db.collection("live_locations").doc(ownerId).get(),
     ]);
     const refs = new Map([[phoneRef.path, phoneRef]]);
     const locationRefs = new Set();
-    for (const item of [...lostByPhone.docs, ...lostByImei.docs, ...historyByPhone.docs, ...historyByImei.docs]) {
+    const liveRefs = new Set();
+    for (const item of [...lostByPhone.docs, ...lostByImei.docs, ...historyByPhone.docs, ...historyByImei.docs, ...liveByPhone.docs, ...liveByImei.docs, ...liveByDevice.docs]) {
       const data = item.data();
       const sameOwner = String(data.userId || data.ownerId || "") === ownerId;
       const linked = data.phoneId === phoneDocId || (imei && String(data.imei || "").trim() === imei);
       if (sameOwner && linked) {
         refs.set(item.ref.path, item.ref);
         if (item.ref.parent.id === "locationHistory") locationRefs.add(item.id);
+        if (item.ref.parent.id === "live_locations") liveRefs.add(item.id);
+      }
+    }
+    if (liveByUserDoc.exists) {
+      const data = liveByUserDoc.data() || {};
+      const linked = data.phoneId === phoneDocId
+        || (imei && String(data.imei || "").trim() === imei)
+        || (deviceId && String(data.trackingDeviceId || "") === deviceId);
+      if (linked) {
+        refs.set(liveByUserDoc.ref.path, liveByUserDoc.ref);
+        liveRefs.add(liveByUserDoc.id);
       }
     }
     const allRefs = [...refs.values()];
@@ -301,7 +342,7 @@ async function deleteMyPhoneForUser(req, res) {
       allRefs.slice(offset, offset + 450).forEach((ref) => batch.delete(ref));
       await batch.commit();
     }
-    return send(res, 200, { success: true, phoneDocId, deletedRecords: allRefs.length, deletedLocationPoints: locationRefs.size });
+    return send(res, 200, { success: true, phoneDocId, deletedRecords: allRefs.length, deletedLocationPoints: locationRefs.size, deletedLiveLocations: liveRefs.size });
   } catch (error) {
     console.error("User phone deletion failed:", error?.message || error);
     return send(res, error.statusCode || 500, { success: false, error: error.message || "Imeshindikana kufuta simu." });
