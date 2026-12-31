@@ -463,6 +463,8 @@ export default function LocationHeartbeat() {
       stopGpsWatch();
       userId = user?.uid || "";
       phones = [];
+      lastCoordinates = null;
+      lastWrittenAt = 0;
       if (refreshTimer) window.clearInterval(refreshTimer);
       if (userId) startForUser(userId);
     });
