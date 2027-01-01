@@ -77,6 +77,85 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true });
     }
 
+    if (operation === "create-gps-command") {
+      const phoneId = clean(body.phoneId, 180);
+      const command = clean(body.command, 40);
+      if (!/^[A-Za-z0-9_-]{1,180}$/.test(phoneId) || command !== "ENABLE_GPS") {
+        return send(res, 400, { ok: false, error: "invalid_gps_command" });
+      }
+      const phoneRef = db.collection("phones").doc(phoneId);
+      const phoneSnap = await phoneRef.get();
+      if (!phoneSnap.exists) return send(res, 404, { ok: false, error: "phone_not_found" });
+      const phone = phoneSnap.data();
+      const ownerId = clean(phone.ownerId || phone.userId, 180);
+      const targetDeviceId = clean(phone.trackingDeviceId, 180);
+      if (ownerId !== user.uid) return send(res, 403, { ok: false, error: "not_phone_owner" });
+      if (!targetDeviceId) return send(res, 409, { ok: false, error: "target_device_not_registered" });
+      const tokenSnap = await db.collection(TOKEN_COLLECTION).where("userId", "==", user.uid).limit(50).get();
+      const tokens = tokenSnap.docs.filter((item) => item.data().deviceId === targetDeviceId && item.data().active === true)
+        .map((item) => clean(item.data().token, 4096)).filter(Boolean).slice(0, 5);
+      if (!tokens.length) return send(res, 409, { ok: false, error: "target_app_not_registered_for_push" });
+      const commandRef = db.collection("gpsRemoteCommands").doc();
+      const expiresAt = new Date(now.getTime() + 2 * 60 * 1000);
+      await commandRef.set({
+        command: "ENABLE_GPS", ownerId: user.uid, phoneId, targetDeviceId,
+        status: "pending", createdAt: now, expiresAt, updatedAt: now,
+        requestedByEmail: clean(user.email, 254), appId: APP_ID
+      });
+      const delivery = await getMessaging(app).sendEachForMulticast({
+        tokens,
+        data: { type: "remote_gps_command", commandId: commandRef.id, command: "ENABLE_GPS", phoneId, targetDeviceId },
+        android: { priority: "high", ttl: 120000 }
+      });
+      const invalid = [];
+      delivery.responses.forEach((item, index) => {
+        if (!item.success && ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(item.error?.code)) invalid.push(tokens[index]);
+      });
+      if (invalid.length) {
+        const batch = db.batch();
+        invalid.forEach((token) => batch.delete(db.collection(TOKEN_COLLECTION).doc(tokenId(token))));
+        await batch.commit();
+      }
+      await commandRef.update({ pushSentCount: delivery.successCount, pushFailedCount: delivery.failureCount, updatedAt: new Date() });
+      if (!delivery.successCount) {
+        await commandRef.update({ status: "delivery_failed", failureReason: "push_delivery_failed", updatedAt: new Date() });
+        return send(res, 502, { ok: false, error: "push_delivery_failed", commandId: commandRef.id });
+      }
+      return send(res, 200, { ok: true, commandId: commandRef.id, status: "pending", expiresAt: expiresAt.toISOString(), delivery: { sent: delivery.successCount, failed: delivery.failureCount } });
+    }
+
+    if (operation === "complete-gps-command" || operation === "get-gps-command") {
+      const commandId = clean(body.commandId, 180);
+      const deviceId = clean(body.deviceId, 180);
+      if (!/^[A-Za-z0-9_-]{1,180}$/.test(commandId)) return send(res, 400, { ok: false, error: "invalid_command_id" });
+      const commandRef = db.collection("gpsRemoteCommands").doc(commandId);
+      const commandSnap = await commandRef.get();
+      if (!commandSnap.exists) return send(res, 404, { ok: false, error: "command_not_found" });
+      const commandData = commandSnap.data();
+      if (commandData.ownerId !== user.uid) return send(res, 403, { ok: false, error: "forbidden" });
+      if (operation === "get-gps-command") {
+        return send(res, 200, { ok: true, command: {
+          id: commandSnap.id, status: commandData.status, result: commandData.result || null,
+          reason: commandData.reason || null, locationEnabled: commandData.locationEnabled ?? null,
+          createdAt: commandData.createdAt?.toDate?.()?.toISOString?.() || null,
+          completedAt: commandData.completedAt?.toDate?.()?.toISOString?.() || null
+        }});
+      }
+      if (commandData.targetDeviceId !== deviceId) return send(res, 403, { ok: false, error: "wrong_target_device" });
+      if (commandData.status !== "pending") return send(res, 409, { ok: false, error: "command_already_handled" });
+      const result = clean(body.result, 20);
+      const reason = clean(body.reason, 160);
+      const locationEnabled = body.locationEnabled === true;
+      if (!["success", "failed"].includes(result) || (result === "success" && !locationEnabled)) {
+        return send(res, 400, { ok: false, error: "invalid_execution_result" });
+      }
+      await commandRef.update({
+        status: result, result, reason: reason || null, locationEnabled,
+        completedAt: new Date(), updatedAt: new Date()
+      });
+      return send(res, 200, { ok: true, status: result });
+    }
+
     if (operation === "create-device-request" || operation === "create-device-request-by-imei") {
       let phoneId = clean(body.phoneId, 180);
       if (operation === "create-device-request-by-imei") {
