@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
 import { apiUrl } from "../api";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { useLanguage } from "../context/LanguageContext";
 import { addDoc, collection, doc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../firebase";
 import SimuSalamaLoader from "../components/SimuSalamaLoader";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
+
+type DeviceManagementStatus = {
+  isDeviceOwner: boolean;
+  locationEnabled: boolean;
+  supportedRemoteLocationControl: boolean;
+  androidSdk: number;
+};
+const NativeDeviceManagement = registerPlugin<{
+  getDeviceManagementStatus(): Promise<DeviceManagementStatus>;
+  setLocationEnabled(options: { enabled: boolean }): Promise<DeviceManagementStatus>;
+}>("OfflineLocationSync");
 
 const createdAtValue = (value: any) => {
   const date = value?.toDate ? value.toDate() : new Date(value || 0);
@@ -26,6 +37,7 @@ async function loadOwned(collectionName: "phones" | "lostPhones", userId: string
 export default function MyPhones() {
   const { t } = useLanguage();
   const [myPhones, setMyPhones] = useState<any[]>([]);
+  const [deviceManagement, setDeviceManagement] = useState<DeviceManagementStatus | null>(null);
   const [lostReports, setLostReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -165,6 +177,14 @@ export default function MyPhones() {
   };
 
   useEffect(() => {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+      void NativeDeviceManagement.getDeviceManagementStatus()
+        .then(setDeviceManagement)
+        .catch((error) => console.warn("Device Owner status unavailable", error));
+    }
+  }, []);
+
+  useEffect(() => {
     let active = true;
     let registeredByUser = new Map<string, any>();
     let registeredByOwner = new Map<string, any>();
@@ -254,6 +274,16 @@ export default function MyPhones() {
               </div>
               <p className="text-sm text-gray-600 mt-1">IMEI: {phone.imei || "-"}</p>
               <button type="button" disabled={deletingPhoneId === phone.id} onClick={() => void deletePhone(phone)} className="mt-3 w-full rounded-xl bg-red-700 px-4 py-3 text-sm font-extrabold text-white shadow-sm disabled:opacity-50">{deletingPhoneId === phone.id ? "Inafuta simu..." : "🗑 Futa Simu Hii"}</button>
+              {Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && (
+                <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" aria-live="polite">
+                  <p className="font-semibold">Android Device Owner: {deviceManagement ? (deviceManagement.isDeviceOwner ? "YES" : "NO") : "Inakaguliwa..."}</p>
+                  <p className="mt-1 text-xs text-slate-600">{deviceManagement
+                    ? deviceManagement.isDeviceOwner
+                      ? (deviceManagement.supportedRemoteLocationControl ? "Remote system Location control inasaidiwa na Android hii." : "Device Owner imethibitishwa; remote Location control ya mfumo haiungwi mkono kwenye Android hii.")
+                      : "SimuSalama si Device Owner. Device Admin Apps pekee haitoshi kuwasha GPS ya mfumo kwa mbali."
+                    : "Inasoma hali halisi kutoka Android DevicePolicyManager."}</p>
+                </div>
+              )}
               <p className="text-xs text-gray-600">Registered - Real Format • GSMA haijathibitishwa</p>
               <p className="text-sm text-gray-600">Mahali: {phone.location || phone.lastLocation || "-"}</p>
               <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" role="status" aria-live="polite">
