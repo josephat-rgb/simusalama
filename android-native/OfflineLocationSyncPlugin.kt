@@ -3,7 +3,8 @@ package tz.simusalama.app
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.util.Base64
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -29,6 +30,13 @@ private const val FIREBASE_API_KEY = "AIzaSyCKa6VmKV3X5n16Gt8ChokuHlSd1FX4RC4"
 private const val PREFS = "simusalama_offline_sync"
 private const val WORK_NAME = "simusalama-offline-gps-upload"
 
+private fun securePrefs(context: Context) = EncryptedSharedPreferences.create(
+    context, PREFS,
+    MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+)
+
 @CapacitorPlugin(name = "OfflineLocationSync")
 class OfflineLocationSyncPlugin : Plugin() {
     @PluginMethod
@@ -38,7 +46,7 @@ class OfflineLocationSyncPlugin : Plugin() {
             call.reject("Firebase refresh token is missing")
             return
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        securePrefs(context).edit()
             .putString("refresh_token", token).apply()
         call.resolve()
         OfflineLocationSyncWorker.enqueue(context)
@@ -89,7 +97,7 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
     }
 
     override fun doWork(): Result {
-        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = securePrefs(applicationContext)
         var refreshToken = prefs.getString("refresh_token", null) ?: return Result.success()
         val queue = QueueDb(applicationContext)
         try {
@@ -114,10 +122,11 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
                 if (phoneId.isBlank() || deviceId.isBlank() || imei.isBlank()) {
                     delete(id); continue
                 }
-                val phone = fetchPhone("phones", phoneId, token.first)
-                    ?: fetchPhone("lostPhones", phoneId, token.first)
-                    ?: run { delete(id); continue }
-                val fields = phone.optJSONObject("fields") ?: run { delete(id); continue }
+                var phone = fetchPhone("phones", phoneId, token.first)
+                if (phone == null) phone = fetchPhone("lostPhones", phoneId, token.first)
+                if (phone == null) { delete(id); continue }
+                val fields = phone.optJSONObject("fields")
+                if (fields == null) { delete(id); continue }
                 if (fieldString(fields, "trackingConsent") != "granted" ||
                     fieldString(fields, "trackingStatus") != "active" ||
                     fieldString(fields, "trackingDeviceId") != deviceId ||
@@ -168,8 +177,8 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
     }
 
     private fun refresh(refreshToken: String): Pair<String, String?>? {
-        val body = JSONObject().put("grant_type", "refresh_token").put("refresh_token", refreshToken)
-        val result = request("POST", "https://securetoken.googleapis.com/v1/token?key=$FIREBASE_API_KEY", null, body.toString(), "application/x-www-form-urlencoded")
+        val body = "grant_type=refresh_token&refresh_token=" + enc(refreshToken)
+        val result = request("POST", "https://securetoken.googleapis.com/v1/token?key=$FIREBASE_API_KEY", null, body, "application/x-www-form-urlencoded")
         if (result.first !in 200..299) return null
         val json = JSONObject(result.second)
         return (json.optString("id_token").takeIf { it.isNotBlank() } ?: return null) to json.optString("refresh_token")
