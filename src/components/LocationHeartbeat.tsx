@@ -276,13 +276,13 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
   if (phone.trackingConsent !== "granted"
     || phone.trackingStatus !== "active"
     || phone.trackingDeviceId !== currentDeviceId
-    || phone.trackingConsentDeviceId !== currentDeviceId) return;
+    || phone.trackingConsentDeviceId !== currentDeviceId) return false;
 
   const { latitude, longitude, accuracy } = position.coords;
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180
     || !Number.isFinite(accuracy) || accuracy < 0
-    || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return;
+    || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return false;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
   const capturedAt = position.timestamp || Date.now();
@@ -296,7 +296,7 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
   } catch (error) {
     publishRadar({ status: "send_failed", message: "GPS imepatikana lakini kuhifadhi kwenye hifadhi ya ndani kumeshindwa. Angalia nafasi ya simu na ruhusa za storage." });
     console.error("Could not persist GPS point in the durable offline queue", phone.id, error);
-    return;
+    return false;
   }
 
   publishRadar({
@@ -370,6 +370,7 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
       console.warn("GPS history queued, but phone summary mirror could not update", phone.id, error);
     });
   }
+  return true;
 }
 
 async function reportGpsState(phones: TrackedPhone[], status: string, message: string) {
@@ -444,7 +445,7 @@ export default function LocationHeartbeat() {
           }
         }
         if (!phones.length && watchId !== null) stopGpsWatch();
-        if (phones.length && watchId === null && !nativeWatchStarting && "geolocation" in navigator) startGpsWatch();
+        if (phones.length && watchId === null && !nativeWatchStarting && (Capacitor.isNativePlatform() || "geolocation" in navigator)) startGpsWatch();
       } catch (error) {
         console.error("Could not load consented registered phones for GPS tracking", error);
       } finally {
@@ -482,11 +483,12 @@ export default function LocationHeartbeat() {
 
         const battery = await getBatteryPercent();
         if (!active) return;
+        let locallySaved = false;
         for (const phone of phones) {
           if (!active) break;
-          // saveLocation queues Firestore's persistent offline write without
-          // waiting for network acknowledgement, so GPS collection keeps moving.
-          void saveLocation(phone, currentPosition, battery);
+          // Do not advance the movement baseline until IndexedDB confirms that
+          // this GPS fix is durably queued. Server upload may continue in background.
+          locallySaved = (await saveLocation(phone, currentPosition, battery)) || locallySaved;
           if (!navigator.onLine) {
             for (const { collectionName, id } of phone.refs) {
               void updateDoc(doc(db, collectionName, id), {
@@ -496,6 +498,10 @@ export default function LocationHeartbeat() {
               }).catch((error) => console.warn("Could not update offline GPS queue status", error));
             }
           }
+        }
+        if (!locallySaved) {
+          publishRadar({ status: "send_failed", message: "GPS imepatikana lakini haijahifadhiwa; mfumo utajaribu tena kwenye kipimo kijacho." });
+          return;
         }
         lastCoordinates = currentPosition.coords;
         try {
