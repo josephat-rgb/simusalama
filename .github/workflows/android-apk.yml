@@ -222,8 +222,10 @@ jobs:
           """)
           print("WorkManager dependency and native Capacitor plugin registration configured.")
           PY
-          mkdir -p android/app/src/main/java/tz/simusalama/app
-          cp android-native/OfflineLocationSyncPlugin.kt android/app/src/main/java/tz/simusalama/app/OfflineLocationSyncPlugin.kt
+          # Kotlin sources must live in the Kotlin source set; placing this
+          # file under src/main/java leaves Java unable to resolve the plugin.
+          mkdir -p android/app/src/main/kotlin/tz/simusalama/app
+          cp android-native/OfflineLocationSyncPlugin.kt android/app/src/main/kotlin/tz/simusalama/app/OfflineLocationSyncPlugin.kt
       - name: Configure stable Android release signing
         id: signing
         env:
