@@ -1022,3 +1022,25 @@ button, a, [role="button"] {
   .ss-user-radar-sweep,
   .ss-user-radar-crosshair { width: min(58vw, 220px); }
 }
+
+
+/* Fix user GPS radar sweep: rotation must retain its centring translation. */
+@keyframes ss-user-radar-sweep-rotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+.ss-user-radar-sweep {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(0deg);
+  transform-origin: 50% 50%;
+  animation: ss-user-radar-sweep-rotate 6s linear infinite !important;
+  will-change: transform;
+}
+@media (max-width: 640px) {
+  .ss-user-radar-sweep {
+    width: min(58vw, 220px);
+  }
+}
