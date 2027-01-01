@@ -348,6 +348,8 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     lastLocationAccuracy: accuracy,
     lastLocationStatus: navigator.onLine && remaining === 0 ? "live" : "offline_queued",
     lastLocationSource: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
+    // Keep device capture time separate from the later Firestore receipt/update time.
+    lastLocationCapturedAt: new Date(capturedAt),
     lastLocationUpdatedAt: serverTimestamp(),
   };
   // Canonical live marker shared by Android, web and Admin maps.
