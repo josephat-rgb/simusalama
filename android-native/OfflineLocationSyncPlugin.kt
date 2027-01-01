@@ -145,7 +145,7 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
                     .put("latitude", num(item.optDouble("latitude")))
                     .put("longitude", num(item.optDouble("longitude")))
                     .put("locationText", str(item.optString("locationText")))
-                    .put("battery", if (item.isNull("battery")) JSONObject.NULL else num(item.optDouble("battery")))
+                    .put("battery", if (item.isNull("battery")) JSONObject().put("nullValue", JSONObject.NULL) else num(item.optDouble("battery")) )
                     .put("accuracy", num(item.optDouble("accuracy")))
                     .put("source", str("android-background-gps"))
                     .put("status", str("received"))
@@ -168,7 +168,12 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
                     else -> return Result.retry()
                 }
             }
-            return Result.success()
+            val remainingDb = queue.readableDatabase
+            val remainingCursor = remainingDb.rawQuery("SELECT COUNT(*) FROM locations", null)
+            val remainingCount = if (remainingCursor.moveToFirst()) remainingCursor.getInt(0) else 0
+            remainingCursor.close()
+            remainingDb.close()
+            return if (remainingCount > 0) Result.retry() else Result.success()
         } catch (_: Exception) {
             return Result.retry()
         } finally {
