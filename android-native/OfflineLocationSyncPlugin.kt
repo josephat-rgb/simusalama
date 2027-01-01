@@ -162,9 +162,10 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
                 )
                 when {
                     response.first in 200..299 -> delete(id)
-                    response.first == 401 -> return Result.retry()
-                    response.first == 403 || response.first == 404 -> delete(id)
-                    response.first >= 500 || response.first == 0 -> return Result.retry()
+                    // A permission/configuration failure is not an acknowledgement.
+                    // Keep the durable queue intact and retry after auth/rules recover.
+                    response.first in 400..599 -> return Result.retry()
+                    response.first == 0 -> return Result.retry()
                     else -> return Result.retry()
                 }
             }
