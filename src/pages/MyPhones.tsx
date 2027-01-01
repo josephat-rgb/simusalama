@@ -38,6 +38,7 @@ export default function MyPhones() {
   const { t } = useLanguage();
   const [myPhones, setMyPhones] = useState<any[]>([]);
   const [deviceManagement, setDeviceManagement] = useState<DeviceManagementStatus | null>(null);
+  const [deviceManagementError, setDeviceManagementError] = useState("");
   const [lostReports, setLostReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -224,11 +225,28 @@ export default function MyPhones() {
   };
 
   useEffect(() => {
-    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
-      void NativeDeviceManagement.getDeviceManagementStatus()
-        .then(setDeviceManagement)
-        .catch((error) => console.warn("Device Owner status unavailable", error));
-    }
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      if (active) setDeviceManagementError("Ukaguzi haujajibiwa na Android ndani ya sekunde 8. Funga na fungua tena ukurasa; ikiwa itaendelea, native plugin inahitaji kurekebishwa.");
+    }, 8000);
+    NativeDeviceManagement.getDeviceManagementStatus()
+      .then((status) => {
+        if (!active) return;
+        window.clearTimeout(timeout);
+        setDeviceManagement(status);
+        setDeviceManagementError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        window.clearTimeout(timeout);
+        console.warn("Device Owner status unavailable", error);
+        setDeviceManagementError("Imeshindikana kusoma hali ya Device Owner kutoka Android. Jaribu kufungua upya app.");
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
   }, []);
 
   useEffect(() => {
@@ -323,12 +341,12 @@ export default function MyPhones() {
               <button type="button" disabled={deletingPhoneId === phone.id} onClick={() => void deletePhone(phone)} className="mt-3 w-full rounded-xl bg-red-700 px-4 py-3 text-sm font-extrabold text-white shadow-sm disabled:opacity-50">{deletingPhoneId === phone.id ? "Inafuta simu..." : "🗑 Futa Simu Hii"}</button>
               {Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && (
                 <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" aria-live="polite">
-                  <p className="font-semibold">Android Device Owner: {deviceManagement ? (deviceManagement.isDeviceOwner ? "YES" : "NO") : "Inakaguliwa..."}</p>
+                  <p className="font-semibold">Android Device Owner: {deviceManagement ? (deviceManagement.isDeviceOwner ? "YES" : "NO") : deviceManagementError ? "Haijajibiwa" : "Inakaguliwa..."}</p>
                   <p className="mt-1 text-xs text-slate-600">{deviceManagement
                     ? deviceManagement.isDeviceOwner
                       ? (deviceManagement.supportedRemoteLocationControl ? "Remote system Location control inasaidiwa na Android hii." : "Device Owner imethibitishwa; remote Location control ya mfumo haiungwi mkono kwenye Android hii.")
                       : "SimuSalama si Device Owner. Device Admin Apps pekee haitoshi kuwasha GPS ya mfumo kwa mbali."
-                    : "Inasoma hali halisi kutoka Android DevicePolicyManager."}</p>
+                    : deviceManagementError || "Inasoma hali halisi kutoka Android DevicePolicyManager."}</p>
                 </div>
               )}
               <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
