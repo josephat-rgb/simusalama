@@ -27,7 +27,7 @@ type TrackedPhone = {
 
 const LAST_POINT_PREFIX = "SIMU_YANGU_LAST_POINT_";
 type RadarState = {
-  status: "starting" | "background_active" | "gps_fix" | "offline_queued" | "syncing" | "live" | "permission_denied" | "gps_unavailable" | "gps_low_accuracy" | "send_failed";
+  status: "starting" | "background_active" | "waiting_for_fix" | "gps_fix" | "offline_queued" | "syncing" | "live" | "permission_denied" | "gps_unavailable" | "gps_low_accuracy" | "send_failed";
   pending: number;
   lastCapturedAt: number | null;
   lastSentAt: number | null;
@@ -427,19 +427,26 @@ export default function LocationHeartbeat() {
       try {
         phones = await loadConsentedPhones(userId, deviceId);
         if (navigator.onLine && phones.length) {
-          void flushOfflineLocationQueue(phones, deviceId)
-            .then((pending) => publishRadar({
+          void (async () => {
+            const queueDb = await openOfflineLocationDb();
+            let queuedBefore = 0;
+            try { queuedBefore = await getOfflineLocationCount(queueDb); } finally { queueDb.close(); }
+            const pending = await flushOfflineLocationQueue(phones, deviceId);
+            const uploaded = queuedBefore > pending;
+            publishRadar({
               pending,
-              status: pending ? "offline_queued" : "live",
-              lastSentAt: pending ? undefined : Date.now(),
+              status: pending ? "offline_queued" : uploaded ? "live" : "waiting_for_fix",
+              ...(uploaded ? { lastSentAt: Date.now() } : {}),
               message: pending
                 ? "Foleni ya offline bado ina locations zinazosubiri server."
-                : "Foleni ya offline imesawazishwa na server.",
-            }))
-            .catch((error) => {
-              publishRadar({ status: "send_failed", message: "Locations zimebaki salama kwenye foleni ya simu; upload itajaribiwa tena." });
-              console.warn("Background retry of offline GPS queue failed", error);
+                : uploaded
+                  ? "Locations zilizokuwa kwenye foleni zimepokelewa na server."
+                  : "Hakuna location mpya kwenye foleni. Mfumo unasubiri GPS fix mpya; muda wa GPS unaoonekana ni wa rekodi ya mwisho.",
             });
+          })().catch((error) => {
+            publishRadar({ status: "send_failed", message: "Locations zimebaki salama kwenye foleni ya simu; upload itajaribiwa tena." });
+            console.warn("Background retry of offline GPS queue failed", error);
+          });
         }
         if (phones.length && !lastCoordinates) {
           try {
@@ -711,12 +718,25 @@ export default function LocationHeartbeat() {
         try {
           // Firestore persistentLocalCache stores offline writes on-device and
           // automatically replays them when connectivity returns.
-          publishRadar({ status: "syncing", message: "Inatuma locations zilizohifadhiwa offline..." });
+          const queueDb = await openOfflineLocationDb();
+          let queuedBefore = 0;
+          try { queuedBefore = await getOfflineLocationCount(queueDb); } finally { queueDb.close(); }
+          publishRadar({ status: queuedBefore ? "syncing" : "waiting_for_fix", message: queuedBefore ? "Inatuma locations zilizohifadhiwa offline..." : "Hakuna location mpya inayosubiri kutumwa; mfumo unasubiri GPS fix mpya." });
           const localPending = await flushOfflineLocationQueue(phones, deviceId);
           await waitForPendingWrites(db);
           if (active) {
-            publishRadar({ status: localPending ? "offline_queued" : "live", pending: localPending, lastSentAt: localPending ? undefined : Date.now(), message: localPending ? "Baadhi ya locations bado zinasubiri kutumwa." : "Foleni imesawazishwa; location zimetumwa server." });
-            await reportGpsState(phones, "live", "Locations zilizokuwa kwenye foleni ya offline zimesawazishwa na server.");
+            const uploaded = queuedBefore > localPending;
+            publishRadar({
+              status: localPending ? "offline_queued" : uploaded ? "live" : "waiting_for_fix",
+              pending: localPending,
+              ...(uploaded ? { lastSentAt: Date.now() } : {}),
+              message: localPending
+                ? "Baadhi ya locations bado zinasubiri kutumwa."
+                : uploaded
+                  ? "Locations zilizokuwa kwenye foleni zimepokelewa na server."
+                  : "Hakuna location mpya kwenye foleni; GPS inasubiri fix mpya.",
+            });
+            if (uploaded) await reportGpsState(phones, "live", "Locations zilizokuwa kwenye foleni ya offline zimesawazishwa na server.");
           }
         } catch (error) {
           console.warn("SimuSalama offline location sync failed; queued records retained", error);
