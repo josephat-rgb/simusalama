@@ -807,9 +807,14 @@ export default function LocationHeartbeat() {
     };
 
     const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user && Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && user.refreshToken) {
-        void NativeOfflineLocationSync.setAuth({ refreshToken: user.refreshToken })
-          .catch((error) => console.warn("Could not refresh native offline GPS worker credentials", error));
+      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+        if (user?.refreshToken) {
+          void NativeOfflineLocationSync.setAuth({ refreshToken: user.refreshToken })
+            .catch((error) => console.warn("Could not refresh native offline GPS worker credentials", error));
+        } else {
+          void NativeOfflineLocationSync.clearAuth()
+            .catch((error) => console.warn("Could not clear signed-out native GPS credentials", error));
+        }
       }
       stopGpsWatch();
       userId = user?.uid || "";
