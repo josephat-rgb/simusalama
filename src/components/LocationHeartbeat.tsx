@@ -149,7 +149,7 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
 }
 
 const MIN_POINT_INTERVAL_MS = 5_000;
-const MIN_MOVE_METERS = 20;
+const MIN_MOVE_METERS = 40;
 const MAX_ACCEPTED_ACCURACY_METERS = 100;
 const REFRESH_PHONES_MS = 60_000;
 
@@ -482,7 +482,7 @@ export default function LocationHeartbeat() {
           backgroundMessage: "Huduma ya ulinzi wa kifaa inaendelea.",
           requestPermissions: true,
           stale: false,
-          distanceFilter: 5,
+          distanceFilter: 40,
         }, (location, error) => {
           if (error) {
             onPositionError(error);
