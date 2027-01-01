@@ -9,7 +9,11 @@ import {
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
 
-const NativeBackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
+const NativeBackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");\n\ntype NativeOfflineLocationSync = {
+  setAuth(options: { refreshToken: string }): Promise<void>;
+  enqueue(options: { record: OfflineLocation }): Promise<{ queued: boolean }>;
+};
+const NativeOfflineLocationSync = registerPlugin<NativeOfflineLocationSync>("OfflineLocationSync");
 
 type PhoneRef = { collectionName: "phones" | "lostPhones"; id: string };
 type TrackedPhone = {
@@ -305,6 +309,17 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     publishRadar({ status: "send_failed", message: "GPS imepatikana lakini kuhifadhi kwenye hifadhi ya ndani kumeshindwa. Angalia nafasi ya simu na ruhusa za storage." });
     console.error("Could not persist GPS point in the durable offline queue", phone.id, error);
     return false;
+  }
+
+  // Mirror the durable IndexedDB record into Android's native SQLite queue.
+  // WorkManager can upload it after WebView suspension or process recreation.
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+    void NativeOfflineLocationSync.enqueue({
+      record: {
+        id: queueId, phoneId: phone.id, imei: phone.imei, userId: phone.userId, ownerId: phone.ownerId,
+        latitude, longitude, locationText, battery, accuracy, capturedAt, trackingDeviceId: currentDeviceId,
+      },
+    }).catch((error) => console.warn("Native Android GPS queue mirror failed; IndexedDB copy retained", error));
   }
 
   publishRadar({
@@ -790,6 +805,10 @@ export default function LocationHeartbeat() {
     };
 
     const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user && Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android" && user.refreshToken) {
+        void NativeOfflineLocationSync.setAuth({ refreshToken: user.refreshToken })
+          .catch((error) => console.warn("Could not refresh native offline GPS worker credentials", error));
+      }
       stopGpsWatch();
       userId = user?.uid || "";
       phones = [];
