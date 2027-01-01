@@ -13,6 +13,7 @@ const NativeBackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>(
 
 type NativeOfflineLocationSync = {
   setAuth(options: { refreshToken: string }): Promise<void>;
+  clearAuth(): Promise<void>;
   enqueue(options: { record: OfflineLocation }): Promise<{ queued: boolean }>;
 };
 const NativeOfflineLocationSync = registerPlugin<NativeOfflineLocationSync>("OfflineLocationSync");
