@@ -89,7 +89,7 @@ private class QueueDb(context: Context) : SQLiteOpenHelper(context, "simusalama_
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 }
 
-class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+class OfflineLocationSyncWorker(private val appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
     companion object {
         fun enqueue(context: Context) {
             val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -104,12 +104,12 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
         }
     }
 
-    override fun doWork(): Result {
-        val prefs = securePrefs(applicationContext)
-        var refreshToken = prefs.getString("refresh_token", null) ?: return Result.success()
-        val queue = QueueDb(applicationContext)
+    override fun doWork(): androidx.work.ListenableWorker.Result {
+        val prefs = securePrefs(appContext)
+        var refreshToken = prefs.getString("refresh_token", null) ?: return androidx.work.ListenableWorker.Result.success()
+        val queue = QueueDb(appContext)
         try {
-            var token = refresh(refreshToken) ?: return Result.retry()
+            var token = refresh(refreshToken) ?: return androidx.work.ListenableWorker.Result.retry()
             val newRefresh = token.second
             if (!newRefresh.isNullOrBlank()) {
                 refreshToken = newRefresh
@@ -123,7 +123,6 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
             db.close()
 
             for ((id, item) in items) {
-                if (isStopped) return Result.retry()
                 val phoneId = item.optString("phoneId")
                 val deviceId = item.optString("trackingDeviceId")
                 val imei = item.optString("imei")
@@ -172,9 +171,9 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
                     response.first in 200..299 -> delete(id)
                     // A permission/configuration failure is not an acknowledgement.
                     // Keep the durable queue intact and retry after auth/rules recover.
-                    response.first in 400..599 -> return Result.retry()
-                    response.first == 0 -> return Result.retry()
-                    else -> return Result.retry()
+                    response.first in 400..599 -> return androidx.work.ListenableWorker.Result.retry()
+                    response.first == 0 -> return androidx.work.ListenableWorker.Result.retry()
+                    else -> return androidx.work.ListenableWorker.Result.retry()
                 }
             }
             val remainingDb = queue.readableDatabase
@@ -182,9 +181,9 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
             val remainingCount = if (remainingCursor.moveToFirst()) remainingCursor.getInt(0) else 0
             remainingCursor.close()
             remainingDb.close()
-            return if (remainingCount > 0) Result.retry() else Result.success()
+            return if (remainingCount > 0) androidx.work.ListenableWorker.Result.retry() else androidx.work.ListenableWorker.Result.success()
         } catch (_: Exception) {
-            return Result.retry()
+            return androidx.work.ListenableWorker.Result.retry()
         } finally {
             queue.close()
         }
@@ -229,7 +228,7 @@ class OfflineLocationSyncWorker(context: Context, params: WorkerParameters) : Wo
     private fun num(value: Double) = JSONObject().put("doubleValue", value)
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
     private fun delete(id: String) {
-        val db = QueueDb(applicationContext).writableDatabase
+        val db = QueueDb(appContext).writableDatabase
         db.delete("locations", "id=?", arrayOf(id))
         db.close()
     }
