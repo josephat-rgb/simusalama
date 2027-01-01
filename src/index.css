@@ -968,3 +968,57 @@ button, a, [role="button"] {
 .ss-user-radar-map .leaflet-control-container{position:relative;z-index:700}
 @media(max-width:640px){.ss-user-radar-rings,.ss-user-radar-sweep{width:min(58vw,220px)}}
 @media(prefers-reduced-motion:reduce){.ss-user-radar-sweep{animation:none;opacity:.55}}
+
+
+/* GPS radar alignment: keep every radar layer on the exact same map centre. */
+.ss-user-radar-map,
+.ss-user-radar-map .leaflet-container {
+  background: #071b32;
+}
+.ss-user-radar {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+.ss-user-radar-rings,
+.ss-user-radar-sweep,
+.ss-user-radar-crosshair,
+.ss-user-radar-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+.ss-user-radar-rings {
+  width: min(58vw, 260px);
+  max-width: 68%;
+}
+.ss-user-radar-sweep {
+  width: min(58vw, 260px);
+  max-width: 68%;
+  pointer-events: none;
+}
+.ss-user-radar-crosshair {
+  width: min(58vw, 260px);
+  max-width: 68%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    linear-gradient(90deg, transparent calc(50% - .5px), rgba(103,232,249,.32) 50%, transparent calc(50% + .5px)),
+    linear-gradient(transparent calc(50% - .5px), rgba(103,232,249,.32) 50%, transparent calc(50% + .5px));
+}
+.ss-user-radar-center {
+  z-index: 4;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ecfeff;
+  border-radius: 50%;
+  background: #22d3ee;
+  box-shadow: 0 0 0 7px rgba(34,211,238,.2), 0 0 22px 7px rgba(34,211,238,.9);
+}
+@media (max-width: 640px) {
+  .ss-user-radar-rings,
+  .ss-user-radar-sweep,
+  .ss-user-radar-crosshair { width: min(58vw, 220px); }
+}
