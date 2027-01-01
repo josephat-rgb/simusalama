@@ -199,7 +199,7 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
 }
 
 const MIN_POINT_INTERVAL_MS = 5_000;
-const MIN_MOVE_METERS = 40;
+const MIN_MOVE_METERS = 15;
 // Reject GPS drift by requiring a short cluster of accurate, mutually consistent fixes.
 const MAX_STABLE_ACCURACY_METERS = 35;
 // Allow a moving handset to travel between native GPS callbacks while still
@@ -370,7 +370,7 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     lastLocationUpdatedAt: serverTimestamp(),
   };
   // Canonical live marker shared by Android, web and Admin maps.
-  // This runs only after the 40-metre movement gate accepts a GPS fix.
+  // This runs only after the GPS movement/accuracy gate accepts a GPS fix.
   if (navigator.onLine && remaining === 0) {
     void setDoc(doc(db, "live_locations", phone.userId), {
       userId: phone.userId,
@@ -547,7 +547,7 @@ export default function LocationHeartbeat() {
         // that silently raised the effective threshold to 70–90m on normal fixes.
         const effectiveMovementThreshold = Math.max(
           MIN_MOVE_METERS,
-          Math.min(55, (previousAccuracy + currentAccuracy) * 0.75 + 10),
+          Math.min(35, (previousAccuracy + currentAccuracy) * 0.5 + 8),
         );
         const movedEnough = !lastCoordinates || movementDistance >= effectiveMovementThreshold;
         // Require stable fixes and movement beyond the GPS uncertainty radius.
