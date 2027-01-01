@@ -9,7 +9,9 @@ import {
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
 
-const NativeBackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");\n\ntype NativeOfflineLocationSync = {
+const NativeBackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
+
+type NativeOfflineLocationSync = {
   setAuth(options: { refreshToken: string }): Promise<void>;
   enqueue(options: { record: OfflineLocation }): Promise<{ queued: boolean }>;
 };
