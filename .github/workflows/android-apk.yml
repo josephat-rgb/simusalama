@@ -137,8 +137,19 @@ jobs:
           app = Path("android/app/build.gradle")
           app_source = app.read_text()
           if "com.google.gms.google-services" not in app_source:
-              app.write_text(app_source.rstrip() + "\n\napply plugin: 'com.google.gms.google-services'\n")
-          print("Firebase Android configuration verified for tz.simusalama.app")
+              app_source = app_source.rstrip() + "\n\napply plugin: 'com.google.gms.google-services'\n"
+          # Native offline GPS queue requires WorkManager and encrypted token storage.
+          if "androidx.work:work-runtime-ktx" not in app_source or "androidx.security:security-crypto" not in app_source:
+              match = re.search(r"dependencies\\s*\\{", app_source)
+              if not match:
+                  raise SystemExit("Could not find Android app dependencies block")
+              insert = match.end()
+              app_source = app_source[:insert] + """
+              implementation 'androidx.work:work-runtime-ktx:2.10.1'
+              implementation 'androidx.security:security-crypto:1.1.0'
+          """ + app_source[insert:]
+          app.write_text(app_source)
+          print("Firebase and native offline GPS dependencies verified for tz.simusalama.app")
           PY
       - name: Set Android 9 minimum compatibility
         run: |
