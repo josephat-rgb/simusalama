@@ -199,11 +199,12 @@ jobs:
           import re
           app = Path("android/app/build.gradle")
           source = app.read_text()
-          if "androidx.work:work-runtime-ktx" not in source:
+          if "androidx.work:work-runtime-ktx" not in source or "androidx.security:security-crypto" not in source:
               match = re.search(r"dependencies\s*\{", source)
               if not match:
                   raise SystemExit("Could not find Android app dependencies block")
-              source = source[:match.end()] + '\n    implementation "androidx.work:work-runtime-ktx:2.10.0"\n' + source[match.end():]
+              additions = '\n    implementation "androidx.work:work-runtime-ktx:2.10.0"\n    implementation "androidx.security:security-crypto:1.1.0-alpha06"\n'
+              source = source[:match.end()] + additions + source[match.end():]
           app.write_text(source)
           main = Path("android/app/src/main/java/tz/simusalama/app/MainActivity.java")
           main.parent.mkdir(parents=True, exist_ok=True)
