@@ -45,6 +45,53 @@ export default function MyPhones() {
   const [consentMessage, setConsentMessage] = useState("");
   const [deletingPhoneId, setDeletingPhoneId] = useState("");
   const [deleteMessage, setDeleteMessage] = useState("");
+  const [remoteGpsBusyId, setRemoteGpsBusyId] = useState("");
+  const [remoteGpsMessage, setRemoteGpsMessage] = useState("");
+
+  const requestRemoteGps = async (phone: any) => {
+    const owner = auth.currentUser;
+    if (!owner || (phone.ownerId !== owner.uid && phone.userId !== owner.uid)) {
+      setRemoteGpsMessage("Ombi limekataliwa: akaunti hii si mmiliki wa simu.");
+      return;
+    }
+    setRemoteGpsBusyId(phone.id);
+    setRemoteGpsMessage("");
+    try {
+      const idToken = await owner.getIdToken();
+      const response = await fetch(apiUrl("/api/device-push"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
+        body: JSON.stringify({ operation: "create-gps-command", phoneId: phone.id, command: "ENABLE_GPS" }),
+      });
+      const created = await response.json().catch(() => ({}));
+      if (!response.ok || !created.ok || !created.commandId) throw new Error(created.error || "Amri haikutumwa.");
+      setRemoteGpsMessage("Amri imetumwa kwa app ya kifaa. Inasubiri uthibitisho wa GPS...");
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 2500));
+        const freshToken = await owner.getIdToken();
+        const check = await fetch(apiUrl("/api/device-push"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + freshToken },
+          body: JSON.stringify({ operation: "get-gps-command", commandId: created.commandId }),
+        });
+        const state = await check.json().catch(() => ({}));
+        if (!check.ok || !state.ok) continue;
+        if (state.command?.status === "success" && state.command?.locationEnabled === true) {
+          setRemoteGpsMessage("SUCCESS: Android imethibitisha kuwa system Location imewashwa.");
+          return;
+        }
+        if (state.command?.status === "failed" || state.command?.status === "delivery_failed") {
+          setRemoteGpsMessage("FAILED: " + (state.command?.reason || state.command?.status));
+          return;
+        }
+      }
+      setRemoteGpsMessage("Amri imetumwa, lakini kifaa hakijarudisha uthibitisho bado. Hii si SUCCESS; angalia tena baadaye.");
+    } catch (error) {
+      setRemoteGpsMessage("Imeshindikana: " + (error instanceof Error ? error.message : "Hitilafu ya mtandao."));
+    } finally {
+      setRemoteGpsBusyId("");
+    }
+  };
 
   const deletePhone = async (phone: any) => {
     const uid = auth.currentUser?.uid;
@@ -284,6 +331,13 @@ export default function MyPhones() {
                     : "Inasoma hali halisi kutoka Android DevicePolicyManager."}</p>
                 </div>
               )}
+              <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+                <p className="font-bold text-indigo-950">Remote GPS — idhini ya mmiliki kupitia Web Account</p>
+                <p className="mt-1 text-xs text-indigo-900">Amri inalenga app iliyosajiliwa kwenye kifaa hiki. GPS itawashwa kimyakimya tu ikiwa Android imetambua SimuSalama kama Device Owner na inaruhusu uwezo huo.</p>
+                <button type="button" disabled={remoteGpsBusyId === phone.id || !phone.trackingDeviceId} onClick={() => void requestRemoteGps(phone)} className="mt-2 w-full rounded-lg bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{remoteGpsBusyId === phone.id ? "Inatuma / inasubiri majibu..." : "Omba Kuwasha GPS kwa Mbali"}</button>
+                {!phone.trackingDeviceId && <p className="mt-1 text-xs text-red-700">Hakuna kifaa lengwa kilichounganishwa na app.</p>}
+                {remoteGpsMessage && <p className="mt-2 text-sm font-semibold text-indigo-950" role="status" aria-live="polite">{remoteGpsMessage}</p>}
+              </div>
               <p className="text-xs text-gray-600">Registered - Real Format • GSMA haijathibitishwa</p>
               <p className="text-sm text-gray-600">Mahali: {phone.location || phone.lastLocation || "-"}</p>
               <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" role="status" aria-live="polite">
