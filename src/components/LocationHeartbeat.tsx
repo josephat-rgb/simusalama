@@ -193,7 +193,12 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
 
 const MIN_POINT_INTERVAL_MS = 5_000;
 const MIN_MOVE_METERS = 40;
-const MAX_ACCEPTED_ACCURACY_METERS = 100;
+// Reject GPS drift by requiring a short cluster of accurate, mutually consistent fixes.
+const MAX_STABLE_ACCURACY_METERS = 25;
+const MAX_STABLE_CLUSTER_METERS = 20;
+const MIN_STABLE_FIXES = 3;
+const MIN_STABLE_SPAN_MS = 8_000;
+const MAX_STABLE_WINDOW_MS = 20_000;
 const REFRESH_PHONES_MS = 60_000;
 
 async function getBatteryPercent(): Promise<number | null> {
@@ -399,6 +404,7 @@ export default function LocationHeartbeat() {
     let pendingPosition: GeolocationPosition | null = null;
     let pendingWriteTimer: number | undefined;
     let lastCoordinates: GeolocationCoordinates | null = null;
+    let stableFixes: GeolocationPosition[] = [];
     let lastWrittenAt = 0;
     let lastGpsError = "";
 
@@ -462,13 +468,40 @@ export default function LocationHeartbeat() {
       pendingPosition = null;
       try {
         const accuracy = currentPosition.coords.accuracy;
-        if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > MAX_ACCEPTED_ACCURACY_METERS) {
+        if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > MAX_STABLE_ACCURACY_METERS) {
+          stableFixes = [];
           if (lastGpsError !== "low_accuracy") {
             lastGpsError = "low_accuracy";
-            void reportGpsState(phones, "gps_low_accuracy", "GPS imepatikana lakini usahihi wake ni mdogo; mfumo unasubiri kipimo sahihi zaidi.");
+            void reportGpsState(phones, "gps_low_accuracy", "GPS bado haijatulia au usahihi wake ni mdogo; mfumo unasubiri vipimo sahihi zaidi kabla ya kurekodi.");
           }
           return;
         }
+
+        const fixTime = currentPosition.timestamp || Date.now();
+        const firstFix = stableFixes[0];
+        if (firstFix && fixTime - firstFix.timestamp > MAX_STABLE_WINDOW_MS) stableFixes = [];
+        const anchor = stableFixes[0];
+        if (anchor && distanceMeters(anchor.coords, currentPosition.coords) > MAX_STABLE_CLUSTER_METERS) {
+          stableFixes = [];
+        }
+        stableFixes.push(currentPosition);
+        if (stableFixes.length > MIN_STABLE_FIXES) stableFixes = stableFixes.slice(-MIN_STABLE_FIXES);
+        const stableSpan = stableFixes.length > 1
+          ? stableFixes[stableFixes.length - 1].timestamp - stableFixes[0].timestamp
+          : 0;
+        if (stableFixes.length < MIN_STABLE_FIXES || stableSpan < MIN_STABLE_SPAN_MS) return;
+
+        // Average the stable cluster to suppress single-fix coordinate jumps.
+        const stablePosition = {
+          coords: {
+            ...currentPosition.coords,
+            latitude: stableFixes.reduce((sum, fix) => sum + fix.coords.latitude, 0) / stableFixes.length,
+            longitude: stableFixes.reduce((sum, fix) => sum + fix.coords.longitude, 0) / stableFixes.length,
+            accuracy: Math.max(...stableFixes.map((fix) => fix.coords.accuracy)),
+          },
+          timestamp: stableFixes[stableFixes.length - 1].timestamp,
+        } as GeolocationPosition;
+        stableFixes = [];
 
         const now = Date.now();
         const elapsed = now - lastWrittenAt;
@@ -478,9 +511,14 @@ export default function LocationHeartbeat() {
           return;
         }
 
+        const movementDistance = lastCoordinates ? distanceMeters(lastCoordinates, stablePosition.coords) : Number.POSITIVE_INFINITY;
+        const uncertaintyMargin = lastCoordinates
+          ? Math.max(0, Number(lastCoordinates.accuracy || 0)) + stablePosition.coords.accuracy
+          : 0;
         const movedEnough = !lastCoordinates
-          || distanceMeters(lastCoordinates, currentPosition.coords) >= MIN_MOVE_METERS;
-        // No periodic writes while stationary: keep the last-known map marker.
+          || movementDistance >= MIN_MOVE_METERS + uncertaintyMargin;
+        // Require stable fixes and movement beyond the GPS uncertainty radius.
+        // Stationary GPS drift is ignored and never enters the offline queue.
         if (!movedEnough) return;
 
         const battery = await getBatteryPercent();
@@ -490,7 +528,7 @@ export default function LocationHeartbeat() {
           if (!active) break;
           // Do not advance the movement baseline until IndexedDB confirms that
           // this GPS fix is durably queued. Server upload may continue in background.
-          locallySaved = (await saveLocation(phone, currentPosition, battery)) || locallySaved;
+          locallySaved = (await saveLocation(phone, stablePosition, battery)) || locallySaved;
           if (!navigator.onLine) {
             for (const { collectionName, id } of phone.refs) {
               void updateDoc(doc(db, collectionName, id), {
@@ -505,7 +543,7 @@ export default function LocationHeartbeat() {
           publishRadar({ status: "send_failed", message: "GPS imepatikana lakini haijahifadhiwa; mfumo utajaribu tena kwenye kipimo kijacho." });
           return;
         }
-        lastCoordinates = currentPosition.coords;
+        lastCoordinates = stablePosition.coords;
         try {
           const trackedPhone = phones[0];
           if (trackedPhone) localStorage.setItem(
@@ -567,7 +605,7 @@ export default function LocationHeartbeat() {
           backgroundMessage: "Huduma ya ulinzi wa kifaa inaendelea.",
           requestPermissions: true,
           stale: false,
-          distanceFilter: 40,
+          distanceFilter: 10,
         }, (location, error) => {
           if (error) {
             onPositionError(error);
@@ -608,7 +646,7 @@ export default function LocationHeartbeat() {
       watchId = navigator.geolocation.watchPosition(
         (position) => { void onPosition(position); },
         onPositionError,
-        { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 25_000 },
       );
     }
 
