@@ -79,6 +79,18 @@ function openOfflineLocationDb(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
   });
 }
+async function requestDurableLocationStorage() {
+  try {
+    // Ask Chromium/WebView not to evict the offline queue under storage pressure.
+    const storage = navigator.storage;
+    if (storage?.persist && !(await storage.persisted?.())) {
+      const granted = await storage.persist();
+      if (!granted) console.warn("Android WebView did not grant persistent storage; offline queue remains subject to OS storage policy.");
+    }
+  } catch (error) {
+    console.warn("Could not request persistent storage for the offline GPS queue", error);
+  }
+}
 async function putOfflineLocation(record: OfflineLocation): Promise<number> {
   const db = await openOfflineLocationDb();
   try {
@@ -401,7 +413,19 @@ export default function LocationHeartbeat() {
       try {
         phones = await loadConsentedPhones(userId, deviceId);
         if (navigator.onLine && phones.length) {
-          void flushOfflineLocationQueue(phones, deviceId).then((pending) => publishRadar({ pending }));
+          void flushOfflineLocationQueue(phones, deviceId)
+            .then((pending) => publishRadar({
+              pending,
+              status: pending ? "offline_queued" : "live",
+              lastSentAt: pending ? undefined : Date.now(),
+              message: pending
+                ? "Foleni ya offline bado ina locations zinazosubiri server."
+                : "Foleni ya offline imesawazishwa na server.",
+            }))
+            .catch((error) => {
+              publishRadar({ status: "send_failed", message: "Locations zimebaki salama kwenye foleni ya simu; upload itajaribiwa tena." });
+              console.warn("Background retry of offline GPS queue failed", error);
+            });
         }
         if (phones.length && !lastCoordinates) {
           try {
@@ -640,6 +664,7 @@ export default function LocationHeartbeat() {
       userId = id;
       deviceId = getTrackingDeviceId();
       publishRadar({ status: "starting", message: "Inakagua ruhusa na simu zilizoidhinishiwa tracking." });
+      void requestDurableLocationStorage();
       void refreshPhones();
       if (refreshTimer) window.clearInterval(refreshTimer);
       refreshTimer = window.setInterval(() => void refreshPhones(), REFRESH_PHONES_MS);
