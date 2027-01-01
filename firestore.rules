@@ -190,9 +190,31 @@ service cloud.firestore {
 
     match /locationHistory/{locationId} {
       allow read: if isSystem() || ownsDocument();
-      allow create: if isSystem() || ownsNewDocument();
-      allow update: if isSystem();
-      allow update, delete: if isSystem();
+      allow create: if isSystem() || (
+        ownsNewDocument()
+        && request.resource.data.get("trackingConsent", "") == "granted"
+        && request.resource.data.get("trackingStatus", "") == "active"
+        && request.resource.data.get("trackingDeviceId", "") == request.resource.data.get("trackingConsentDeviceId", "")
+      );
+      // Permit an owner to retry/upsert only their own consented device's GPS
+      // record. Identity and authorization fields are immutable; all other
+      // changes are limited to GPS payload and server receipt metadata.
+      allow update: if isSystem() || (
+        ownsDocument()
+        && request.resource.data.get("userId", "") == resource.data.get("userId", "")
+        && request.resource.data.get("ownerId", "") == resource.data.get("ownerId", "")
+        && request.resource.data.get("phoneId", "") == resource.data.get("phoneId", "")
+        && request.resource.data.get("imei", "") == resource.data.get("imei", "")
+        && request.resource.data.get("trackingDeviceId", "") == resource.data.get("trackingDeviceId", "")
+        && request.resource.data.get("trackingConsentDeviceId", "") == resource.data.get("trackingConsentDeviceId", "")
+        && request.resource.data.get("trackingConsent", "") == "granted"
+        && request.resource.data.get("trackingStatus", "") == "active"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "latitude", "longitude", "locationText", "battery", "accuracy",
+          "source", "status", "capturedAt", "createdAt"
+        ])
+      );
+      allow delete: if isSystem();
     }
 
     match /payments/{paymentId} {
