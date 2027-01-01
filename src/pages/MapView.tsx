@@ -84,7 +84,7 @@ export default function MapView() {
         </div>
         <p className="text-gray-500 mt-1">Simu Zilizopotea na Zilizopatikana - {shown.length} kwenye Ramani</p>
 
-        <div className="rounded-2xl h-[400px] mt-6 shadow overflow-hidden border-2 border-blue-100">
+        <div className="ss-user-radar-map relative rounded-2xl h-[400px] mt-6 shadow overflow-hidden border-2 border-blue-100">
           {loading ? <SimuSalamaLoader /> : (
             <MapContainer center={[-6.7924, 39.2083]} zoom={7} style={{ height: "100%", width: "100%" }}>
               <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -97,6 +97,15 @@ export default function MapView() {
               ))}
             </MapContainer>
           )}
+          <div className="ss-user-radar" aria-hidden="true">
+            <div className="ss-user-radar-rings">
+              <i /><i /><i />
+              <span />
+            </div>
+            <div className="ss-user-radar-sweep" />
+            <div className="ss-user-radar-crosshair" />
+            <div className="ss-user-radar-center" />
+          </div>
         </div>
 
         <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 shadow-sm">
