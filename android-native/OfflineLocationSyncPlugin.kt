@@ -1,6 +1,10 @@
 package tz.simusalama.app
 
 import android.content.Context
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.location.LocationManager
+import android.os.Build
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -39,6 +43,55 @@ private fun securePrefs(context: Context) = EncryptedSharedPreferences.create(
 
 @CapacitorPlugin(name = "OfflineLocationSync")
 class OfflineLocationSyncPlugin : Plugin() {
+    // Reports the real Android Device Owner state. Device Admin activation is
+    // deliberately not treated as Device Owner provisioning.
+    @PluginMethod
+    fun getDeviceManagementStatus(call: PluginCall) {
+        try {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            val isOwner = dpm.isDeviceOwnerApp(context.packageName)
+            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                locationManager.isLocationEnabled
+            } else {
+                @Suppress("DEPRECATION")
+                android.provider.Settings.Secure.getInt(context.contentResolver, android.provider.Settings.Secure.LOCATION_MODE, 0) != 0
+            }
+            call.resolve(JSObject()
+                .put("isDeviceOwner", isOwner)
+                .put("locationEnabled", locationEnabled)
+                .put("supportedRemoteLocationControl", isOwner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                .put("androidSdk", Build.VERSION.SDK_INT)
+                .put("packageName", context.packageName))
+        } catch (e: Exception) {
+            call.reject("Could not inspect Android device-owner status", e)
+        }
+    }
+
+    // Android only permits a Device Owner to change the system location switch.
+    @PluginMethod
+    fun setLocationEnabled(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            call.reject("Remote system location control requires Android 11 or later")
+            return
+        }
+        try {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            if (!dpm.isDeviceOwnerApp(context.packageName)) {
+                call.reject("SimuSalama is not provisioned as Device Owner on this phone")
+                return
+            }
+            val enabled = call.getBoolean("enabled")
+            if (enabled == null) {
+                call.reject("enabled is required")
+                return
+            }
+            dpm.setLocationEnabled(ComponentName(context, SimuSalamaDeviceAdminReceiver::class.java), enabled)
+            call.resolve(JSObject().put("isDeviceOwner", true).put("locationEnabled", enabled))
+        } catch (e: Exception) {
+            call.reject("Android rejected the remote location setting change", e)
+        }
+    }
     @PluginMethod
     fun setAuth(call: PluginCall) {
         val token = call.getString("refreshToken")?.trim()
