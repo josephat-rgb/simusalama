@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { BackgroundGeolocationPlugin } from "@capacitor-community/background-geolocation";
 import { onAuthStateChanged } from "firebase/auth";
 import {
-  collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, waitForPendingWrites, where,
+  collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, waitForPendingWrites, where, writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getTrackingDeviceId } from "../lib/trackingDevice";
@@ -99,53 +99,84 @@ function getOfflineLocationCount(db: IDBDatabase): Promise<number> {
     request.onerror = () => reject(request.error);
   });
 }
+let offlineQueueFlushPromise: Promise<number> | null = null;
+
 async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: string): Promise<number> {
+  if (offlineQueueFlushPromise) return offlineQueueFlushPromise;
   if (!navigator.onLine || !phones.length) return getRadarPendingCount();
-  const activePhones = new Map(phones.filter((phone) =>
-    phone.trackingConsent === "granted" && phone.trackingStatus === "active"
-      && phone.trackingDeviceId === deviceId && phone.trackingConsentDeviceId === deviceId
-  ).map((phone) => [phone.id, phone]));
-  const idb = await openOfflineLocationDb();
-  try {
-    const records = await new Promise<OfflineLocation[]>((resolve, reject) => {
-      const request = idb.transaction("locations", "readonly").objectStore("locations").getAll();
-      request.onsuccess = () => resolve((request.result as OfflineLocation[]).sort((a,b) => a.capturedAt-b.capturedAt));
-      request.onerror = () => reject(request.error);
-    });
-    for (const record of records) {
-      const phone = activePhones.get(record.phoneId);
-      // Consent revocation or device reassignment invalidates unsent records.
-      if (!phone || record.trackingDeviceId !== deviceId || phone.imei !== record.imei) {
+
+  offlineQueueFlushPromise = (async () => {
+    const activePhones = new Map(phones.filter((phone) =>
+      phone.trackingConsent === "granted" && phone.trackingStatus === "active"
+        && phone.trackingDeviceId === deviceId && phone.trackingConsentDeviceId === deviceId
+    ).map((phone) => [phone.id, phone]));
+    const idb = await openOfflineLocationDb();
+    try {
+      const records = await new Promise<OfflineLocation[]>((resolve, reject) => {
+        const request = idb.transaction("locations", "readonly").objectStore("locations").getAll();
+        request.onsuccess = () => resolve((request.result as OfflineLocation[]).sort((a,b) => a.capturedAt-b.capturedAt));
+        request.onerror = () => reject(request.error);
+      });
+
+      const valid: OfflineLocation[] = [];
+      const staleIds: string[] = [];
+      for (const record of records) {
+        const phone = activePhones.get(record.phoneId);
+        // Consent revocation, IMEI mismatch, or device reassignment invalidates unsent records.
+        if (!phone || record.trackingDeviceId !== deviceId || phone.imei !== record.imei) staleIds.push(record.id);
+        else valid.push(record);
+      }
+
+      // Delete only records that are no longer authorized. Valid records remain
+      // in IndexedDB until the corresponding Firestore batch is acknowledged.
+      for (let i = 0; i < staleIds.length; i += 400) {
+        const tx = idb.transaction("locations", "readwrite");
+        for (const id of staleIds.slice(i, i + 400)) tx.objectStore("locations").delete(id);
+        await new Promise<void>((resolve, reject) => {
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error("Could not clear revoked location records"));
+          tx.onabort = () => reject(tx.error || new Error("Location cleanup aborted"));
+        });
+      }
+
+      // Firestore batches reduce round trips. Keep each batch below the 500
+      // write limit, and delete local rows only after the server confirms commit.
+      for (let i = 0; i < valid.length; i += 100) {
+        const chunk = valid.slice(i, i + 100);
+        if (!navigator.onLine) break;
+        const batch = writeBatch(db);
+        for (const record of chunk) {
+          batch.set(doc(db, "locationHistory", record.id), {
+            phoneId: record.phoneId, imei: record.imei, userId: record.userId, ownerId: record.ownerId,
+            latitude: record.latitude, longitude: record.longitude, locationText: record.locationText,
+            battery: record.battery, accuracy: record.accuracy,
+            source: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
+            status: "received", capturedAt: new Date(record.capturedAt), createdAt: serverTimestamp(),
+            trackingDeviceId: deviceId, trackingConsent: "granted", trackingConsentDeviceId: deviceId,
+            trackingStatus: "active",
+          }, { merge: true });
+        }
+        await batch.commit();
+
         await new Promise<void>((resolve, reject) => {
           const tx = idb.transaction("locations", "readwrite");
-          tx.objectStore("locations").delete(record.id);
+          for (const record of chunk) tx.objectStore("locations").delete(record.id);
           tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
+          tx.onerror = () => reject(tx.error || new Error("Could not acknowledge synced location records"));
+          tx.onabort = () => reject(tx.error || new Error("Location acknowledgement aborted"));
         });
-        continue;
       }
-      try {
-        
-      } catch { /* placeholder removed below */ }
-      // The Firestore write is idempotent: retries reuse the same document ID.
-      await setDoc(doc(db, "locationHistory", record.id), {
-        phoneId: record.phoneId, imei: record.imei, userId: record.userId, ownerId: record.ownerId,
-        latitude: record.latitude, longitude: record.longitude, locationText: record.locationText,
-        battery: record.battery, accuracy: record.accuracy,
-        source: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
-        status: "received", capturedAt: new Date(record.capturedAt), createdAt: serverTimestamp(),
-        trackingDeviceId: deviceId, trackingConsent: "granted", trackingConsentDeviceId: deviceId,
-        trackingStatus: "active",
-      });
-      await new Promise<void>((resolve, reject) => {
-        const tx = idb.transaction("locations", "readwrite");
-        tx.objectStore("locations").delete(record.id);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
+      return await getOfflineLocationCount(idb);
+    } finally {
+      idb.close();
     }
-    return await getOfflineLocationCount(idb);
-  } finally { idb.close(); }
+  })();
+
+  try {
+    return await offlineQueueFlushPromise;
+  } finally {
+    offlineQueueFlushPromise = null;
+  }
 }
 
 const MIN_POINT_INTERVAL_MS = 5_000;
@@ -242,27 +273,47 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-  publishRadar({ status: navigator.onLine ? "gps_fix" : "offline_queued", pending: navigator.onLine ? getRadarPendingCount() : getRadarPendingCount() + 1, lastCapturedAt: position.timestamp || Date.now(), message: navigator.onLine ? "GPS imepata location; inahifadhi na kutuma." : "GPS imepata location; imewekwa kwenye foleni ya offline." });
   const capturedAt = position.timestamp || Date.now();
   const queueId = `${currentDeviceId}_${phone.id}_${capturedAt}_${Math.random().toString(36).slice(2, 10)}`;
+  let pending: number;
   try {
-    const pending = await putOfflineLocation({
+    pending = await putOfflineLocation({
       id: queueId, phoneId: phone.id, imei: phone.imei, userId: phone.userId, ownerId: phone.ownerId,
       latitude, longitude, locationText, battery, accuracy, capturedAt, trackingDeviceId: currentDeviceId,
     });
-    publishRadar({ status: navigator.onLine ? "syncing" : "offline_queued", pending,
-      lastCapturedAt: capturedAt,
-      message: navigator.onLine ? "Location imehifadhiwa salama; inasawazishwa na server." : "Location imehifadhiwa kwenye hifadhi ya kudumu ya simu; itatumwa mtandao ukirudi." });
-    if (navigator.onLine) {
-      const remaining = await flushOfflineLocationQueue([phone], currentDeviceId);
-      publishRadar({ status: remaining ? "offline_queued" : "live", pending: remaining,
-        lastSentAt: remaining ? undefined : Date.now(),
-        message: remaining ? "Baadhi ya locations bado zinasubiri kutumwa." : "Location imehifadhiwa na kuthibitishwa na server." });
-    }
   } catch (error) {
-    publishRadar({ status: "send_failed", message: "Hifadhi ya ndani ya locations imeshindwa; kagua nafasi ya simu." });
+    publishRadar({ status: "send_failed", message: "GPS imepatikana lakini kuhifadhi kwenye hifadhi ya ndani kumeshindwa. Angalia nafasi ya simu na ruhusa za storage." });
     console.error("Could not persist GPS point in the durable offline queue", phone.id, error);
     return;
+  }
+
+  publishRadar({
+    status: navigator.onLine ? "syncing" : "offline_queued",
+    pending,
+    lastCapturedAt: capturedAt,
+    message: navigator.onLine
+      ? "Location imehifadhiwa kwenye foleni; inasawazishwa na server."
+      : "Location imehifadhiwa kwenye hifadhi ya simu; itatumwa mtandao ukirudi.",
+  });
+
+  let remaining = pending;
+  if (navigator.onLine) {
+    try {
+      remaining = await flushOfflineLocationQueue([phone], currentDeviceId);
+      publishRadar({
+        status: remaining ? "offline_queued" : "live",
+        pending: remaining,
+        lastSentAt: remaining ? undefined : Date.now(),
+        message: remaining
+          ? "Location mpya imehifadhiwa; baadhi ya locations bado zinasubiri uthibitisho wa server."
+          : "Location imehifadhiwa na server imethibitisha kupokea.",
+      });
+    } catch (error) {
+      // Upload failure must never be reported as local-storage failure. The
+      // unacknowledged records remain queued and will retry on reconnect/timer.
+      publishRadar({ status: "send_failed", pending, message: "Location zimehifadhiwa salama kwenye simu; kutuma server kumeshindikana na kutajaribiwa tena." });
+      console.warn("GPS location upload failed; records retained in the offline queue", phone.id, error);
+    }
   }
 
   const latestUpdate = {
@@ -273,31 +324,33 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     lastSeen: serverTimestamp(),
     updatedAt: serverTimestamp(),
     lastLocationAccuracy: accuracy,
-    lastLocationStatus: navigator.onLine ? "live" : "offline_queued",
+    lastLocationStatus: navigator.onLine && remaining === 0 ? "live" : "offline_queued",
     lastLocationSource: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
     lastLocationUpdatedAt: serverTimestamp(),
   };
   // Canonical live marker shared by Android, web and Admin maps.
-  // This runs only after the 20-metre movement gate accepts a GPS fix.
-  void setDoc(doc(db, "live_locations", phone.userId), {
-    userId: phone.userId,
-    phoneId: phone.id,
-    imei: phone.imei,
-    latitude,
-    longitude,
-    lat: latitude,
-    lng: longitude,
-    locationName: locationText,
-    lastLocation: locationText,
-    accuracy,
-    source: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
-    sharing: true,
-    updatedAt: serverTimestamp(),
-    capturedAt: new Date(capturedAt),
-    trackingDeviceId: currentDeviceId,
-  }, { merge: true }).catch((error) => {
-    console.warn("Could not update the canonical live-location marker", phone.id, error);
-  });
+  // This runs only after the 40-metre movement gate accepts a GPS fix.
+  if (navigator.onLine && remaining === 0) {
+    void setDoc(doc(db, "live_locations", phone.userId), {
+      userId: phone.userId,
+      phoneId: phone.id,
+      imei: phone.imei,
+      latitude,
+      longitude,
+      lat: latitude,
+      lng: longitude,
+      locationName: locationText,
+      lastLocation: locationText,
+      accuracy,
+      source: Capacitor.isNativePlatform() ? "android-background-gps" : "consented-live-gps",
+      sharing: true,
+      updatedAt: serverTimestamp(),
+      capturedAt: new Date(capturedAt),
+      trackingDeviceId: currentDeviceId,
+    }, { merge: true }).catch((error) => {
+      console.warn("Could not update the canonical live-location marker", phone.id, error);
+    });
+  }
 
   // Summary mirrors are best-effort and must never block subsequent GPS fixes.
   for (const { collectionName, id } of phone.refs) {
