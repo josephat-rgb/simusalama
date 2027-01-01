@@ -288,7 +288,7 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180
     || !Number.isFinite(accuracy) || accuracy < 0
-    || accuracy > MAX_ACCEPTED_ACCURACY_METERS) return false;
+    || accuracy > MAX_STABLE_ACCURACY_METERS) return false;
 
   const locationText = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
   const capturedAt = position.timestamp || Date.now();
