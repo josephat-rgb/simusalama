@@ -195,11 +195,13 @@ async function flushOfflineLocationQueue(phones: TrackedPhone[], deviceId: strin
 const MIN_POINT_INTERVAL_MS = 5_000;
 const MIN_MOVE_METERS = 40;
 // Reject GPS drift by requiring a short cluster of accurate, mutually consistent fixes.
-const MAX_STABLE_ACCURACY_METERS = 25;
-const MAX_STABLE_CLUSTER_METERS = 20;
-const MIN_STABLE_FIXES = 3;
-const MIN_STABLE_SPAN_MS = 8_000;
-const MAX_STABLE_WINDOW_MS = 20_000;
+const MAX_STABLE_ACCURACY_METERS = 35;
+// Allow a moving handset to travel between native GPS callbacks while still
+// rejecting isolated jumps. A 20m cluster could continually reset while moving.
+const MAX_STABLE_CLUSTER_METERS = 45;
+const MIN_STABLE_FIXES = 2;
+const MIN_STABLE_SPAN_MS = 3_000;
+const MAX_STABLE_WINDOW_MS = 15_000;
 const REFRESH_PHONES_MS = 60_000;
 
 async function getBatteryPercent(): Promise<number | null> {
@@ -513,11 +515,15 @@ export default function LocationHeartbeat() {
         }
 
         const movementDistance = lastCoordinates ? distanceMeters(lastCoordinates, stablePosition.coords) : Number.POSITIVE_INFINITY;
-        const uncertaintyMargin = lastCoordinates
-          ? Math.max(0, Number(lastCoordinates.accuracy || 0)) + stablePosition.coords.accuracy
-          : 0;
-        const movedEnough = !lastCoordinates
-          || movementDistance >= MIN_MOVE_METERS + uncertaintyMargin;
+        const previousAccuracy = lastCoordinates ? Math.max(0, Number(lastCoordinates.accuracy || 0)) : 0;
+        const currentAccuracy = Math.max(0, stablePosition.coords.accuracy);
+        // Do not add both accuracy radii on top of the 40m movement threshold:
+        // that silently raised the effective threshold to 70–90m on normal fixes.
+        const effectiveMovementThreshold = Math.max(
+          MIN_MOVE_METERS,
+          Math.min(55, (previousAccuracy + currentAccuracy) * 0.75 + 10),
+        );
+        const movedEnough = !lastCoordinates || movementDistance >= effectiveMovementThreshold;
         // Require stable fixes and movement beyond the GPS uncertainty radius.
         // Stationary GPS drift is ignored and never enters the offline queue.
         if (!movedEnough) return;
