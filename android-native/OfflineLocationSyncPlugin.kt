@@ -87,7 +87,15 @@ class OfflineLocationSyncPlugin : Plugin() {
                 return
             }
             dpm.setLocationEnabled(ComponentName(context, SimuSalamaDeviceAdminReceiver::class.java), enabled)
-            call.resolve(JSObject().put("isDeviceOwner", true).put("locationEnabled", enabled))
+            // Verify the actual system switch after Android processes the request.
+            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val actualEnabled = locationManager.isLocationEnabled
+            call.resolve(JSObject()
+                .put("isDeviceOwner", dpm.isDeviceOwnerApp(context.packageName))
+                .put("requestedLocationEnabled", enabled)
+                .put("locationEnabled", actualEnabled)
+                .put("verified", actualEnabled == enabled)
+                .put("androidSdk", Build.VERSION.SDK_INT))
         } catch (e: Exception) {
             call.reject("Android rejected the remote location setting change", e)
         }
