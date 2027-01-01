@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { BackgroundGeolocationPlugin } from "@capacitor-community/background-geolocation";
 import { onAuthStateChanged } from "firebase/auth";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import {
   collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, waitForPendingWrites, where, writeBatch,
 } from "firebase/firestore";
@@ -600,44 +601,79 @@ export default function LocationHeartbeat() {
       if (watchId !== null || nativeWatchStarting || !phones.length) return;
       if (Capacitor.isNativePlatform()) {
         nativeWatchStarting = true;
-        void NativeBackgroundGeolocation.addWatcher({
-          backgroundTitle: "SimuSalama — Ulinzi wa kifaa",
-          backgroundMessage: "Huduma ya ulinzi wa kifaa inaendelea.",
-          requestPermissions: true,
-          stale: false,
-          distanceFilter: 10,
-        }, (location, error) => {
-          if (error) {
-            onPositionError(error);
+        void (async () => {
+          // Android 13+ requires the notification runtime permission for the
+          // user-visible foreground-service notification to appear normally.
+          const currentPermission = await LocalNotifications.checkPermissions();
+          const notificationPermission = currentPermission.display === "granted"
+            ? currentPermission
+            : await LocalNotifications.requestPermissions();
+          if (notificationPermission.display !== "granted") {
+            publishRadar({
+              status: "permission_denied",
+              message: "Arifa ya kudumu ya GPS imezuiwa. Ruhusu notifications za SimuSalama ili huduma ya background ionekane na iendelee.",
+            });
+            await reportGpsState(
+              phones,
+              "background_notification_permission_required",
+              "Ruhusu notifications za SimuSalama kwenye Android; arifa ya huduma ya GPS inahitajika kwa background tracking.",
+            );
             return;
           }
-          if (!location) return;
-          const coords = {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy,
-            altitude: location.altitude,
-            altitudeAccuracy: location.altitudeAccuracy,
-            heading: location.bearing,
-            speed: location.speed,
-          } as GeolocationCoordinates;
-          const position = {
-            coords,
-            timestamp: location.time || Date.now(),
-          } as GeolocationPosition;
-          void onPosition(position);
-        }).then((id) => {
+
+          const id = await NativeBackgroundGeolocation.addWatcher({
+            backgroundTitle: "SimuSalama — Ulinzi wa kifaa",
+            backgroundMessage: "Ufuatiliaji wa kifaa unaendelea kwa ridhaa yako. Gusa ili kufungua SimuSalama.",
+            requestPermissions: true,
+            stale: false,
+            distanceFilter: 10,
+          }, (location, error) => {
+            if (error) {
+              onPositionError(error);
+              return;
+            }
+            if (!location) return;
+            const coords = {
+              latitude: location.latitude,
+              longitude: location.longitude,
+              accuracy: location.accuracy,
+              altitude: location.altitude,
+              altitudeAccuracy: location.altitudeAccuracy,
+              heading: location.bearing,
+              speed: location.speed,
+            } as GeolocationCoordinates;
+            const position = {
+              coords,
+              timestamp: location.time || Date.now(),
+            } as GeolocationPosition;
+            void onPosition(position);
+          });
+
           if (!active || !phones.length) {
-            void NativeBackgroundGeolocation.removeWatcher({ id });
+            await NativeBackgroundGeolocation.removeWatcher({ id });
             return;
           }
           watchId = id;
-          publishRadar({ status: "background_active", message: "Huduma ya GPS ya Android imewashwa; inasubiri location mpya." });
-          void reportGpsState(phones, "background_active", "Huduma ya GPS ya Android inaendelea hata skrini ikiwa imezimwa; arifa ya ufuatiliaji itaonekana.");
-        }).catch((error) => {
-          publishRadar({ status: "permission_denied", message: "Huduma ya background GPS haijaanza. Kagua ruhusa za Location na background." });
+          publishRadar({
+            status: "background_active",
+            message: "Huduma ya GPS ya Android imewashwa; arifa ya kudumu inapaswa kuonekana wakati tracking inaendelea.",
+          });
+          await reportGpsState(
+            phones,
+            "background_active",
+            "Huduma ya GPS ya Android imewashwa; arifa ya kudumu inaonekana wakati ufuatiliaji unaendelea.",
+          );
+        })().catch((error) => {
+          publishRadar({
+            status: "permission_denied",
+            message: "Huduma ya background GPS haijaanza. Kagua ruhusa za Location, background location na notifications.",
+          });
           console.error("Could not start Android background GPS service", error);
-          void reportGpsState(phones, "background_permission_required", "Ruhusu Location ya Always/Allow all the time kwenye ruhusa za Android, kisha ruhusu arifa za huduma ya GPS.");
+          void reportGpsState(
+            phones,
+            "background_permission_required",
+            "Huduma ya background GPS haijaanza. Ruhusu Location ya Always/Allow all the time na notifications za SimuSalama kwenye Android.",
+          );
         }).finally(() => {
           nativeWatchStarting = false;
         });
