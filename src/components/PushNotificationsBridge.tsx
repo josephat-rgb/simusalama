@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { registerPlugin } from "@capacitor/core";
 import { apiUrl } from "../api";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
@@ -19,6 +20,54 @@ async function savePushToken(token: string, userIdToken: string, deviceId: strin
     body: JSON.stringify({ operation: "register-token", token, deviceId })
   });
   if (!response.ok) throw new Error("Push token registration failed");
+}
+
+type NativeGpsStatus = { isDeviceOwner: boolean; locationEnabled: boolean; supportedRemoteLocationControl: boolean };
+const NativeGpsControl = registerPlugin<{
+  getDeviceManagementStatus(): Promise<NativeGpsStatus>;
+  setLocationEnabled(options: { enabled: boolean }): Promise<NativeGpsStatus & { verified?: boolean }>;
+}>("OfflineLocationSync");
+
+async function reportGpsCommand(commandId: string, deviceId: string, result: "success" | "failed", locationEnabled: boolean, reason: string, user: any) {
+  const idToken = await user.getIdToken();
+  const appCheck = await getAppCheckToken();
+  const response = await fetch(apiUrl("/api/device-push"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}`, ...(appCheck ? { "X-Firebase-AppCheck": appCheck } : {}) },
+    body: JSON.stringify({ operation: "complete-gps-command", commandId, deviceId, result, locationEnabled, reason })
+  });
+  if (!response.ok) throw new Error("GPS command result upload failed");
+}
+
+async function executeRemoteGpsCommand(data: Record<string, any>, user: any, deviceId: string) {
+  const commandId = typeof data.commandId === "string" ? data.commandId : "";
+  if (!commandId || data.command !== "ENABLE_GPS" || data.targetDeviceId !== deviceId || !user) return;
+  let result: "success" | "failed" = "failed";
+  let locationEnabled = false;
+  let reason = "execution_failed";
+  try {
+    const status = await NativeGpsControl.getDeviceManagementStatus();
+    if (status.locationEnabled) {
+      result = "success"; locationEnabled = true; reason = "already_enabled";
+    } else if (!status.isDeviceOwner || !status.supportedRemoteLocationControl) {
+      reason = !status.isDeviceOwner ? "device_owner_required" : "android_version_unsupported";
+    } else {
+      const applied = await NativeGpsControl.setLocationEnabled({ enabled: true });
+      locationEnabled = applied.locationEnabled === true;
+      if (locationEnabled && applied.verified === true) {
+        result = "success"; reason = "enabled_and_verified";
+      } else {
+        reason = "android_did_not_confirm_location_enabled";
+      }
+    }
+  } catch (error) {
+    reason = error instanceof Error ? error.message.slice(0, 150) : "android_rejected_command";
+    try {
+      locationEnabled = (await NativeGpsControl.getDeviceManagementStatus()).locationEnabled === true;
+      if (locationEnabled) { result = "success"; reason = "location_enabled_verified"; }
+    } catch { /* retain the explicit failed result */ }
+  }
+  await reportGpsCommand(commandId, deviceId, result, locationEnabled, reason, user);
 }
 
 export default function PushNotificationsBridge() {
@@ -60,6 +109,15 @@ export default function PushNotificationsBridge() {
 
         listeners.push(await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
           if (!active) return;
+          const payload = notification.data || {};
+          if (payload.type === "remote_gps_command") {
+            try {
+              await executeRemoteGpsCommand(payload, user, deviceId);
+            } catch (error) {
+              console.error("SimuSalama remote GPS command could not be completed:", error);
+            }
+            return;
+          }
           try {
             await LocalNotifications.schedule({
               notifications: [{
