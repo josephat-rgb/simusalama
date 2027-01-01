@@ -140,7 +140,7 @@ jobs:
               app_source = app_source.rstrip() + "\n\napply plugin: 'com.google.gms.google-services'\n"
           # Native offline GPS queue requires WorkManager and encrypted token storage.
           if "androidx.work:work-runtime-ktx" not in app_source or "androidx.security:security-crypto" not in app_source:
-              match = re.search(r"dependencies\\s*\\{", app_source)
+              match = re.search(r"dependencies\s*\{", app_source)
               if not match:
                   raise SystemExit("Could not find Android app dependencies block")
               insert = match.end()
