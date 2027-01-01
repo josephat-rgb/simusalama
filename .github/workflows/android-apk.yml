@@ -249,6 +249,36 @@ jobs:
           # file under src/main/java leaves Java unable to resolve the plugin.
           mkdir -p android/app/src/main/kotlin/tz/simusalama/app
           cp android-native/OfflineLocationSyncPlugin.kt android/app/src/main/kotlin/tz/simusalama/app/OfflineLocationSyncPlugin.kt
+          cp android-native/SimuSalamaDeviceAdminReceiver.kt android/app/src/main/kotlin/tz/simusalama/app/SimuSalamaDeviceAdminReceiver.kt
+          mkdir -p android/app/src/main/res/xml
+          cat > android/app/src/main/res/xml/simusalama_device_admin.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-policies><force-lock /></uses-policies>
+          </device-admin>
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          source = path.read_text()
+          if "SimuSalamaDeviceAdminReceiver" not in source:
+              receiver = '''
+                  <receiver
+                      android:name="tz.simusalama.app.SimuSalamaDeviceAdminReceiver"
+                      android:label="SimuSalama Device Administration"
+                      android:permission="android.permission.BIND_DEVICE_ADMIN"
+                      android:exported="true">
+                      <meta-data
+                          android:name="android.app.device_admin"
+                          android:resource="@xml/simusalama_device_admin" />
+                      <intent-filter>
+                          <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                      </intent-filter>
+                  </receiver>
+              '''
+              source = source.replace("</application>", receiver + "\\n</application>", 1)
+              path.write_text(source)
+          PY
       - name: Configure stable Android release signing
         id: signing
         env:
