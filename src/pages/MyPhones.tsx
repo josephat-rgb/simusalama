@@ -259,7 +259,7 @@ export default function MyPhones() {
               <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-sm" role="status" aria-live="polite">
                 <p className="font-semibold">Feedback ya GPS: {
                   phone.lastLocationStatus === "live" ? "Location imepokelewa na kuhifadhiwa."
-                  : phone.lastLocationStatus === "background_active" ? "Huduma ya Android ya GPS inaendelea nyuma ya pazia; arifa ya ufuatiliaji imewashwa."
+                  : phone.lastLocationStatus === "background_active" ? "Huduma ya Android imewashwa na inasubiri GPS fix mpya. Hii peke yake haithibitishi kuwa location mpya imerekodiwa."
                   : phone.lastLocationStatus === "background_permission_required" ? "Washa ruhusa ya Background location kwenye mipangilio ya Android."
                   : phone.lastLocationStatus === "permission_denied" ? "Ruhusa ya GPS imekataliwa kwenye kifaa."
                   : phone.lastLocationStatus === "gps_unavailable" ? "GPS haipatikani; washa Location."
@@ -268,7 +268,7 @@ export default function MyPhones() {
                   : phone.lastLocationStatus === "offline_queued" ? "Simu iko offline: locations zimehifadhiwa kwenye foleni na zitasawazishwa internet ikirudi."
                   : "Inasubiri GPS kutoka kwenye kifaa kilichoruhusiwa."
                 }</p>
-                <p className="mt-1 text-xs text-gray-500">Sasisho la mwisho: {phone.lastLocationUpdatedAt ? new Date(createdAtValue(phone.lastLocationUpdatedAt)).toLocaleString("sw-TZ", { timeZone: "Africa/Dar_es_Salaam" }) : "Bado hakuna GPS iliyopokelewa."}</p>
+                <p className="mt-1 text-xs text-gray-500">GPS iliporekodiwa: {phone.lastLocationCapturedAt ? new Date(createdAtValue(phone.lastLocationCapturedAt)).toLocaleString("sw-TZ", { timeZone: "Africa/Dar_es_Salaam" }) : phone.lastLocationUpdatedAt ? new Date(createdAtValue(phone.lastLocationUpdatedAt)).toLocaleString("sw-TZ", { timeZone: "Africa/Dar_es_Salaam" }) : "Bado hakuna GPS iliyopokelewa."}</p>{phone.lastLocationUpdatedAt && <p className="text-xs text-gray-500">Server ilipokea sasisho: {new Date(createdAtValue(phone.lastLocationUpdatedAt)).toLocaleString("sw-TZ", { timeZone: "Africa/Dar_es_Salaam" })}</p>}
                 {phone.lastLocationAccuracy != null && <p className="text-xs text-gray-500">Usahihi wa GPS: takriban {Math.round(Number(phone.lastLocationAccuracy))} m</p>}
               </div>
               <div className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50 p-3">
