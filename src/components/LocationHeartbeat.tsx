@@ -323,7 +323,9 @@ async function saveLocation(phone: TrackedPhone, position: GeolocationPosition, 
     } catch (error) {
       // Upload failure must never be reported as local-storage failure. The
       // unacknowledged records remain queued and will retry on reconnect/timer.
-      publishRadar({ status: "send_failed", pending, message: "Location zimehifadhiwa salama kwenye simu; kutuma server kumeshindikana na kutajaribiwa tena." });
+      const failure = error as { code?: string; message?: string };
+      const detail = [failure?.code, failure?.message].filter(Boolean).join(": ").slice(0, 180) || "Sababu haikutolewa";
+      publishRadar({ status: "send_failed", pending, message: `Locations zimehifadhiwa kwenye simu, lakini server imekataa upload (${detail}). Mfumo utajaribu tena; usifute data ya foleni.` });
       console.warn("GPS location upload failed; records retained in the offline queue", phone.id, error);
     }
   }
@@ -557,7 +559,7 @@ export default function LocationHeartbeat() {
     };
 
     function startGpsWatch() {
-      if (watchId !== null || nativeWatchStarting || !phones.length || !("geolocation" in navigator)) return;
+      if (watchId !== null || nativeWatchStarting || !phones.length) return;
       if (Capacitor.isNativePlatform()) {
         nativeWatchStarting = true;
         void NativeBackgroundGeolocation.addWatcher({
@@ -635,10 +637,19 @@ export default function LocationHeartbeat() {
             await reportGpsState(phones, "live", "Locations zilizokuwa kwenye foleni ya offline zimesawazishwa na server.");
           }
         } catch (error) {
-          console.warn("SimuSalama offline location sync is still pending", error);
+          console.warn("SimuSalama offline location sync failed; queued records retained", error);
           if (active) {
-            publishRadar({ status: "offline_queued", message: "Locations zinasubiri mtandao ili zitumwe." });
-            await reportGpsState(phones, "offline_queued", "Locations zimehifadhiwa kwenye foleni; usawazishaji utaendelea mtandao ukiimarika.");
+            const failure = error as { code?: string; message?: string };
+            const detail = [failure?.code, failure?.message].filter(Boolean).join(": ").slice(0, 180) || "Sababu haikutolewa";
+            let pending = getRadarPendingCount();
+            try {
+              const idb = await openOfflineLocationDb();
+              try { pending = await getOfflineLocationCount(idb); } finally { idb.close(); }
+            } catch (countError) {
+              console.warn("Could not count retained offline GPS records", countError);
+            }
+            publishRadar({ status: "send_failed", pending, message: `Server imeshindwa kupokea locations (${detail}). Data bado ipo salama kwenye foleni na itajaribiwa tena.` });
+            await reportGpsState(phones, "send_failed", `Upload ya locations imeshindwa: ${detail}. Data bado imehifadhiwa kwenye simu.`);
           }
         }
       });
