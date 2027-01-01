@@ -276,7 +276,7 @@ jobs:
                       </intent-filter>
                   </receiver>
               '''
-              source = source.replace("</application>", receiver + "\\n</application>", 1)
+              source = source.replace("</application>", receiver + "\n</application>", 1)
               path.write_text(source)
           PY
       - name: Configure stable Android release signing
