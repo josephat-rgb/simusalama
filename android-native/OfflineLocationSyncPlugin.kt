@@ -53,6 +53,14 @@ class OfflineLocationSyncPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun clearAuth(call: PluginCall) {
+        // Keep queued records encrypted/on-device, but never let a signed-out
+        // account continue uploading them with a stale Firebase refresh token.
+        securePrefs(context).edit().remove("refresh_token").apply()
+        call.resolve()
+    }
+
+    @PluginMethod
     fun enqueue(call: PluginCall) {
         val record = call.getObject("record")
         if (record == null) {
