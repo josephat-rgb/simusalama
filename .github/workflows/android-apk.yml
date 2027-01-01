@@ -205,7 +205,19 @@ jobs:
                   raise SystemExit("Could not find Android app dependencies block")
               additions = '\n    implementation "androidx.work:work-runtime-ktx:2.10.0"\n    implementation "androidx.security:security-crypto:1.1.0-alpha06"\n'
               source = source[:match.end()] + additions + source[match.end():]
-          app.write_text(source)
+          # Kotlin plugin is needed to compile the native GPS worker in src/main/kotlin.
+          root = Path("android/build.gradle")
+          root_source = root.read_text()
+          if "org.jetbrains.kotlin:kotlin-gradle-plugin" not in root_source:
+              root_match = re.search(r"dependencies\\s*\\{", root_source)
+              if not root_match:
+                  raise SystemExit("Could not find root Gradle dependencies block for Kotlin plugin")
+              root_source = root_source[:root_match.end()] + '\\n        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21"' + root_source[root_match.end():]
+              root.write_text(root_source)
+          app_source = app.read_text()
+          if "kotlin-android" not in app_source:
+              app_source = app_source.rstrip() + "\\n\\napply plugin: 'kotlin-android'\\n"
+          app.write_text(app_source)
           main = Path("android/app/src/main/java/tz/simusalama/app/MainActivity.java")
           main.parent.mkdir(parents=True, exist_ok=True)
           main.write_text("""package tz.simusalama.app;
